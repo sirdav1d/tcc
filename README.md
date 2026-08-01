@@ -1,0 +1,143 @@
+# Serious Game SDR
+
+Plataforma B2B multi-tenant para treinamento de SDRs com Serious Game, IA
+generativa, telemetria xAPI-SG e dashboards de learning analytics. O acesso
+atual é gratuito e irrestrito nesta fase.
+
+## Stack
+
+- Next.js App Router + React 19
+- Tailwind CSS v4 + shadcn/ui + AI Elements
+- Supabase Auth, PostgreSQL e RLS
+- Vercel AI SDK v7, Groq e OpenRouter gratuito como fallback
+- Vitest e Playwright
+
+## Rodar localmente
+
+O projeto usa Node.js `24.18.1` e npm `11.16.0`, registrados em `.nvmrc` e
+`package.json`. Com NVM instalado:
+
+```bash
+nvm use
+npm install
+npm run setup:local
+npm run dev
+```
+
+Sem variáveis do Supabase, o app roda em modo demo com dados locais. Com o
+Supabase configurado, rotas privadas e APIs protegidas exigem uma sessão válida
+do Supabase Auth. Não existe fallback silencioso para o usuário demo em
+produção.
+
+## Dependências
+
+As dependências são fixadas em versões exatas e o `package-lock.json` deve ser
+preservado. A matriz atual mantém deliberadamente:
+
+- `@types/node` na linha 24, alinhada ao runtime do projeto.
+- ESLint 9, enquanto os plugins usados por `eslint-config-next` não suportarem
+  ESLint 10.
+- TypeScript 6, enquanto o TypeScript-ESLint usado pelo Next não suportar
+  TypeScript 7.
+
+Os overrides de `postcss` e `sharp` corrigem vulnerabilidades transitivas da
+versão atual do Next.js. Eles devem ser removidos somente quando o próprio
+Next.js passar a resolver versões seguras desses pacotes. Para conferir a
+árvore instalada e vulnerabilidades:
+
+```bash
+npm ls --all
+npm audit
+```
+
+## Variáveis de ambiente
+
+Copie `.env.example` para `.env.local` e configure:
+
+```env
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+AI_LIVE_MODE=false
+AI_MAX_OUTPUT_TOKENS=900
+GROQ_API_KEY=
+GROQ_MODEL=openai/gpt-oss-20b
+OPENROUTER_API_KEY=
+OPENROUTER_MODEL=openai/gpt-oss-20b:free
+```
+
+## Supabase
+
+O schema está consolidado em uma única baseline:
+
+```text
+supabase/migrations/20260801003737_consolidated_baseline.sql
+```
+
+A baseline cria dois enums e nove tabelas da aplicação, além de índices,
+triggers, políticas RLS e privilégios mínimos. O cadastro provisiona um tenant
+gratuito e o primeiro usuário como `admin`. O RPC `record_ai_usage` registra
+provider, modelo, tokens, TTFB e custo técnico estimado sem limitar simulações.
+
+RLS permanece habilitado e forçado em todas as tabelas públicas. O papel
+`authenticated` pode atualizar diretamente apenas `tenants.name` e
+`users.full_name` nessas tabelas; o uso de IA é escrito somente pelo RPC
+autenticado e validado contra o tenant atual.
+
+Este projeto não usa Docker nem mantém `supabase/config.toml`. O MCP hospedado
+da Supabase fica configurado globalmente no Codex em `~/.codex/config.toml`.
+
+Projeto Supabase alvo documentado:
+
+```text
+tcc-serious-game-sdr-fresh
+ref: kdczrbrhykrsusohxbbo
+region: sa-east-1
+url: https://kdczrbrhykrsusohxbbo.supabase.co
+```
+
+A aplicação da baseline no projeto hospedado deve ocorrer somente após validar
+a referência, a URL, o inventário e o histórico do projeto alvo. Para produção,
+aplique a migration, configure as variáveis do ambiente e habilite o callback
+de autenticação em `/auth/callback`.
+
+## Readiness operacional
+
+Administradores podem consultar pendências de configuração em:
+
+```text
+GET /api/admin/readiness
+```
+
+O check retorna apenas nomes de variáveis pendentes. Ele valida Supabase,
+Groq/OpenRouter direto pelo AI SDK e a ausência de configuração do AI Gateway
+da Vercel.
+
+## Verificação
+
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run test:e2e
+npm run test:authenticated
+npm run build
+```
+
+`test:e2e` valida a landing em desktop e mobile no modo demo isolado.
+`test:authenticated` usa o Supabase real para validar autenticação, configuração
+do tenant, TAM, Nível 0 sem IA, CRM, loop anti-chute, uso técnico de IA e export
+acadêmico. O teste força o fallback determinístico para não chamar provedores
+externos.
+
+## Rotas principais
+
+- `/`: landing page B2B
+- `/auth`: login e cadastro com Supabase Auth
+- `/dashboard`: analytics gerencial
+- `/dashboard/configuracao`: configuração comercial do tenant
+- `/sdr`: simulador com chat, paciência, CRM e boss fights
+- `/validacao-tam`: questionário acadêmico TAM
+- `/api/admin/exports/academic?format=json|csv`: export acadêmico protegido

@@ -1,0 +1,52 @@
+import { redirect } from "next/navigation";
+import {
+  assertActorRole,
+  AuthConfigurationError,
+  AuthenticationRequiredError,
+  AuthorizationError,
+  getCurrentActor,
+  type CurrentActor,
+} from "@/lib/auth/current-user";
+import { sanitizeNextPath } from "@/helpers/auth/paths";
+import type { UserRole } from "@/types/domain";
+
+export async function requirePageActor(
+  role: UserRole,
+  nextPath: string
+): Promise<CurrentActor> {
+  try {
+    const actor = await getCurrentActor(role);
+    assertActorRole(actor, role);
+    return actor;
+  } catch (error) {
+    if (error instanceof AuthenticationRequiredError) {
+      redirect(`/auth?next=${encodeURIComponent(sanitizeNextPath(nextPath))}`);
+    }
+
+    if (error instanceof AuthorizationError) {
+      redirect(role === "admin" ? "/sdr?error=forbidden" : "/dashboard?error=forbidden");
+    }
+
+    if (error instanceof AuthConfigurationError) {
+      redirect(`/auth?error=configuration&next=${encodeURIComponent(sanitizeNextPath(nextPath))}`);
+    }
+
+    throw error;
+  }
+}
+
+export async function requirePrivateSession(): Promise<void> {
+  try {
+    await getCurrentActor();
+  } catch (error) {
+    if (error instanceof AuthenticationRequiredError) {
+      redirect("/auth?next=/dashboard");
+    }
+
+    if (error instanceof AuthConfigurationError) {
+      redirect("/auth?error=configuration&next=/dashboard");
+    }
+
+    throw error;
+  }
+}
