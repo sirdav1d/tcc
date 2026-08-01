@@ -33,6 +33,7 @@ export default defineConfig({
     env: {
       ...process.env,
       AI_LIVE_MODE: "false",
+      NEXT_DIST_DIR: ".next-auth-e2e",
       NEXT_PUBLIC_APP_URL: `http://127.0.0.1:${port}`,
     },
   },

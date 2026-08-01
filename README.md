@@ -70,16 +70,24 @@ OPENROUTER_MODEL=openai/gpt-oss-20b:free
 
 ## Supabase
 
-O schema está consolidado em uma única baseline:
+O schema de instalação limpa está consolidado na baseline, seguida por uma
+migration incremental que alinha bancos onde a versão antiga já havia sido
+aplicada:
 
 ```text
 supabase/migrations/20260801003737_consolidated_baseline.sql
+supabase/migrations/20260801045440_remove_legacy_billing_and_align_ai_usage.sql
 ```
 
 A baseline cria dois enums e nove tabelas da aplicação, além de índices,
 triggers, políticas RLS e privilégios mínimos. O cadastro provisiona um tenant
 gratuito e o primeiro usuário como `admin`. O RPC `record_ai_usage` registra
 provider, modelo, tokens, TTFB e custo técnico estimado sem limitar simulações.
+
+A migration incremental remove tabelas, colunas, enum e funções remanescentes
+de Stripe, assinatura e créditos, preservando tenants, usuários, configuração,
+jornada, sessões e telemetria. Ela também substitui a assinatura antiga de
+`record_ai_usage` pela versão gratuita usada pela aplicação.
 
 RLS permanece habilitado e forçado em todas as tabelas públicas. O papel
 `authenticated` pode atualizar diretamente apenas `tenants.name` e

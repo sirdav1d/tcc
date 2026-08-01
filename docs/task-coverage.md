@@ -9,7 +9,8 @@ de IA são métricas técnicas para operação e pesquisa.
 ## Decisões atuais
 
 - Auth: Supabase Auth, sem Clerk.
-- Banco: Supabase/PostgreSQL com baseline única e RLS forçada.
+- Banco: Supabase/PostgreSQL com baseline consolidada, migration incremental de
+  alinhamento do projeto hospedado e RLS forçada.
 - Runtime: Node.js 24.18.1 e npm 11.16.0.
 - IA: Vercel AI SDK v7 direto, com Groq principal e OpenRouter `:free` como
   fallback.
@@ -26,7 +27,7 @@ de IA são métricas técnicas para operação e pesquisa.
 | Issue | Status | Evidência atual | Lacuna principal |
 | --- | --- | --- | --- |
 | SIR-85 | Done | Next.js App Router, Tailwind v4 e rotas principais em `src/app`. | Sem lacuna relevante de scaffold. |
-| SIR-86 | Done | `20260801003737_consolidated_baseline.sql` cria diretamente as nove tabelas multi-tenant. | Aplicar e conferir a baseline no projeto hospedado após o preflight. |
+| SIR-86 | Done | A baseline cria as nove tabelas multi-tenant e `20260801045440_remove_legacy_billing_and_align_ai_usage.sql` remove o legado do projeto anteriormente provisionado. | Sem lacuna relevante de schema no projeto hospedado. |
 | SIR-87 | Done | Supabase SSR, Auth, callback sanitizado, perfis, papéis e guards. | Validar o callback com a URL final de produção. |
 | SIR-88 | Done | RLS habilitada e forçada nas nove tabelas, grants mínimos e escrita de uso de IA somente por RPC autenticada. | Executar advisors após aplicar a baseline hospedada. |
 | SIR-89 | Done | Landing B2B responsiva com cadastro gratuito, demonstração textual de chat e CRM, analytics e segurança multi-tenant. | Manter revisão visual e de copy. |
@@ -72,6 +73,8 @@ A baseline contém:
 
 Também contém os helpers privados de autorização, o trigger de cadastro e o
 RPC `record_ai_usage`. Todas as tabelas públicas usam RLS habilitada e forçada.
+A migration incremental posterior preserva esse modelo em instalações limpas e
+remove artefatos de billing de bancos que já haviam aplicado a versão antiga.
 
 ## Verificação local
 
