@@ -6,6 +6,7 @@ import {
   isLocalSupabaseDemoAllowed,
 } from "@/lib/supabase/clients";
 import { sanitizeNextPath } from "@/helpers/auth/paths";
+import { buildAuthRedirectSearch } from "@/helpers/auth/redirects";
 
 const protectedPrefixes = ["/dashboard", "/sdr", "/validacao-tam"];
 
@@ -16,24 +17,18 @@ function matchesPathPrefix(pathname: string, prefixes: string[]) {
 }
 
 export async function proxy(request: NextRequest) {
+  if (!hasSupabasePublicEnv()) {
+    return missingSupabaseResponse(request);
+  }
+
+  return authenticatedSupabaseResponse(request);
+}
+
+async function authenticatedSupabaseResponse(request: NextRequest) {
   const isProtectedPath = matchesPathPrefix(
     request.nextUrl.pathname,
     protectedPrefixes
   );
-
-  if (!hasSupabasePublicEnv()) {
-    if (isProtectedPath && !isLocalSupabaseDemoAllowed()) {
-      const redirectUrl = request.nextUrl.clone();
-      redirectUrl.pathname = "/auth";
-      redirectUrl.search = `?error=configuration&next=${encodeURIComponent(
-        sanitizeNextPath(`${request.nextUrl.pathname}${request.nextUrl.search}`)
-      )}`;
-      return NextResponse.redirect(redirectUrl);
-    }
-
-    return NextResponse.next({ request });
-  }
-
   const { url, publishableKey } = getSupabasePublicConfig();
   let response = NextResponse.next({ request });
 
@@ -61,16 +56,46 @@ export async function proxy(request: NextRequest) {
   });
 
   const { data, error } = await supabase.auth.getUser();
-  if (isProtectedPath && (error || !data.user)) {
-    const redirectUrl = request.nextUrl.clone();
-    redirectUrl.pathname = "/auth";
-    redirectUrl.search = `?next=${encodeURIComponent(
-      sanitizeNextPath(`${request.nextUrl.pathname}${request.nextUrl.search}`)
-    )}`;
-    return NextResponse.redirect(redirectUrl);
+  if (mustRedirectToAuth(isProtectedPath, error, data.user)) {
+    return redirectToAuth(request);
   }
 
   return response;
+}
+
+function missingSupabaseResponse(request: NextRequest) {
+  const isProtectedPath = matchesPathPrefix(
+    request.nextUrl.pathname,
+    protectedPrefixes
+  );
+
+  if (!isProtectedPath || isLocalSupabaseDemoAllowed()) {
+    return NextResponse.next({ request });
+  }
+
+  return redirectToAuth(request, "configuration");
+}
+
+function mustRedirectToAuth(
+  isProtectedPath: boolean,
+  error: unknown,
+  user: unknown
+) {
+  if (!isProtectedPath) return false;
+  if (error) return true;
+  return !user;
+}
+
+function redirectToAuth(request: NextRequest, error?: string) {
+  const redirectUrl = request.nextUrl.clone();
+  const nextPath = sanitizeNextPath(
+    `${request.nextUrl.pathname}${request.nextUrl.search}`
+  );
+
+  redirectUrl.pathname = "/auth";
+  redirectUrl.search = buildAuthRedirectSearch(nextPath, error);
+
+  return NextResponse.redirect(redirectUrl);
 }
 
 export const config = {

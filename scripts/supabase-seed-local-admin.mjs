@@ -5,6 +5,8 @@ import WebSocket from "ws";
 import { readEnvFile, upsertEnvValues } from "./env-file.mjs";
 
 const envFile = resolve(process.env.ENV_FILE ?? ".env");
+const USER_PAGE_SIZE = 100;
+const MAX_USER_PAGES = 19;
 const { values } = readEnvFile(envFile);
 
 const supabaseUrl = values.get("NEXT_PUBLIC_SUPABASE_URL")?.trim();
@@ -71,24 +73,26 @@ async function findOrCreateUser(client, input) {
 }
 
 async function findUserByEmail(client, email) {
-  let page = 1;
+  for await (const users of listUsersByPage(client)) {
+    const user = users.find((candidate) => candidate.email === email);
+    if (user) return user;
+  }
 
-  while (page < 20) {
+  return null;
+}
+
+async function* listUsersByPage(client) {
+  for (let page = 1; page <= MAX_USER_PAGES; page += 1) {
     const { data, error } = await client.auth.admin.listUsers({
       page,
-      perPage: 100,
+      perPage: USER_PAGE_SIZE,
     });
 
     if (error) throw error;
 
-    const user = data.users.find((candidate) => candidate.email === email);
-    if (user) return user;
-
-    if (data.users.length < 100) return null;
-    page += 1;
+    yield data.users;
+    if (data.users.length < USER_PAGE_SIZE) return;
   }
-
-  return null;
 }
 
 async function ensureTenantState(client, userId) {

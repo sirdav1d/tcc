@@ -1,6 +1,7 @@
 import { getLevel, nextLevel } from "@/helpers/game/levels";
 import { assessPromptInjection } from "@/helpers/game/prompt-security";
 import { getCrmCompletenessPenalty } from "@/helpers/game/crm";
+import { INITIAL_LEAD_PATIENCE } from "@/constants/game";
 import type {
   GamePhase,
   GameLevelId,
@@ -289,71 +290,102 @@ export function applyOutcomeToJourney(
   levelId: GameLevelId,
   evaluation: SimulationEvaluation
 ): UserJourney {
-  const nextJourney: UserJourney = {
-    ...journey,
-    bossFightsUnlocked: { ...journey.bossFightsUnlocked },
-  };
+  const nextJourney = cloneJourneyForOutcome(journey);
 
-  if (journey.phase === "simulation" && journey.recoveryWinsNeeded > 0) {
-    if (isRealSimulationWin(evaluation)) {
-      nextJourney.consecutiveSimulationWins += 1;
-      nextJourney.recoveryWinsNeeded = Math.max(
-        0,
-        RECOVERY_WINS_REQUIRED - nextJourney.consecutiveSimulationWins
-      );
-
-      if (nextJourney.consecutiveSimulationWins >= RECOVERY_WINS_REQUIRED) {
-        nextJourney.bossFightsUnlocked[levelId] = true;
-      }
-    } else {
-      nextJourney.bossFightsUnlocked[levelId] = false;
-      nextJourney.recoveryWinsNeeded = RECOVERY_WINS_REQUIRED;
-      nextJourney.consecutiveSimulationWins = 0;
-    }
-
-    return nextJourney;
-  }
-
-  if (evaluation.promptInjectionDetected) {
-    nextJourney.phase = "simulation";
-    return nextJourney;
-  }
-
+  if (applyRecoveryOutcome(nextJourney, levelId, evaluation)) return nextJourney;
+  if (evaluation.promptInjectionDetected) return applyPromptInjectionOutcome(nextJourney);
   if (journey.phase === "boss" && evaluation.gameOver) {
-    nextJourney.phase = "simulation";
-    nextJourney.bossFightsUnlocked[levelId] = false;
-    nextJourney.recoveryWinsNeeded = 2;
-    nextJourney.consecutiveSimulationWins = 0;
-    return nextJourney;
+    return applyBossLossOutcome(nextJourney, levelId);
   }
-
-  if (journey.phase === "simulation" && isRealSimulationWin(evaluation)) {
-    nextJourney.consecutiveSimulationWins += 1;
-
-    if (getLevel(levelId).hasBossFight) {
-      nextJourney.bossFightsUnlocked[levelId] = true;
-    }
-  } else if (journey.phase === "simulation") {
-    nextJourney.consecutiveSimulationWins = 0;
+  if (journey.phase === "simulation") {
+    return applySimulationWinOutcome(nextJourney, levelId, evaluation);
   }
-
   if (journey.phase === "boss" && evaluation.levelCompleted) {
-    nextJourney.completedLevels = Array.from(
-      new Set([...nextJourney.completedLevels, levelId])
-    ).sort((a, b) => a - b);
-    const targetLevel = nextLevel(levelId);
-    const completedFinalLevel = targetLevel === levelId;
-
-    nextJourney.currentLevel = targetLevel;
-    nextJourney.phase = "briefing";
-    nextJourney.bossFightsUnlocked[targetLevel] = completedFinalLevel
-      ? true
-      : targetLevel <= 1;
-    nextJourney.recoveryWinsNeeded = 0;
-    nextJourney.consecutiveSimulationWins = 0;
+    return applyBossCompletionOutcome(nextJourney, levelId);
   }
 
   return nextJourney;
+}
+
+function cloneJourneyForOutcome(journey: UserJourney): UserJourney {
+  return {
+    ...journey,
+    bossFightsUnlocked: { ...journey.bossFightsUnlocked },
+  };
+}
+
+function applyRecoveryOutcome(
+  journey: UserJourney,
+  levelId: GameLevelId,
+  evaluation: SimulationEvaluation
+) {
+  if (journey.phase !== "simulation" || journey.recoveryWinsNeeded === 0) return false;
+
+  if (!isRealSimulationWin(evaluation)) {
+    journey.bossFightsUnlocked[levelId] = false;
+    journey.recoveryWinsNeeded = RECOVERY_WINS_REQUIRED;
+    journey.consecutiveSimulationWins = 0;
+    return true;
+  }
+
+  journey.consecutiveSimulationWins += 1;
+  journey.recoveryWinsNeeded = Math.max(
+    0,
+    RECOVERY_WINS_REQUIRED - journey.consecutiveSimulationWins
+  );
+
+  if (journey.consecutiveSimulationWins >= RECOVERY_WINS_REQUIRED) {
+    journey.bossFightsUnlocked[levelId] = true;
+  }
+
+  return true;
+}
+
+function applyPromptInjectionOutcome(journey: UserJourney) {
+  journey.phase = "simulation";
+  return journey;
+}
+
+function applyBossLossOutcome(journey: UserJourney, levelId: GameLevelId) {
+  journey.phase = "simulation";
+  journey.bossFightsUnlocked[levelId] = false;
+  journey.recoveryWinsNeeded = RECOVERY_WINS_REQUIRED;
+  journey.consecutiveSimulationWins = 0;
+  return journey;
+}
+
+function applySimulationWinOutcome(
+  journey: UserJourney,
+  levelId: GameLevelId,
+  evaluation: SimulationEvaluation
+) {
+  if (!isRealSimulationWin(evaluation)) {
+    journey.consecutiveSimulationWins = 0;
+    return journey;
+  }
+
+  journey.consecutiveSimulationWins += 1;
+
+  if (getLevel(levelId).hasBossFight) {
+    journey.bossFightsUnlocked[levelId] = true;
+  }
+
+  return journey;
+}
+
+function applyBossCompletionOutcome(journey: UserJourney, levelId: GameLevelId) {
+  journey.completedLevels = Array.from(new Set([...journey.completedLevels, levelId])).sort(
+    (a, b) => a - b
+  );
+  const targetLevel = nextLevel(levelId);
+  const completedFinalLevel = targetLevel === levelId;
+
+  journey.currentLevel = targetLevel;
+  journey.phase = "briefing";
+  journey.bossFightsUnlocked[targetLevel] = completedFinalLevel || targetLevel <= 1;
+  journey.recoveryWinsNeeded = 0;
+  journey.consecutiveSimulationWins = 0;
+  return journey;
 }
 
 export function completeLevelZeroJourney(journey: UserJourney): UserJourney {
@@ -381,7 +413,11 @@ export function calculateCurrentPatience(
   currentPatience: number | undefined,
   patienceDelta: number
 ) {
-  return clamp(clamp(currentPatience ?? 70, 0, 100) + patienceDelta, 0, 100);
+  return clamp(
+    clamp(currentPatience ?? INITIAL_LEAD_PATIENCE, 0, 100) + patienceDelta,
+    0,
+    100
+  );
 }
 
 function buildLeadReply(

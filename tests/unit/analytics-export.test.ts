@@ -112,6 +112,30 @@ describe("academic analytics exports", () => {
     expect(snapshot.averageCostPerSession).toBe(0.0036);
   });
 
+  it("keeps completed and in-progress levels separate for each journey", () => {
+    const snapshot = buildLiveAnalyticsSnapshot(
+      {
+        telemetry: [],
+        aiUsage: [],
+        journeys: [
+          { userId: "user-1", currentLevel: 2, completedLevels: [0, 1] },
+          { userId: "user-2", currentLevel: 2, completedLevels: [0, 1, 2] },
+        ],
+        sessions: [],
+      },
+      emptyAnalytics
+    );
+
+    expect(snapshot.progressByLevel).toEqual([
+      { level: "N0", completed: 2, inProgress: 0 },
+      { level: "N1", completed: 2, inProgress: 0 },
+      { level: "N2", completed: 1, inProgress: 1 },
+      { level: "N3", completed: 0, inProgress: 0 },
+      { level: "N4", completed: 0, inProgress: 0 },
+      { level: "N5", completed: 0, inProgress: 0 },
+    ]);
+  });
+
   it("exports telemetry, AI usage and TAM rows as normalized CSV", () => {
     const statement = createXapiStatement({
       tenantId: "tenant-demo",
@@ -180,5 +204,48 @@ describe("academic analytics exports", () => {
     expect(csv).toContain("tam_response");
     expect(csv).toContain("filled-crm-field");
     expect(csv).not.toContain("rawValue");
+  });
+
+  it("flattens serializable persona context and safely ignores malformed session context", () => {
+    const csv = academicEvidenceToCsv({
+      tenantId: "tenant-demo",
+      generatedAt: "2026-06-27T00:00:00.000Z",
+      telemetry: [],
+      aiUsage: [],
+      journeys: [],
+      sessions: [
+        {
+          userId: "user-demo",
+          levelId: 2,
+          phase: "boss",
+          status: "completed",
+          patienceCurrent: 55,
+          attemptSeed: "session-seed",
+          personaContext: {
+            attemptSeed: "context-seed",
+            persona: { name: "Maria", mood: "cética" },
+            bossContext: { title: "Diretora Comercial" },
+          },
+          completedAt: "2026-06-27T00:00:00.000Z",
+          startedAt: "2026-06-26T00:00:00.000Z",
+        },
+        {
+          userId: "user-malformed",
+          levelId: 1,
+          phase: "simulation",
+          status: "active",
+          patienceCurrent: 70,
+          attemptSeed: null,
+          personaContext: null,
+          completedAt: null,
+          startedAt: "2026-06-26T00:00:00.000Z",
+        },
+      ],
+      tamResponses: [],
+    });
+
+    expect(csv).toContain("simulation_session,tenant-demo,user-demo,,2,boss");
+    expect(csv).toContain("context-seed,Maria,cética,Diretora Comercial");
+    expect(csv).toContain("simulation_session,tenant-demo,user-malformed,,1,simulation");
   });
 });

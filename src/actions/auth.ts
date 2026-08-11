@@ -7,6 +7,7 @@ import {
   hasSupabasePublicEnv,
   isLocalSupabaseDemoAllowed,
 } from "@/lib/supabase/clients";
+import { signInSchema, signUpSchema } from "@/lib/validation/auth";
 import { sanitizeNextPath } from "@/helpers/auth/paths";
 
 export type AuthActionState = {
@@ -17,17 +18,21 @@ export async function signInAction(
   _state: AuthActionState,
   formData: FormData
 ): Promise<AuthActionState> {
-  if (!hasSupabasePublicEnv()) {
-    if (!isLocalSupabaseDemoAllowed()) {
-      return { error: "Variáveis públicas do Supabase são obrigatórias fora do modo demo local." };
-    }
+  const unavailableSupabase = unavailableSupabaseError();
+  if (unavailableSupabase) return unavailableSupabase;
 
-    redirect("/dashboard?auth=demo");
+  const payload = signInSchema.safeParse({
+    email: formData.get("email"),
+    password: formData.get("password"),
+    next: formData.get("next"),
+  });
+
+  if (!payload.success) {
+    return { error: "Dados de acesso inválidos." };
   }
 
-  const email = String(formData.get("email") ?? "");
-  const password = String(formData.get("password") ?? "");
-  const nextPath = sanitizeNextPath(formData.get("next"));
+  const { email, password } = payload.data;
+  const nextPath = sanitizeNextPath(payload.data.next);
   const supabase = await createServerSupabaseClient();
   const { error } = await supabase.auth.signInWithPassword({ email, password });
 
@@ -43,17 +48,21 @@ export async function signUpAction(
   _state: AuthActionState,
   formData: FormData
 ): Promise<AuthActionState> {
-  if (!hasSupabasePublicEnv()) {
-    if (!isLocalSupabaseDemoAllowed()) {
-      return { error: "Variáveis públicas do Supabase são obrigatórias fora do modo demo local." };
-    }
+  const unavailableSupabase = unavailableSupabaseError();
+  if (unavailableSupabase) return unavailableSupabase;
 
-    redirect("/dashboard?auth=demo");
+  const payload = signUpSchema.safeParse({
+    email: formData.get("email"),
+    password: formData.get("password"),
+    fullName: formData.get("fullName"),
+    next: formData.get("next"),
+  });
+
+  if (!payload.success) {
+    return { error: "Dados de cadastro inválidos." };
   }
 
-  const email = String(formData.get("email") ?? "");
-  const password = String(formData.get("password") ?? "");
-  const fullName = String(formData.get("fullName") ?? "");
+  const { email, password, fullName } = payload.data;
   const supabase = await createServerSupabaseClient();
   const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
   const { error } = await supabase.auth.signUp({
@@ -83,4 +92,16 @@ export async function signOutAction() {
 
   revalidatePath("/", "layout");
   redirect("/");
+}
+
+function unavailableSupabaseError(): AuthActionState | undefined {
+  if (hasSupabasePublicEnv()) return undefined;
+
+  if (isLocalSupabaseDemoAllowed()) {
+    redirect("/dashboard?auth=demo");
+  }
+
+  return {
+    error: "Variáveis públicas do Supabase são obrigatórias fora do modo demo local.",
+  };
 }

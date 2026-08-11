@@ -1,0 +1,146 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { INITIAL_LEAD_PATIENCE } from "@/constants/game";
+import type { CrmState, GameLevelId, GamePhase, UserJourney } from "@/types/domain";
+import type { ChatMessage } from "@/types/simulation-ui";
+
+const initialCrm: CrmState = {
+  company: "Acme B2B",
+  contactName: "Marina Alves",
+  authority: "",
+  pain: "",
+  budget: "",
+  timing: "",
+  nextStep: "",
+  scheduledAt: "",
+  notes: "",
+};
+
+const introMessage: ChatMessage = {
+  id: "intro",
+  role: "assistant",
+  content:
+    "Sou o lead virtual. Comece entendendo contexto, impacto e critério antes de apresentar solução.",
+};
+
+export function useSimulationSession(initialJourney: UserJourney) {
+  const initialArenaJourney = normalizeArenaJourney(initialJourney);
+  const sessionIdRef = useRef<string | null>(null);
+  const [journey, setJourney] = useState<UserJourney>(initialArenaJourney);
+  const [levelId, setLevelId] = useState<GameLevelId>(initialArenaJourney.currentLevel);
+  const [phase, setPhase] = useState<GamePhase>(initialArenaJourney.phase);
+  const [crm, setCrm] = useState<CrmState>(initialCrm);
+  const [lastCrmTelemetry, setLastCrmTelemetry] = useState<Record<string, string>>({});
+  const [feedback, setFeedback] = useState("Execute o método do nível e preserve a paciência do lead.");
+  const [input, setInput] = useState("");
+  const [messages, setMessages] = useState<ChatMessage[]>([introMessage]);
+  const [patience, setPatience] = useState(INITIAL_LEAD_PATIENCE);
+  const [sessionId, setSessionId] = useState("");
+
+  function getOrCreateSessionId() {
+    if (!sessionIdRef.current) {
+      sessionIdRef.current = crypto.randomUUID();
+      setSessionId(sessionIdRef.current);
+    }
+
+    return sessionIdRef.current;
+  }
+
+  function clearSessionId() {
+    sessionIdRef.current = null;
+    setSessionId("");
+  }
+
+  function appendUserMessage(content: string) {
+    setMessages((current) => [
+      ...current,
+      { id: crypto.randomUUID(), role: "user", content },
+      { id: "streaming", role: "assistant", content: "" },
+    ]);
+  }
+
+  function appendStreamingToken(text: string) {
+    setMessages((current) => updateStreamingMessage(current, (content) => content + text));
+  }
+
+  function replaceStreamingMessage(text: string) {
+    setMessages((current) => updateStreamingMessage(current, () => text));
+  }
+
+  function completeStreamingMessage(text: string) {
+    setMessages((current) =>
+      current.map((message) =>
+        message.id === "streaming"
+          ? { ...message, id: crypto.randomUUID(), content: text }
+          : message
+      )
+    );
+  }
+
+  function removeStreamingMessage() {
+    setMessages((current) => current.filter((message) => message.id !== "streaming"));
+  }
+
+  function restartSession() {
+    const nextSessionId = crypto.randomUUID();
+    sessionIdRef.current = nextSessionId;
+    setSessionId(nextSessionId);
+    setPatience(INITIAL_LEAD_PATIENCE);
+    setFeedback("Sessão reiniciada. Retome o método do nível.");
+    setMessages((current) => current.slice(0, 1));
+  }
+
+  function applyJourney(nextJourney: UserJourney) {
+    const arenaJourney = normalizeArenaJourney(nextJourney);
+    setJourney(arenaJourney);
+    setLevelId(arenaJourney.currentLevel);
+    setPhase(arenaJourney.phase);
+  }
+
+  return {
+    appendStreamingToken,
+    appendUserMessage,
+    applyJourney,
+    clearSessionId,
+    completeStreamingMessage,
+    crm,
+    feedback,
+    getOrCreateSessionId,
+    input,
+    journey,
+    lastCrmTelemetry,
+    levelId,
+    messages,
+    patience,
+    phase,
+    removeStreamingMessage,
+    replaceStreamingMessage,
+    restartSession,
+    sessionId,
+    setCrm,
+    setFeedback,
+    setInput,
+    setLastCrmTelemetry,
+    setLevelId,
+    setPatience,
+    setPhase,
+  };
+}
+
+function normalizeArenaJourney(journey: UserJourney): UserJourney {
+  return journey.currentLevel === 0
+    ? { ...journey, currentLevel: 1, phase: "briefing" }
+    : journey;
+}
+
+function updateStreamingMessage(
+  messages: ChatMessage[],
+  updateContent: (content: string) => string
+) {
+  return messages.map((message) =>
+    message.id === "streaming"
+      ? { ...message, content: updateContent(message.content) }
+      : message
+  );
+}

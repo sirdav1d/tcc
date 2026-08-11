@@ -9,7 +9,7 @@ export function readEnvFile(filePath) {
   return { text, values: parseEnvText(text) };
 }
 
-export function parseEnvText(text) {
+function parseEnvText(text) {
   const values = new Map();
 
   for (const line of text.split(/\r?\n/)) {
@@ -21,8 +21,8 @@ export function parseEnvText(text) {
   return values;
 }
 
-export function upsertEnvValues(filePath, updates, { overwrite = false } = {}) {
-  const { text, values } = readEnvFile(filePath);
+export function mergeEnvText(text, updates, { overwrite = false } = {}) {
+  const values = parseEnvText(text);
   const lines = text ? text.split(/\r?\n/) : [];
   const seen = new Set();
   const changed = [];
@@ -53,6 +53,13 @@ export function upsertEnvValues(filePath, updates, { overwrite = false } = {}) {
   }
 
   const output = nextLines.join("\n").replace(/\n*$/, "\n");
+
+  return { changed, output };
+}
+
+export function upsertEnvValues(filePath, updates, options = {}) {
+  const { text } = readEnvFile(filePath);
+  const { changed, output } = mergeEnvText(text, updates, options);
   writeFileSync(filePath, output);
 
   return changed;

@@ -1,16 +1,8 @@
 import type { AnalyticsSources } from "@/helpers/analytics/snapshot";
+import type { TamExportRow } from "@/helpers/analytics/source-rows";
 import type { TelemetryRecord } from "@/types/domain";
 
-export type TamExportRow = {
-  id: string;
-  tenantId: string;
-  userId: string | null;
-  perceivedUsefulness: number;
-  perceivedEaseOfUse: number;
-  behavioralIntention: number;
-  comments: string | null;
-  createdAt: string;
-};
+export type { TamExportRow } from "@/helpers/analytics/source-rows";
 
 export type AcademicEvidenceExport = {
   tenantId: string;

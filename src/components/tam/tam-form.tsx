@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import type { FormEvent } from "react";
 import { Send } from "lucide-react";
+import { submitTamAction } from "@/actions/tam";
 import { Button } from "@/components/ui/button";
 
 const questions = [
@@ -19,23 +20,21 @@ const questions = [
 
 export function TamForm() {
   const [status, setStatus] = useState("Escala Likert de 1 a 5");
+  const [isPending, startTransition] = useTransition();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     setStatus("Enviando resposta...");
 
-    const response = await fetch("/api/tam", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(Object.fromEntries(formData)),
+    startTransition(async () => {
+      const result = await submitTamAction(Object.fromEntries(formData));
+      setStatus(
+        result.ok
+          ? "Resposta registrada para validação do TCC."
+          : result.error,
+      );
     });
-
-    setStatus(
-      response.ok
-        ? "Resposta registrada para validação do TCC."
-        : "Falha ao registrar resposta.",
-    );
   }
 
   return (
@@ -70,7 +69,7 @@ export function TamForm() {
             name="comments"
           />
         </label>
-        <Button className="justify-between" type="submit">
+        <Button className="justify-between" disabled={isPending} type="submit">
           Enviar resposta TAM
           <Send className="size-4" />
         </Button>

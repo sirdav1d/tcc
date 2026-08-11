@@ -72,30 +72,21 @@ async function getAuthenticatedActor(): Promise<CurrentActor> {
   }
 
   const profile = await getProfileFromDatabase(data.user);
-  const values: Partial<NonNullable<typeof profile>> = profile ?? {};
-  const { tenantId, userRole } = resolveActorIdentity(values, data.user);
+  if (!profile) {
+    throw new ProfileProvisioningError();
+  }
+
+  const { tenant_id: tenantId, role: userRole } = profile;
 
   if (!tenantId || !userRole) {
     throw new ProfileProvisioningError();
   }
 
   return {
-    user: buildAppUser(values, data.user, tenantId, userRole),
-    tenant: buildTenant(values, tenantId),
+    user: buildAppUser(profile, data.user, tenantId, userRole),
+    tenant: buildTenant(profile, tenantId),
     supabaseUserId: data.user.id,
     demoMode: false,
-  };
-}
-
-function resolveActorIdentity(
-  profile: Partial<NonNullable<Awaited<ReturnType<typeof getProfileFromDatabase>>>>,
-  user: User
-) {
-  const appMetadata = readAppMetadata(user);
-
-  return {
-    tenantId: valueOrFallback(profile.tenant_id, appMetadata.tenantId),
-    userRole: valueOrFallback(profile.role, appMetadata.role),
   };
 }
 
@@ -186,22 +177,4 @@ async function getProfileFromDatabase(user: User) {
     ...data,
     tenant_name: tenant?.name,
   };
-}
-
-function readAppMetadata(user: User) {
-  const metadata = user.app_metadata as {
-    tenant_id?: unknown;
-    tenantId?: unknown;
-    role?: unknown;
-  };
-  const tenantId =
-    typeof metadata.tenant_id === "string"
-      ? metadata.tenant_id
-      : typeof metadata.tenantId === "string"
-        ? metadata.tenantId
-        : undefined;
-  const role: AppUser["role"] | undefined =
-    metadata.role === "admin" || metadata.role === "sdr" ? metadata.role : undefined;
-
-  return { tenantId, role };
 }

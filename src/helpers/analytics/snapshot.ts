@@ -30,6 +30,19 @@ export type AnalyticsSources = {
   }>;
 };
 
+const gapDefinitions = [
+  { label: "Perguntas superficiais", keys: ["superficial"] },
+  { label: "Objeção de preço", keys: ["acolhimento_de_objecao"] },
+  {
+    label: "Autoridade não validada",
+    keys: ["qualificacao_avancada", "crm:authority"],
+  },
+  {
+    label: "Fechamento sem agenda",
+    keys: ["fechamento", "crm:nextStep", "crm:scheduledAt"],
+  },
+] as const;
+
 export const emptyAnalytics: AnalyticsSnapshot = {
   activeSdrs: 0,
   averagePatienceRetention: 0,
@@ -62,7 +75,7 @@ export const emptyAnalytics: AnalyticsSnapshot = {
   ],
 };
 
-export function buildAnalyticsSnapshot(
+function buildAnalyticsSnapshot(
   records: TelemetryRecord[] = demoTelemetry,
   fallback: AnalyticsSnapshot = demoAnalytics
 ): AnalyticsSnapshot {
@@ -170,20 +183,21 @@ function percentile(values: number[], p: number) {
 }
 
 function buildProgressByLevel(journeys: AnalyticsSources["journeys"]) {
-  return Array.from({ length: 6 }, (_, level) => {
-    const completed = journeys.filter((journey) =>
-      numberArray(journey.completedLevels).includes(level)
-    ).length;
-    const inProgress = journeys.filter(
-      (journey) => journey.currentLevel === level && !numberArray(journey.completedLevels).includes(level)
-    ).length;
+  const progress = Array.from({ length: 6 }, () => ({ completed: 0, inProgress: 0 }));
 
-    return {
-      level: `N${level}`,
-      completed,
-      inProgress,
-    };
-  });
+  for (const journey of journeys) {
+    const completedLevels = numberArray(journey.completedLevels);
+
+    for (const level of completedLevels) {
+      if (progress[level]) progress[level].completed += 1;
+    }
+
+    if (!completedLevels.includes(journey.currentLevel) && progress[journey.currentLevel]) {
+      progress[journey.currentLevel].inProgress += 1;
+    }
+  }
+
+  return progress.map((counts, level) => ({ level: `N${level}`, ...counts }));
 }
 
 function buildPatienceTrend(
@@ -200,19 +214,10 @@ function buildPatienceTrend(
     const date = new Date(today);
     date.setDate(today.getDate() - (6 - index));
     const key = date.toISOString().slice(0, 10);
-    const values = sessions
-      .filter((session) => {
-        const sourceDate = session.completedAt ?? session.startedAt;
-        return sourceDate.slice(0, 10) === key;
-      })
-      .map((session) => session.patienceCurrent);
 
     return {
       day: index === 6 ? "Hoje" : `D-${6 - index}`,
-      average:
-        values.length > 0
-          ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length)
-          : 0,
+      average: averagePatienceForDay(sessions, key),
     };
   });
 }
@@ -224,25 +229,8 @@ function buildGaps(
   const counts = new Map<string, number>();
 
   for (const record of records) {
-    const statement = record.xapiStatement as {
-      verb?: { id?: string };
-      result?: { extensions?: Record<string, unknown> };
-    };
-    const technique = statement.result?.extensions?.technique;
-    if (typeof technique === "string") {
-      counts.set(technique, (counts.get(technique) ?? 0) + 1);
-    }
-
-    const crmField = statement.result?.extensions?.field;
-    const required = statement.result?.extensions?.required;
-    const completed = statement.result?.extensions?.completed;
-    if (
-      statement.verb?.id === "cleared-crm-field" &&
-      typeof crmField === "string" &&
-      required === true &&
-      completed === false
-    ) {
-      counts.set(`crm:${crmField}`, (counts.get(`crm:${crmField}`) ?? 0) + 1);
+    for (const key of gapKeys(record)) {
+      incrementCount(counts, key);
     }
   }
 
@@ -252,23 +240,63 @@ function buildGaps(
     return fallback;
   }
 
-  return [
-    ["Perguntas superficiais", "superficial"],
-    ["Objeção de preço", "acolhimento_de_objecao"],
-    ["Autoridade não validada", ["qualificacao_avancada", "crm:authority"]],
-    ["Fechamento sem agenda", ["fechamento", "crm:nextStep", "crm:scheduledAt"]],
-  ].map(([label, key]) => ({
-    label: label as string,
-    value: Math.round((sumCounts(counts, key) / total) * 100),
+  return gapDefinitions.map(({ label, keys }) => ({
+    label,
+    value: Math.round((sumCounts(counts, keys) / total) * 100),
   }));
 }
 
-function sumCounts(counts: Map<string, number>, key: string | string[]) {
-  if (Array.isArray(key)) {
-    return key.reduce((sum, item) => sum + (counts.get(item) ?? 0), 0);
+function averagePatienceForDay(
+  sessions: AnalyticsSources["sessions"],
+  day: string
+) {
+  const values = sessions
+    .filter((session) => (session.completedAt ?? session.startedAt).slice(0, 10) === day)
+    .map((session) => session.patienceCurrent);
+
+  return values.length > 0
+    ? Math.round(values.reduce((sum, value) => sum + value, 0) / values.length)
+    : 0;
+}
+
+function gapKeys(record: TelemetryRecord) {
+  const statement = record.xapiStatement as {
+    verb?: { id?: string };
+    result?: { extensions?: Record<string, unknown> };
+  };
+  const extensions = statement.result?.extensions;
+  const keys = typeof extensions?.technique === "string" ? [extensions.technique] : [];
+
+  const crmField = clearedRequiredCrmField(statement.verb?.id, extensions);
+  if (crmField) {
+    keys.push(`crm:${crmField}`);
   }
 
-  return counts.get(key) ?? 0;
+  return keys;
+}
+
+function clearedRequiredCrmField(
+  verbId: string | undefined,
+  extensions: Record<string, unknown> | undefined
+) {
+  if (
+    verbId !== "cleared-crm-field" ||
+    typeof extensions?.field !== "string" ||
+    extensions.required !== true ||
+    extensions.completed !== false
+  ) {
+    return undefined;
+  }
+
+  return extensions.field;
+}
+
+function incrementCount(counts: Map<string, number>, key: string) {
+  counts.set(key, (counts.get(key) ?? 0) + 1);
+}
+
+function sumCounts(counts: Map<string, number>, keys: readonly string[]) {
+  return keys.reduce((sum, key) => sum + (counts.get(key) ?? 0), 0);
 }
 
 function numberArray(value: unknown) {

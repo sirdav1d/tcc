@@ -1,6 +1,6 @@
 import { Output, streamText } from "ai";
 import { z } from "zod";
-import { calculateCurrentPatience, evaluateSdrInput } from "@/helpers/game/pedagogy";
+import { evaluateSdrInput } from "@/helpers/game/pedagogy";
 import { buildSimulationPersonaContext } from "@/helpers/game/personas";
 import { getAiMaxOutputTokens, getLiveAiModels, hasLiveAiCredentials } from "@/lib/ai/model";
 import {
@@ -12,12 +12,8 @@ import type { SimulationPersonaContext } from "@/helpers/game/personas";
 import type { SimulationEvaluation, SimulationInput } from "@/types/domain";
 
 const aiSimulationSchema = z.object({
-  leadReplyText: z.string().min(1),
-  patienceDelta: z.number().min(-50).max(40),
-  techniqueIdentified: z.string().min(1),
-  feedback: z.string().min(1),
-  gameOver: z.boolean(),
-  levelCompleted: z.boolean(),
+  leadReplyText: z.string().trim().min(1).max(4_000),
+  feedback: z.string().trim().min(1).max(2_000),
 });
 
 type SimulationStreamOptions = {
@@ -88,12 +84,7 @@ export async function simulateLeadResponse(
         ...deterministic,
         modelUsed: candidate.name,
         leadReplyText: output.leadReplyText,
-        patienceDelta: output.patienceDelta,
-        currentPatience: calculateCurrentPatience(input.currentPatience, output.patienceDelta),
-        techniqueIdentified: normalizeTechnique(output.techniqueIdentified),
         feedback: normalizeFeedback(output.feedback),
-        gameOver: output.gameOver,
-        levelCompleted: output.levelCompleted,
         promptTokens,
         completionTokens,
         totalTokens,
@@ -117,20 +108,6 @@ export async function simulateLeadResponse(
 
 function shouldUseLiveAi() {
   return process.env.AI_LIVE_MODE === "true" && hasLiveAiCredentials();
-}
-
-function normalizeTechnique(value: string): SimulationEvaluation["techniqueIdentified"] {
-  const normalized = value.toLowerCase();
-
-  if (normalized.includes("dor")) return "investigacao_de_dor";
-  if (normalized.includes("objec")) return "acolhimento_de_objecao";
-  if (normalized.includes("qual")) return "qualificacao_avancada";
-  if (normalized.includes("fech")) return "fechamento";
-  if (normalized.includes("prompt")) return "prompt_injection";
-  if (normalized.includes("tri")) return "triagem";
-  if (normalized.includes("super")) return "superficial";
-
-  return "produto_antes_da_dor";
 }
 
 function normalizeFeedback(value: string) {

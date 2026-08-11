@@ -76,27 +76,19 @@ function aiReadiness(env: EnvSource): ReadinessCheck {
   const gatewayConfigured = aiGatewayEnvNames.filter((name) => hasValue(env[name]));
   const fallbackIsFree = openRouterModel.endsWith(":free");
   const aiLiveEnabled = env.AI_LIVE_MODE === "true";
-  const status =
-    missingEnv.length > 0 ||
-    groqStructuredOutputUnsupported ||
-    !fallbackIsFree ||
-    gatewayConfigured.length > 0
-      ? "blocked"
-      : aiLiveEnabled
-        ? "ready"
-        : "warning";
+  const input: AiReadinessInput = {
+    aiLiveEnabled,
+    fallbackIsFree,
+    gatewayConfigured,
+    groqStructuredOutputUnsupported,
+    missingEnv,
+  };
 
   return {
     id: "ai",
     title: "IA direta via Groq/OpenRouter",
-    status,
-    summary: buildAiSummary({
-      aiLiveEnabled,
-      fallbackIsFree,
-      gatewayConfigured,
-      groqStructuredOutputUnsupported,
-      missingEnv,
-    }),
+    status: aiReadinessStatus(input),
+    summary: buildAiSummary(input),
     missingEnv,
     details: [
       "Groq é o provider principal quando `GROQ_API_KEY` está presente.",
@@ -109,6 +101,20 @@ function aiReadiness(env: EnvSource): ReadinessCheck {
       ...gatewayConfigured.map((name) => `${name} deve ser removida para evitar AI Gateway.`),
     ],
   };
+}
+
+function aiReadinessStatus(input: AiReadinessInput): ReadinessStatus {
+  if (hasAiBlocker(input)) return "blocked";
+  return input.aiLiveEnabled ? "ready" : "warning";
+}
+
+function hasAiBlocker(input: AiReadinessInput) {
+  return [
+    input.missingEnv.length > 0,
+    input.groqStructuredOutputUnsupported,
+    !input.fallbackIsFree,
+    input.gatewayConfigured.length > 0,
+  ].some(Boolean);
 }
 
 function missing(env: EnvSource, names: string[]) {
@@ -125,13 +131,15 @@ function aggregateStatus(checks: ReadinessCheck[]): ReadinessStatus {
   return "ready";
 }
 
-function buildAiSummary(input: {
+type AiReadinessInput = {
   aiLiveEnabled: boolean;
   fallbackIsFree: boolean;
   gatewayConfigured: string[];
   groqStructuredOutputUnsupported: boolean;
   missingEnv: string[];
-}) {
+};
+
+function buildAiSummary(input: AiReadinessInput) {
   if (input.gatewayConfigured.length > 0) {
     return "AI Gateway da Vercel foi detectado, mas o projeto deve usar AI SDK direto.";
   }

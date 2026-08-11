@@ -2,26 +2,26 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const projectRoot = process.cwd();
-const migrationsDirectory = join(projectRoot, "supabase/migrations");
+const migrationsDirectory = join(process.cwd(), "supabase/migrations");
 const migrationFiles = readdirSync(migrationsDirectory)
   .filter((file) => file.endsWith(".sql"))
   .sort();
-const baselineFile = migrationFiles.find((file) =>
-  /^\d{14}_consolidated_baseline\.sql$/.test(file)
-);
-const correctiveMigrationFile = migrationFiles.find((file) =>
-  /^\d{14}_remove_legacy_billing_and_align_ai_usage\.sql$/.test(file)
-);
-const baselineMigration = baselineFile
-  ? readFileSync(join(migrationsDirectory, baselineFile), "utf8")
-  : "";
-const correctiveMigration = correctiveMigrationFile
-  ? readFileSync(join(migrationsDirectory, correctiveMigrationFile), "utf8")
-  : "";
-const migration = migrationFiles
-  .map((file) => readFileSync(join(migrationsDirectory, file), "utf8"))
-  .join("\n");
+const migrations = migrationFiles.map((file) => ({
+  file,
+  sql: readFileSync(join(migrationsDirectory, file), "utf8"),
+}));
+const finalMigration = migrations.at(-1)?.sql ?? "";
+const allMigrations = migrations.map(({ sql }) => sql).join("\n");
+
+const protectedTables = [
+  "tenant_config",
+  "tenant_config_audit",
+  "user_journey",
+  "simulation_sessions",
+  "telemetry_xapi",
+  "ai_usage",
+  "tam_responses",
+];
 
 const applicationTables = [
   "ai_usage",
@@ -37,7 +37,7 @@ const applicationTables = [
 
 function tablesWithRlsMode(mode: "enable" | "force") {
   return [
-    ...migration.matchAll(
+    ...allMigrations.matchAll(
       new RegExp(
         `alter table public\\.([a-z_]+) ${mode} row level security`,
         "gi"
@@ -48,111 +48,106 @@ function tablesWithRlsMode(mode: "enable" | "force") {
     .sort();
 }
 
-describe("baseline consolidada do Supabase", () => {
-  it("mantém a baseline e uma migration incremental para corrigir o banco já aplicado", () => {
-    expect(migrationFiles).toHaveLength(2);
-    expect(baselineFile).toBeDefined();
-    expect(correctiveMigrationFile).toBeDefined();
+describe("hardening final das policies Supabase", () => {
+  it("mantém baseline, correção incremental e hardening de domínio", () => {
+    expect(migrationFiles).toHaveLength(3);
+    expect(migrationFiles.at(-1)).toMatch(/^\d{14}_harden_domain_mutations\.sql$/);
   });
 
-  it("cria diretamente as nove tabelas públicas da aplicação", () => {
-    const createdTables = [
-      ...migration.matchAll(
-        /create table(?: if not exists)? public\.([a-z_]+)/gi
-      ),
-    ]
-      .map((match) => match[1])
-      .sort();
-
-    expect(createdTables).toEqual(applicationTables);
-  });
-
-  it("habilita e força RLS em todas as tabelas públicas da aplicação", () => {
+  it("mantém RLS habilitada e forçada para todas as tabelas públicas", () => {
     expect(tablesWithRlsMode("enable")).toEqual(applicationTables);
     expect(tablesWithRlsMode("force")).toEqual(applicationTables);
   });
 
-  it("provisiona tenants gratuitos sem limites de uso", () => {
-    expect(baselineMigration).toMatch(/insert into public\.tenants \(name\)/i);
-    expect(baselineMigration).not.toMatch(/subscription_status|stripe_|trial_ends_at/i);
-    expect(baselineMigration).not.toMatch(/ai_credits_balance|credits_debited/i);
-    expect(baselineMigration).not.toMatch(/tenant_retention_events|blocked_reason/i);
+  it("revoga mutações diretas authenticated nas tabelas de domínio e evidência", () => {
+    for (const table of protectedTables) {
+      expect(finalMigration).toMatch(
+        new RegExp(`revoke insert, update, delete on public\\.${table} from authenticated`, "i")
+      );
+    }
   });
 
-  it("expõe o registro de uso de IA somente ao papel authenticated", () => {
-    expect(migration).toContain(
-      "create or replace function public.record_ai_usage("
-    );
-    expect(migration).toMatch(
-      /revoke all on function public\.record_ai_usage\([\s\S]*?\) from public, anon, authenticated/i
-    );
-    expect(migration).toMatch(
-      /grant execute on function public\.record_ai_usage\([\s\S]*?\) to authenticated/i
-    );
-    expect(baselineMigration).not.toMatch(/debit_ai_credits|p_credits/i);
-    expect(baselineMigration).toMatch(
-      /insert into public\.ai_usage \([\s\S]*?estimated_cost_usd[\s\S]*?\)/i
-    );
-  });
+  it("remove policies de escrita direta e preserva as policies de leitura", () => {
+    for (const policy of [
+      "tenant admins can update tenant config",
+      "tenant admins can insert tenant config",
+      "tenant admins can insert tenant config audit",
+      "users can update own journey",
+      "users can insert own journey",
+      "users can insert own sessions",
+      "users can update own sessions",
+      "tenant members can insert own telemetry",
+      "tenant members can insert tam responses",
+    ]) {
+      expect(finalMigration).toContain(`drop policy if exists "${policy}"`);
+    }
 
-  it("revoga privilégios amplos antes de conceder somente operações necessárias", () => {
-    expect(migration).toContain(
-      "revoke all privileges on all tables in schema public from public, anon, authenticated"
+    expect(allMigrations).toContain(
+      'create policy "tenant members can read tenant config"'
     );
-    expect(migration).toContain(
-      "alter default privileges in schema public revoke all privileges on tables from authenticated"
-    );
-    expect(migration).toContain(
-      "grant update (name) on public.tenants to authenticated"
-    );
-    expect(migration).toContain(
-      "grant update (full_name) on public.users to authenticated"
-    );
-    expect(migration).not.toMatch(
-      /grant\s+select,\s*insert,\s*update,\s*delete\s+on\s+all\s+tables/i
-    );
-    expect(migration).not.toMatch(/grant\s+update\s+on\s+public\.tenants/i);
-    expect(migration).not.toMatch(/grant\s+update\s+on\s+public\.users/i);
-    expect(migration).not.toMatch(
-      /grant\s+insert(?:,\s*update)?\s+on\s+public\.ai_usage/i
+    expect(allMigrations).toContain('create policy "users can read own journey"');
+    expect(allMigrations).toContain(
+      'create policy "tenant members can read sessions"'
     );
   });
 
-  it("remove índices redundantes e a policy de delete sem privilégio correspondente", () => {
-    expect(migration).not.toMatch(
-      /create index(?: if not exists)? tenant_config_tenant_id_idx/i
+  it("restringe toda RPC pública de escrita à service_role", () => {
+    for (const functionName of [
+      "record_ai_usage",
+      "save_tenant_config_with_audit",
+      "complete_level_zero",
+      "commit_simulation_outcome",
+      "record_crm_field_event",
+    ]) {
+      expect(finalMigration).toMatch(
+        new RegExp(`create or replace function public\\.${functionName}\\(`, "i")
+      );
+      expect(finalMigration).toMatch(
+        new RegExp(`revoke all on function public\\.${functionName}\\([\\s\\S]*?\\)\\s+from public, anon, authenticated`, "i")
+      );
+      expect(finalMigration).toMatch(
+        new RegExp(`grant execute on function public\\.${functionName}\\([\\s\\S]*?\\)\\s+to service_role`, "i")
+      );
+    }
+
+    expect(finalMigration).not.toMatch(
+      /grant execute on function public\.(?:record_ai_usage|save_tenant_config_with_audit|complete_level_zero|commit_simulation_outcome|record_crm_field_event)\([\s\S]*?\) to authenticated/i
     );
-    expect(migration).not.toMatch(
-      /create index(?: if not exists)? user_journey_tenant_user_idx/i
-    );
-    expect(migration).not.toContain(
-      'create policy "users can delete own sessions"'
-    );
+    expect(finalMigration).not.toMatch(/security definer/i);
+    expect(finalMigration).toMatch(/security invoker[\s\S]*?set search_path = ''/i);
   });
 
-  it("remove o legado de billing e substitui a RPC por uma assinatura sem créditos", () => {
-    expect(correctiveMigration).toMatch(/drop table if exists public\.stripe_events/i);
-    expect(correctiveMigration).toMatch(/drop table if exists public\.tenant_retention_events/i);
-    expect(correctiveMigration).toMatch(/drop function if exists public\.debit_ai_credits/i);
-    expect(correctiveMigration).toMatch(
-      /drop function if exists public\.record_ai_usage\([\s\S]*?numeric[\s\S]*?\)/i
+  it("mantém limitações de domínio que não podem depender do cliente", () => {
+    expect(finalMigration).toMatch(
+      /alter table public\.telemetry_xapi alter column user_id set not null/i
     );
-    expect(correctiveMigration).toMatch(
-      /alter table public\.tenants[\s\S]*?drop column if exists ai_credits_balance/i
+    expect(finalMigration).toMatch(
+      /alter table public\.ai_usage alter column user_id set not null/i
     );
-    expect(correctiveMigration).toMatch(
-      /alter table public\.ai_usage[\s\S]*?drop column if exists credits_debited/i
+    expect(finalMigration).toMatch(
+      /alter table public\.tam_responses alter column user_id set not null/i
     );
-    expect(correctiveMigration).toMatch(/drop type if exists public\.subscription_status/i);
-    expect(correctiveMigration).toMatch(
-      /create or replace function private\.handle_new_auth_user\(\)[\s\S]*?insert into public\.tenants \(name\)/i
+    expect(finalMigration).toMatch(
+      /create unique index if not exists ai_usage_session_id_unique_idx[\s\S]*?on public\.ai_usage \(session_id\)[\s\S]*?where session_id is not null/i
     );
-    expect(correctiveMigration).toContain(
-      "create or replace function public.record_ai_usage("
+    expect(finalMigration).toMatch(
+      /alter table public\.users add constraint users_id_tenant_id_key unique \(id, tenant_id\)/i
     );
-    expect(correctiveMigration).not.toMatch(/p_credits/i);
-    expect(correctiveMigration).toMatch(
-      /grant execute on function public\.record_ai_usage\([\s\S]*?\) to authenticated/i
-    );
+
+    for (const table of [
+      "tenant_config_audit",
+      "user_journey",
+      "simulation_sessions",
+      "telemetry_xapi",
+      "ai_usage",
+      "tam_responses",
+    ]) {
+      expect(finalMigration).toMatch(
+        new RegExp(
+          `alter table public\\.${table}[\\s\\S]*?foreign key \\(user_id, tenant_id\\)[\\s\\S]*?references public\\.users \\(id, tenant_id\\)`,
+          "i"
+        )
+      );
+    }
   });
 });

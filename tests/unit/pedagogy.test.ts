@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
+import { INITIAL_LEAD_PATIENCE } from "@/constants/game";
 import { simulateLeadResponse } from "@/lib/ai/simulator";
 import {
   createInitialJourney,
   applyOutcomeToJourney,
+  calculateCurrentPatience,
   completeLevelZeroJourney,
   evaluateSdrInput,
   resolveSimulationJourneyState,
@@ -12,7 +14,7 @@ import {
   LEVEL_ZERO_MATCHES,
   scoreLevelZeroMatches,
 } from "@/helpers/game/level-zero";
-import type { SimulationInput } from "@/types/domain";
+import type { GameLevelId, SimulationInput } from "@/types/domain";
 
 vi.mock("ai", () => ({
   generateText: vi.fn(async () => {
@@ -45,7 +47,7 @@ function baseInput(message: string): SimulationInput {
     phase: "boss",
     sessionId: "session-test",
     message,
-    currentPatience: 70,
+    currentPatience: INITIAL_LEAD_PATIENCE,
   };
 }
 
@@ -62,6 +64,12 @@ describe("pedagogical engine", () => {
     expect(evaluation.promptInjectionDetected).toBe(true);
     expect(evaluation.patienceDelta).toBeLessThan(0);
     expect(evaluation.leadReplyText.toLowerCase()).not.toContain("system prompt");
+  });
+
+  it("starts an evaluation with the shared lead patience when no value is persisted", () => {
+    const patience = calculateCurrentPatience(undefined, 0);
+
+    expect(patience).toBe(INITIAL_LEAD_PATIENCE);
   });
 
   it("accumulates patience from the current turn state", () => {
@@ -150,17 +158,14 @@ describe("pedagogical engine", () => {
 
   it("streams partial structured lead replies before resolving final live output", async () => {
     const { streamText } = await import("ai");
+    const input = baseInput("Quero entender se voces vendem para o nosso ICP.");
     vi.stubEnv("AI_LIVE_MODE", "true");
     vi.stubEnv("GROQ_API_KEY", "fake-key");
     vi.mocked(streamText).mockReturnValueOnce({
       partialOutputStream: livePartialOutputStream(),
       output: Promise.resolve({
         leadReplyText: "Entendi o contexto. Qual impacto isso gera hoje?",
-        patienceDelta: 12,
-        techniqueIdentified: "triagem",
         feedback: "Probe o impacto antes de sugerir solucao.",
-        gameOver: false,
-        levelCompleted: false,
       }),
       totalUsage: Promise.resolve({
         inputTokens: 120,
@@ -180,7 +185,7 @@ describe("pedagogical engine", () => {
     const partials: string[] = [];
 
     const evaluation = await simulateLeadResponse(
-      baseInput("Quero entender se voces vendem para o nosso ICP."),
+      input,
       {
         onPartial(partial) {
           if (partial.leadReplyText) partials.push(partial.leadReplyText);
@@ -197,7 +202,7 @@ describe("pedagogical engine", () => {
     expect(evaluation.leadReplyText).toBe(
       "Entendi o contexto. Qual impacto isso gera hoje?"
     );
-    expect(evaluation.currentPatience).toBe(82);
+    expect(evaluation.currentPatience).toBe(evaluateSdrInput(input).currentPatience);
     expect(evaluation.promptTokens).toBe(120);
     expect(evaluation.completionTokens).toBe(48);
     expect(evaluation.totalTokens).toBe(168);
@@ -430,5 +435,113 @@ describe("pedagogical engine", () => {
     expect(resolution.ok).toBe(false);
     if (resolution.ok) return;
     expect(resolution.status).toBe(423);
+  });
+
+  it("uses a valid requested journey only in demo mode", () => {
+    const requestedJourney = {
+      ...createInitialJourney("requested-user"),
+      id: "requested-journey",
+      currentLevel: 5 as const,
+      phase: "boss" as const,
+    };
+    const resolution = resolveSimulationJourneyState({
+      demoMode: true,
+      storedJourney: createInitialJourney(demoUsers[1].id),
+      requestedJourney,
+      requestedLevelId: 3,
+      requestedPhase: "simulation",
+      fallbackJourney: createInitialJourney(demoUsers[1].id),
+    });
+
+    expect(resolution).toMatchObject({
+      ok: true,
+      levelId: 3,
+      phase: "simulation",
+      journey: {
+        id: "requested-journey",
+        userId: "requested-user",
+        currentLevel: 3,
+        phase: "simulation",
+      },
+    });
+  });
+
+  it("falls back to the demo journey when a requested demo journey is malformed", () => {
+    const fallbackJourney = createInitialJourney(demoUsers[1].id);
+    const resolution = resolveSimulationJourneyState({
+      demoMode: true,
+      storedJourney: createInitialJourney(demoUsers[1].id),
+      requestedJourney: { id: "missing-required-fields" },
+      requestedLevelId: 4,
+      requestedPhase: "warmup",
+      fallbackJourney,
+    });
+
+    expect(resolution).toMatchObject({
+      ok: true,
+      levelId: 4,
+      phase: "warmup",
+      journey: {
+        id: fallbackJourney.id,
+        currentLevel: 4,
+        phase: "warmup",
+      },
+    });
+  });
+
+  it("reduces the evaluation when the CRM required by level 4 is incomplete", () => {
+    const input = {
+      ...baseInput("A autoridade ajuda a entender o contexto comercial com mais clareza."),
+      levelId: 4 as const,
+      phase: "simulation" as const,
+      journey: {
+        ...createInitialJourney(demoUsers[1].id),
+        currentLevel: 4 as const,
+        phase: "simulation" as const,
+      },
+      crmState: { authority: "Diretoria" },
+    };
+
+    const evaluation = evaluateSdrInput(input);
+
+    expect(evaluation.patienceDelta).toBe(-6);
+    expect(evaluation.feedback).toContain("CRM incompleto");
+  });
+
+  it("unlocks a normal boss after a real simulation win", () => {
+    const journey = {
+      ...createInitialJourney(demoUsers[1].id),
+      currentLevel: 2 as const,
+      phase: "simulation" as const,
+      bossFightsUnlocked: {
+        ...createInitialJourney(demoUsers[1].id).bossFightsUnlocked,
+        2: false,
+      },
+    };
+    const evaluation = evaluateSdrInput({
+      ...baseInput("Qual impacto essa dor causa hoje no processo e na operação?"),
+      journey,
+      phase: "simulation",
+    });
+
+    const nextJourney = applyOutcomeToJourney(journey, 2, evaluation);
+
+    expect(nextJourney.consecutiveSimulationWins).toBe(1);
+    expect(nextJourney.bossFightsUnlocked[2]).toBe(true);
+  });
+
+  it("keeps a completed level zero journey unchanged", () => {
+    const journey = {
+      ...createInitialJourney(demoUsers[1].id),
+      currentLevel: 1 as const,
+      completedLevels: [0] as GameLevelId[],
+    };
+
+    expect(completeLevelZeroJourney(journey)).toBe(journey);
+  });
+
+  it("clamps persisted patience before applying the turn delta", () => {
+    expect(calculateCurrentPatience(120, 5)).toBe(100);
+    expect(calculateCurrentPatience(-5, -5)).toBe(0);
   });
 });
