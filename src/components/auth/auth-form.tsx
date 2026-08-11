@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { signInAction, signUpAction } from "@/actions/auth";
 import { AuthFields } from "@/components/auth/auth-fields";
 import { AuthModeTabs, type AuthMode } from "@/components/auth/auth-mode-tabs";
+import { Card, CardContent } from "@/components/ui/card";
 
 export function AuthForm({ nextPath }: { nextPath: string }) {
   const [mode, setMode] = useState<AuthMode>("signin");
@@ -19,15 +20,17 @@ export function AuthForm({ nextPath }: { nextPath: string }) {
   const state = mode === "signin" ? signInState : signUpState;
 
   return (
-    <section className="rounded-lg border bg-card p-6 shadow-sm">
-      <AuthModeTabs mode={mode} onModeChange={setMode} />
-      <AuthFields
-        action={mode === "signin" ? signInFormAction : signUpFormAction}
-        error={state.error}
-        mode={mode}
-        nextPath={nextPath}
-        pending={pending}
-      />
-    </section>
+    <Card className="shadow-surface">
+      <CardContent className="p-6">
+        <AuthModeTabs mode={mode} onModeChange={setMode} />
+        <AuthFields
+          action={mode === "signin" ? signInFormAction : signUpFormAction}
+          error={state.error}
+          mode={mode}
+          nextPath={nextPath}
+          pending={pending}
+        />
+      </CardContent>
+    </Card>
   );
 }

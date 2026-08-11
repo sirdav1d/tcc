@@ -11,6 +11,9 @@ describe("App Router boundaries", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tentar novamente" }));
 
     expect(screen.getByText("Não foi possível carregar esta área.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Tentar novamente" }).dataset.slot).toBe(
+      "button",
+    );
     expect(reset).toHaveBeenCalledOnce();
   });
 
@@ -42,5 +45,8 @@ describe("App Router boundaries", () => {
     render(<PrivateLoading />);
 
     expect(screen.getByRole("status").textContent).toContain("Carregando sua área");
+    expect(
+      screen.getByRole("status").querySelectorAll('[data-slot="skeleton"]'),
+    ).not.toHaveLength(0);
   });
 });

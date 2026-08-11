@@ -1,115 +1,56 @@
 # Contexto de marketing do produto
 
-## Product
+## Produto
 
-Serious Game SDR é um SaaS B2B para treinar e validar SDRs por meio de simulações de serious game com IA generativa.
+Serious Game SDR é um SaaS B2B para treinar e validar SDRs por meio de
+simulações de serious game com IA generativa. Ele transforma método comercial
+em prática observável: simulações avaliadas, CRM simulado, progressão, barra de
+paciência, analytics gerencial e export acadêmico xAPI-SG.
 
-O produto ajuda empresas a transformar método de vendas em performance comercial por meio de simulações avaliadas, níveis estruturados, boss fights, barra de paciência, telemetria de competência e analytics gerencial.
+## Posicionamento
 
-## Core Positioning
+**Prepare novos vendedores em menos tempo.**
 
-Transforme seu método de vendas em performance comercial.
+Treine com simulações de vendas, acompanhe o progresso e saiba quem está pronto
+para começar. A estrutura editorial é: **Treinar, acompanhar, avaliar e decidir**.
 
-Mensagem de apoio:
+O produto prova essa promessa com simulações avaliadas, gaps de competência,
+boss fights, barra de paciência, CRM simulado, telemetria xAPI-SG e analytics.
+O acesso atual continua gratuito.
 
-Treine SDRs em simulações avaliadas, identifique gaps de competência e acompanhe a evolução do time antes das conversas reais.
+## Público
 
-## Brand Archetype
+Diretor ou líder de Vendas B2B, além de gestores comerciais, sales enablement e
+founders responsáveis por rampagem, qualidade de treinamento e execução
+comercial. SDRs usam o simulador para praticar conversas, registrar CRM,
+enfrentar boss fights e avançar na trilha.
 
-Sábio + Cuidador.
+## Personalidade e voz
 
-Sábio sustenta clareza, método, boas perguntas, leitura de contexto e aprendizado prático.
+Arquétipo: **Sábio**. A personalidade é Clara, Estratégica, Confiável e
+Prática. Use linguagem de negócio antes de linguagem de jogo, frases diretas,
+verbo ativo e orientação concreta. Resultados e critérios vêm antes de promessas
+genéricas.
 
-Cuidador sustenta orientação, segurança psicológica, ritmo guiado e evolução sem exposição desnecessária.
+Não expor eventos internos de segurança na copy pública, não prometer automação
+sem evidência e não trocar os fatos técnicos do produto por linguagem de RH.
 
-## Primary Audience
+## Direção visual
 
-Gestores comerciais B2B, líderes de sales enablement e founders responsáveis por rampagem de SDRs, qualidade de treinamento e execução comercial.
+O sistema é claro e usa marfim para fundo, azul-marinho para decisões e latão
+para ênfase estrutural. Superfícies usam bordas discretas, raios de 4 a 8px e
+movimento curto de 200 a 300ms com redução de movimento respeitada.
 
-## Secondary Audience
+- Azul-marinho: ação principal, leitura e confiança.
+- Latão: linhas, índices e estados editoriais; não é CTA principal.
+- Marfim: páginas, superfícies e contraste calmo.
+- Success, info, warning e destructive comunicam estado sem criar uma segunda
+  identidade visual.
 
-SDRs que usam o simulador para treinar conversas, preencher CRM, enfrentar boss fights e evoluir na trilha pedagógica.
+## Provas prioritárias
 
-## Core Pain
-
-Treinamento de SDR costuma ser estático, inconsistente ou dependente de roleplay manual. Gestores têm dificuldade para padronizar execução, identificar gaps de competência e saber se o time está pronto antes das conversas reais.
-
-## Core Promise
-
-O produto cria um ambiente guiado onde SDRs praticam sob pressão, recebem sinais claros e evoluem até executar o método de vendas da empresa com consistência.
-
-## Differentiators
-
-- Jornada pedagógica estruturada do Nível 0 ao Nível 5.
-- Simulações de texto livre avaliadas com leads de IA.
-- Boss fights desenhadas para revelar erros críticos com orientação de retomada.
-- Loop anti-chute após derrotas em boss fights.
-- Barra de paciência como sinal visível de pressão comercial.
-- CRM simulado nos níveis avançados.
-- Telemetria xAPI-SG para validação acadêmica e analytics gerencial.
-- Visibilidade de tokens, latência e custo técnico de IA para governança do produto.
-
-## Proof Points
-
-- Progressão por nível.
-- Taxa de vitória em boss fight.
-- Tendência de gaps de competência.
-- Retenção da barra de paciência.
-- Completude do CRM.
-- Custo por sessão.
-- TTFB e telemetria de simulação.
-- Export acadêmico para validação do TCC.
-
-## Voice
-
-Clara, acolhedora, didática, séria e orientada à prática.
-
-Use linguagem de negócio antes de linguagem de jogo.
-
-Use verbos ativos.
-
-Prefira orientação concreta a frases institucionais.
-
-## Tone Rules
-
-- Use "método de vendas" como termo central.
-- Use "performance comercial" como resultado principal.
-- Use "mensurável" apenas como prova de apoio quando melhorar a clareza.
-- Deixe claro que o acesso atual é gratuito.
-- Evite hype genérico de IA.
-- Evite linguagem de fantasia em copy B2B pública.
-- Mantenha eventos internos de segurança fora da copy pública.
-- Oriente o usuário com calma: explique o próximo passo e o motivo prático, sem soar como relatório técnico.
-
-## Visual Direction
-
-O produto atual é dark-only.
-
-- Primary: teal para controle, ação, progresso e confiança.
-- Secondary: zinc para superfícies funcionais, botões secundários, cards, abas e chips neutros.
-- Accent: amber para performance, pressão, boss fights e momentos decisivos.
-- Warning: yellow para estados de atenção.
-- Success: emerald.
-- Destructive: rose ou red.
-- Info e analytics: cyan ou blue-teal.
-
-## Page Context
-
-Objetivo da landing: converter equipes B2B em usuárias mostrando o produto como um sistema sério de performance, não como um chat genérico de IA.
-
-Hero line:
-
-Transforme seu método de vendas em performance comercial.
-
-Hero support:
-
-Treine SDRs em simulações avaliadas, identifique gaps de competência e acompanhe a evolução do time antes das conversas reais.
-
-Provas visuais prioritárias:
-
-- Simulação de chat.
-- CRM simulado.
-- Progressão de nível.
-- Barra de paciência.
-- Analytics gerencial.
-- Estado de boss fight.
+- Simulação de chat e CRM simulado.
+- Nível, progressão e estado de boss fight.
+- Barra de paciência e retomada orientada.
+- Gaps de competência, analytics e validação TAM.
+- Isolamento multi-tenant, telemetria xAPI-SG e export acadêmico.

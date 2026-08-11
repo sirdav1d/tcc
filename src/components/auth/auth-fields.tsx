@@ -1,7 +1,10 @@
 "use client";
 
 import { ArrowRight, LogIn, UserPlus } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Spinner } from "@/components/ui/spinner";
 import type { AuthMode } from "@/components/auth/auth-mode-tabs";
 
 type AuthFieldsProps = {
@@ -31,8 +34,8 @@ function FullNameField() {
   return (
     <label className="grid gap-2 text-sm font-medium">
       Nome completo
-      <input
-        className="h-10 rounded-md border bg-background px-3 text-sm outline-none ring-ring/40 focus:ring-2"
+      <Input
+        className="h-10"
         name="fullName"
         placeholder="David Diniz"
         required
@@ -46,8 +49,8 @@ function CredentialsFields() {
     <>
       <label className="grid gap-2 text-sm font-medium">
         Email
-        <input
-          className="h-10 rounded-md border bg-background px-3 text-sm outline-none ring-ring/40 focus:ring-2"
+        <Input
+          className="h-10"
           name="email"
           placeholder="nome@empresa.com"
           required
@@ -56,8 +59,8 @@ function CredentialsFields() {
       </label>
       <label className="grid gap-2 text-sm font-medium">
         Senha
-        <input
-          className="h-10 rounded-md border bg-background px-3 text-sm outline-none ring-ring/40 focus:ring-2"
+        <Input
+          className="h-10"
           minLength={6}
           name="password"
           required
@@ -70,9 +73,7 @@ function CredentialsFields() {
 
 function AuthError({ message }: { message: string }) {
   return (
-    <p className="rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
-      {message}
-    </p>
+    <Alert variant="destructive"><AlertDescription>{message}</AlertDescription></Alert>
   );
 }
 
@@ -82,7 +83,7 @@ function AuthSubmitButton({ mode, pending }: Pick<AuthFieldsProps, "mode" | "pen
   return (
     <Button className="h-10 justify-between" disabled={pending} type="submit">
       <span className="inline-flex items-center gap-2">
-        {isSignIn ? <LogIn className="size-4" /> : <UserPlus className="size-4" />}
+        {pending ? <Spinner className="size-4" /> : isSignIn ? <LogIn className="size-4" /> : <UserPlus className="size-4" />}
         {isSignIn ? "Entrar" : "Cadastrar"}
       </span>
       <ArrowRight className="size-4" />

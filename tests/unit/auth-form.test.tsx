@@ -14,7 +14,11 @@ describe("AuthModeTabs", () => {
       />
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
+    expect(screen.getByRole("tab", { name: "Entrar" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+
+    fireEvent.click(screen.getByRole("tab", { name: "Criar conta" }));
 
     expect(selectedModes).toEqual(["signup"]);
   });
@@ -27,9 +31,10 @@ describe("AuthForm", () => {
     expect(screen.getByDisplayValue("/sdr")).toBeTruthy();
     expect(screen.queryByLabelText("Nome completo")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Criar conta" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Criar conta" }));
 
     expect(screen.getByLabelText("Nome completo")).toBeTruthy();
     expect(screen.getByDisplayValue("/sdr")).toBeTruthy();
+    expect(screen.getByLabelText("Email").dataset.slot).toBe("input");
   });
 });

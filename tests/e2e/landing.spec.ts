@@ -6,26 +6,26 @@ test.describe("Landing B2B", () => {
   }, testInfo) => {
     await page.goto("/");
 
-    await expect(page).toHaveTitle("Serious Game SDR");
+    await expect(page).toHaveTitle("Serious Game SDR | Prepare novos vendedores em menos tempo");
     await expect(page.locator('meta[name="description"]')).toHaveAttribute(
       "content",
-      /performance comercial/
+      /Treine com simulações de vendas/
     );
     await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
       "content",
-      "Serious Game SDR"
+      "Serious Game SDR | Prepare novos vendedores em menos tempo"
     );
     await expect(page.locator('meta[property="og:description"]')).toHaveAttribute(
       "content",
-      /simulações avaliadas/
+      /Treine com simulações de vendas/
     );
 
     await expect(
       page.getByRole("heading", {
-        name: "Transforme seu método de vendas em performance comercial.",
+        name: "Prepare novos vendedores em menos tempo.",
       })
     ).toBeVisible();
-    await expect(page.getByText("simulações avaliadas").first()).toBeVisible();
+    await expect(page.getByText("Treinar").first()).toBeVisible();
     await expect(page.getByText("gaps de competência").first()).toBeVisible();
     await expect(page.getByRole("link", { name: /Criar conta grátis/ }).first()).toHaveAttribute(
       "href",
@@ -48,7 +48,7 @@ test.describe("Landing B2B", () => {
     await expect(page.getByRole("heading", { name: /O gestor descreve a venda/ })).toBeVisible();
     await expect(page.getByText("JSON validado")).toBeVisible();
     await expect(page.getByText("Acesso gratuito", { exact: true })).toBeVisible();
-    await expect(page.getByText("Acesso livre nesta fase")).toBeVisible();
+    await expect(page.getByText("Nesta fase do projeto", { exact: false })).toBeVisible();
     await expect(page.getByText("Analytics reais de aprendizagem")).toBeVisible();
     await expect(page.getByRole("heading", { name: "Telemetria xAPI-SG" })).toBeVisible();
     await expect(page.getByText("Isolamento multi-tenant")).toBeVisible();

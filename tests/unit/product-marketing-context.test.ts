@@ -5,13 +5,13 @@ const context = readFileSync("docs/product-marketing.md", "utf8");
 
 describe("product marketing context", () => {
   it("gives copy skills the approved brand and positioning context", () => {
-    expect(context).toContain("Transforme seu método de vendas em performance comercial.");
-    expect(context).toContain("Sábio + Cuidador");
-    expect(context).toContain("dark-only");
-    expect(context).toContain("teal");
-    expect(context).toContain("zinc");
-    expect(context).toContain("amber");
-    expect(context).toContain("yellow");
+    expect(context).toContain("Prepare novos vendedores em menos tempo.");
+    expect(context).toContain("Treinar, acompanhar, avaliar e decidir");
+    expect(context).toContain("Sábio");
+    expect(context).toContain("marfim");
+    expect(context).toContain("azul-marinho");
+    expect(context).toContain("latão");
+    expect(context).not.toContain("dark-only");
     expect(context).toContain("simulações avaliadas");
     expect(context).toContain("gaps de competência");
     expect(context).toContain("boss fights");
