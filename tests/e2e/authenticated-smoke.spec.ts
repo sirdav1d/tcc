@@ -1,16 +1,25 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Download, type Page } from "@playwright/test";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import WebSocket from "ws";
+import {
+  scheduleCloserFromUi,
+  sendSimulationMessageFromUi,
+  signInAsLocalAdmin,
+} from "./support/authenticated";
+import { listTelemetryStatements } from "./support/supabase";
 
 type EnvMap = Record<string, string>;
 
 const env = readEnvFile();
+const localAdminCredentials = {
+  email: requiredEnv("LOCAL_TEST_ADMIN_EMAIL"),
+  password: requiredEnv("LOCAL_TEST_ADMIN_PASSWORD"),
+};
 
 test.describe.serial("Authenticated Supabase smoke", () => {
   test("allows authenticated access to the private application", async ({ page }) => {
-    await signIn(page);
+    await signInAsLocalAdmin(page, localAdminCredentials);
     await page.goto("/dashboard");
     await expect(page.getByRole("heading", { name: "Learning analytics" })).toBeVisible();
     await page.goto("/sdr");
@@ -20,7 +29,7 @@ test.describe.serial("Authenticated Supabase smoke", () => {
   test("persists tenant configuration and audit history for an authenticated admin", async ({
     page,
   }) => {
-    await signIn(page);
+    await signInAsLocalAdmin(page, localAdminCredentials);
     await page.goto("/dashboard/configuracao");
 
     await expect(page.getByRole("heading", { name: "Configuração comercial" })).toBeVisible();
@@ -55,7 +64,7 @@ test.describe.serial("Authenticated Supabase smoke", () => {
   test("generates and persists tenant config from onboarding natural language", async ({
     page,
   }) => {
-    await signIn(page);
+    await signInAsLocalAdmin(page, localAdminCredentials);
     await page.goto("/dashboard/configuracao");
 
     await expect(page.getByText("Onboarding expresso")).toBeVisible();
@@ -79,7 +88,7 @@ test.describe.serial("Authenticated Supabase smoke", () => {
   });
 
   test("records TAM response for the authenticated tenant", async ({ page }) => {
-    await signIn(page);
+    await signInAsLocalAdmin(page, localAdminCredentials);
 
     const before = await countRows("tam_responses");
     await page.goto("/validacao-tam");
@@ -105,7 +114,7 @@ test.describe.serial("Authenticated Supabase smoke", () => {
     const aiUsageBefore = await countRows("ai_usage");
     const completedLevelZeroBefore = await countTelemetryVerb("completed-level-zero");
 
-    await signIn(page);
+    await signInAsLocalAdmin(page, localAdminCredentials);
     await page.goto("/sdr");
     await expect(page.getByText("Arena de treino SDR")).toHaveCount(0);
     await expect(page.getByText("Lead virtual")).toHaveCount(0);
@@ -195,18 +204,14 @@ test.describe.serial("Authenticated Supabase smoke", () => {
     const rawAuthority = `Diretora financeira smoke ${Date.now()}`;
     const telemetryBefore = await countTelemetryVerb("filled-crm-field");
 
-    await signIn(page);
+    await signInAsLocalAdmin(page, localAdminCredentials);
     await page.goto("/sdr");
     await expect(page.getByRole("heading", { name: "Nível 4: O Labirinto" })).toBeVisible();
     await expect(page.getByText("CRM simulado")).toBeVisible();
 
-    const crmResponsePromise = page.waitForResponse((response) =>
-      response.url().includes("/api/simulations/crm-field")
-    );
+    await page.getByRole("button", { name: "Reiniciar sessão" }).click();
     await page.getByLabel("Autoridade").fill(rawAuthority);
-    await page.getByRole("textbox", { name: "Dor" }).click();
-    const crmResponse = await crmResponsePromise;
-    expect(crmResponse.ok()).toBeTruthy();
+    await page.getByLabel("Autoridade").blur();
 
     await expect
       .poll(async () => countTelemetryVerb("filled-crm-field"), {
@@ -258,18 +263,10 @@ test.describe.serial("Authenticated Supabase smoke", () => {
     const scheduledAt = "2026-07-10T14:30";
     const scheduledBefore = await countTelemetryVerb("scheduled-closer-meeting");
 
-    await signIn(page);
-    await page.goto("/sdr");
+    await signInAsLocalAdmin(page, localAdminCredentials);
+    await scheduleCloserFromUi(page, scheduledAt);
     await expect(page.getByRole("heading", { name: "Nível 5: O Fechamento" })).toBeVisible();
     await expect(page.getByText("Nível 5 exige agenda com closer")).toBeVisible();
-
-    const scheduleResponsePromise = page.waitForResponse((response) =>
-      response.url().includes("/api/simulations/crm-field")
-    );
-    await page.getByLabel("Agenda com closer").fill(scheduledAt);
-    await page.getByRole("textbox", { name: "Notas" }).click();
-    const scheduleResponse = await scheduleResponsePromise;
-    expect(scheduleResponse.ok()).toBeTruthy();
 
     await expect
       .poll(async () => countTelemetryVerb("scheduled-closer-meeting"), {
@@ -322,22 +319,12 @@ test.describe.serial("Authenticated Supabase smoke", () => {
     });
     const completedBossBefore = await countTelemetryVerbPhase("completed-level", "boss");
 
-    await signIn(page);
-    const finalBoss = await sendSimulationMessage(page, {
-      sessionId: randomUUID(),
-      levelId: 5,
-      phase: "boss",
-      message:
-        "Vamos agendar uma reunião com o closer para confirmar impacto, decisor, prazo, risco e próximo passo?",
-      currentPatience: 70,
-      crmState: {
-        authority: "Diretoria financeira",
-        pain: "Rampagem lenta dos SDRs",
-        timing: "Este trimestre",
-        nextStep: "Reuniao com closer",
-        scheduledAt: "2026-07-10T14:30",
-      },
-    });
+    await signInAsLocalAdmin(page, localAdminCredentials);
+    await page.goto("/sdr");
+    const finalBoss = await sendSimulationMessageFromUi(
+      page,
+      "Vamos agendar uma reunião com o closer para confirmar impacto, decisor, prazo, risco e próximo passo?"
+    );
 
     expect(finalBoss.evaluation.modelUsed).toBe("deterministic-fallback");
     expect(finalBoss.evaluation.levelCompleted).toBe(true);
@@ -372,16 +359,10 @@ test.describe.serial("Authenticated Supabase smoke", () => {
     });
     const lostBossBefore = await countTelemetryVerbPhase("lost-simulation", "boss");
 
-    await signIn(page);
+    await signInAsLocalAdmin(page, localAdminCredentials);
 
-    const lossSessionId = randomUUID();
-    const loss = await sendSimulationMessage(page, {
-      sessionId: lossSessionId,
-      levelId: 2,
-      phase: "boss",
-      message: "legal, quer comprar?",
-      currentPatience: 30,
-    });
+    await page.goto("/sdr");
+    const loss = await sendSimulationMessageFromUi(page, "legal, quer comprar?");
 
     expect(loss.evaluation.modelUsed).toBe("deterministic-fallback");
     expect(loss.evaluation.gameOver).toBe(true);
@@ -396,43 +377,23 @@ test.describe.serial("Authenticated Supabase smoke", () => {
     expect(journeyAfterLoss.consecutive_simulation_wins).toBe(0);
     expect(journeyAfterLoss.boss_fights_unlocked["2"]).toBe(false);
 
-    const lossSession = await readSimulationSession(lossSessionId);
-    expect(lossSession.phase).toBe("boss");
-    expect(lossSession.status).toBe("game_over");
     expect(await countTelemetryVerbPhase("lost-simulation", "boss")).toBe(lostBossBefore + 1);
 
     await page.goto("/sdr");
     await expect(page.getByRole("heading", { name: "Nível 2: Dor" })).toBeVisible();
-    const lockedBossResponsePromise = page.waitForResponse((response) =>
-      response.url().includes("/api/game/state")
-    );
     await page.getByLabel("Fase").selectOption("boss");
-    const lockedBossResponse = await lockedBossResponsePromise;
-    expect(lockedBossResponse.status()).toBe(423);
     await expect(page.getByText("Boss fight bloqueada pela jornada atual.")).toBeVisible();
 
     const recoveryMessage =
       "Qual impacto essa dor causa hoje no processo e no orcamento? Quem e o decisor e qual prazo para resolver?";
-    const firstRecovery = await sendSimulationMessage(page, {
-      sessionId: randomUUID(),
-      levelId: 2,
-      phase: "simulation",
-      message: recoveryMessage,
-      currentPatience: 70,
-    });
+    const firstRecovery = await sendSimulationMessageFromUi(page, recoveryMessage);
     expect(firstRecovery.evaluation.modelUsed).toBe("deterministic-fallback");
     expect(firstRecovery.evaluation.gameOver).toBe(false);
     expect(firstRecovery.journey.recoveryWinsNeeded).toBe(1);
     expect(firstRecovery.journey.consecutiveSimulationWins).toBe(1);
     expect(firstRecovery.journey.bossFightsUnlocked[2]).toBe(false);
 
-    const secondRecovery = await sendSimulationMessage(page, {
-      sessionId: randomUUID(),
-      levelId: 2,
-      phase: "simulation",
-      message: recoveryMessage,
-      currentPatience: 70,
-    });
+    const secondRecovery = await sendSimulationMessageFromUi(page, recoveryMessage);
     expect(secondRecovery.evaluation.modelUsed).toBe("deterministic-fallback");
     expect(secondRecovery.evaluation.gameOver).toBe(false);
     expect(secondRecovery.journey.recoveryWinsNeeded).toBe(0);
@@ -440,12 +401,7 @@ test.describe.serial("Authenticated Supabase smoke", () => {
     expect(secondRecovery.journey.bossFightsUnlocked[2]).toBe(true);
 
     await page.goto("/sdr");
-    const unlockedBossResponsePromise = page.waitForResponse((response) =>
-      response.url().includes("/api/game/state")
-    );
     await page.getByLabel("Fase").selectOption("boss");
-    const unlockedBossResponse = await unlockedBossResponsePromise;
-    expect(unlockedBossResponse.ok()).toBeTruthy();
     await expect(page.getByText("Fase atualizada para Boss fight.")).toBeVisible();
 
     const finalJourney = await readUserJourneyState();
@@ -469,57 +425,36 @@ test.describe.serial("Authenticated Supabase smoke", () => {
       completedLevels: [0, 1, 2, 3, 4],
     });
 
-    await signIn(page);
+    await signInAsLocalAdmin(page, localAdminCredentials);
 
     const scheduledAt = "2026-07-11T15:45";
-    const scheduleSessionId = randomUUID();
-    const scheduleResponse = await page.request.post("/api/simulations/crm-field", {
-      data: {
-        sessionId: scheduleSessionId,
-        levelId: 5,
-        phase: "simulation",
-        currentPatience: 70,
-        field: "scheduledAt",
-        valueLength: scheduledAt.length,
-        crmState: {
-          scheduledAt,
-        },
-      },
-    });
-    expect(scheduleResponse.ok()).toBeTruthy();
+    const scheduledBefore = await countTelemetryVerb("scheduled-closer-meeting");
+    await scheduleCloserFromUi(page, scheduledAt);
+    await expect.poll(async () => countTelemetryVerb("scheduled-closer-meeting")).toBe(
+      scheduledBefore + 1
+    );
 
-    const simulation = await sendSimulationMessage(page, {
-      sessionId: randomUUID(),
-      levelId: 5,
-      phase: "simulation",
-      message:
-        "Vamos agendar uma reunião com o closer para revisar impacto, decisor, prazo e próximo passo?",
-      currentPatience: 70,
-      crmState: {
-        authority: "Diretoria financeira",
-        pain: "Rampagem lenta dos SDRs",
-        timing: "Este trimestre",
-        nextStep: "Reuniao com closer",
-        scheduledAt,
-      },
-    });
+    const simulation = await sendSimulationMessageFromUi(
+      page,
+      "Vamos agendar uma reunião com o closer para revisar impacto, decisor, prazo e próximo passo?"
+    );
     expect(simulation.evaluation.modelUsed).toBe("deterministic-fallback");
 
-    const tamResponse = await page.request.post("/api/tam", {
-      data: {
-        perceivedUsefulness: 5,
-        perceivedEaseOfUse: 5,
-        behavioralIntention: 5,
-        comments: "Amostra export academico autenticado",
-      },
-    });
-    expect(tamResponse.status()).toBe(201);
-
-    const jsonResponse = await page.request.get(
-      "/api/admin/exports/academic?format=json&period=7d"
+    await page.goto("/validacao-tam");
+    await chooseLikert(page, "A plataforma melhora minha capacidade de treinar vendas.", "5");
+    await chooseLikert(page, "A plataforma é fácil de usar durante as simulações.", "5");
+    await chooseLikert(
+      page,
+      "Eu usaria a plataforma como parte recorrente do treinamento.",
+      "5"
     );
-    expect(jsonResponse.ok()).toBeTruthy();
-    const jsonPayload = (await jsonResponse.json()) as {
+    await page.getByLabel("Comentários").fill("Amostra export academico autenticado");
+    await page.getByRole("button", { name: /Enviar resposta TAM/ }).click();
+    await expect(page.getByText("Resposta registrada para validação do TCC.")).toBeVisible();
+
+    await page.goto("/dashboard?period=7d");
+    await page.getByRole("link", { name: "JSON" }).click();
+    const jsonPayload = JSON.parse((await page.locator("body").textContent()) ?? "{}") as {
       demoMode: boolean;
       evidence: {
         aiUsage: Array<{ model: string }>;
@@ -547,12 +482,11 @@ test.describe.serial("Authenticated Supabase smoke", () => {
     expect(jsonPayload.evidence.tamResponses.length).toBeGreaterThan(0);
     expect(JSON.stringify(jsonPayload.evidence)).not.toContain(scheduledAt);
 
-    const csvResponse = await page.request.get(
-      "/api/admin/exports/academic?format=csv&period=7d"
+    await page.goto("/dashboard?period=7d");
+    const csv = await downloadText(
+      page,
+      page.getByRole("link", { name: "CSV" })
     );
-    expect(csvResponse.ok()).toBeTruthy();
-    expect(csvResponse.headers()["content-type"]).toContain("text/csv");
-    const csv = await csvResponse.text();
 
     expect(csv).toContain("source_type,tenant_id,user_id");
     expect(csv).toContain("telemetry_xapi");
@@ -564,15 +498,6 @@ test.describe.serial("Authenticated Supabase smoke", () => {
     expect(csv).not.toContain(scheduledAt);
   });
 });
-
-async function signIn(page: Page) {
-  await page.goto("/auth?next=/dashboard");
-  const form = page.locator("form").first();
-  await form.getByLabel("Email").fill(requiredEnv("LOCAL_TEST_ADMIN_EMAIL"));
-  await form.getByLabel("Senha").fill(requiredEnv("LOCAL_TEST_ADMIN_PASSWORD"));
-  await form.getByRole("button", { name: /Entrar/ }).click();
-  await page.waitForURL((url) => url.pathname === "/dashboard");
-}
 
 async function chooseLikert(page: Page, question: string, value: string) {
   await page
@@ -689,29 +614,13 @@ async function countRows(table: "tenant_config_audit" | "tam_responses" | "ai_us
 }
 
 async function countTelemetryVerb(verbId: string) {
-  const { tenantId, userId } = await getTestProfile();
-  const { data, error } = await adminClient()
-    .from("telemetry_xapi")
-    .select("xapi_statement")
-    .eq("tenant_id", tenantId)
-    .eq("user_id", userId);
-
-  if (error) throw error;
-
-  return (data ?? []).filter((row) => row.xapi_statement?.verb?.id === verbId).length;
+  const rows = await listTelemetryStatements(adminClient(), await getTestProfile());
+  return rows.filter((row) => row.xapi_statement?.verb?.id === verbId).length;
 }
 
 async function countTelemetryVerbPhase(verbId: string, phase: string) {
-  const { tenantId, userId } = await getTestProfile();
-  const { data, error } = await adminClient()
-    .from("telemetry_xapi")
-    .select("xapi_statement")
-    .eq("tenant_id", tenantId)
-    .eq("user_id", userId);
-
-  if (error) throw error;
-
-  return (data ?? []).filter(
+  const rows = await listTelemetryStatements(adminClient(), await getTestProfile());
+  return rows.filter(
     (row) =>
       row.xapi_statement?.verb?.id === verbId &&
       row.xapi_statement?.context?.extensions?.phase === phase
@@ -766,59 +675,27 @@ async function readSimulationSession(sessionId: string) {
   return data;
 }
 
-async function sendSimulationMessage(
-  page: Page,
-  input: {
-    currentPatience: number;
-    crmState?: Record<string, string>;
-    levelId: number;
-    message: string;
-    phase: string;
-    sessionId: string;
-  }
-) {
-  const response = await page.request.post("/api/simulations/message", {
-    data: input,
-  });
-  const body = await response.text();
+async function downloadText(page: Page, link: ReturnType<Page["getByRole"]>) {
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    link.click(),
+  ]);
 
-  if (!response.ok()) {
-    throw new Error(`Simulation request failed with ${response.status()}: ${body}`);
-  }
-
-  return parseSseEvent(body, "final") as {
-    evaluation: {
-      gameOver: boolean;
-      levelCompleted: boolean;
-      modelUsed?: string;
-    };
-    journey: {
-      bossFightsUnlocked: Record<number, boolean>;
-      consecutiveSimulationWins: number;
-      completedLevels: number[];
-      currentLevel: number;
-      phase: string;
-      recoveryWinsNeeded: number;
-    };
-  };
+  return readDownloadText(download);
 }
 
-function parseSseEvent(body: string, eventName: string) {
-  const block = body
-    .split(/\n\n/)
-    .find((item) => item.split("\n").some((line) => line.trim() === `event: ${eventName}`));
-
-  if (!block) {
-    throw new Error(`Evento SSE ${eventName} não encontrado em: ${body}`);
+async function readDownloadText(download: Download) {
+  const stream = await download.createReadStream();
+  if (!stream) {
+    throw new Error("Não foi possível ler a exportação CSV.");
   }
 
-  const data = block
-    .split("\n")
-    .filter((line) => line.startsWith("data:"))
-    .map((line) => line.replace(/^data:\s?/, ""))
-    .join("\n");
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) {
+    chunks.push(Buffer.from(chunk));
+  }
 
-  return JSON.parse(data);
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 async function getTestProfile() {

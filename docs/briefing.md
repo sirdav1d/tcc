@@ -277,15 +277,11 @@ O servidor monta prompts com:
 - persona DiSC e variação comportamental;
 - seed e objetivo pedagógico do desafio.
 
-A saída do LLM deve ser validada por schema e separar:
-
-- texto visível ao jogador;
-- delta da barra de paciência;
-- técnica identificada;
-- flags de encerramento e conclusão;
-- razões de avaliação usadas pela telemetria.
-
-Respostas livres do modelo nunca são fonte de verdade sem validação.
+A saída do LLM deve ser validada por schema e limitar-se a texto visível ao
+jogador e feedback. O motor pedagógico determinístico no servidor calcula delta
+da barra de paciência, técnica, encerramento, conclusão e razões de telemetria a
+partir do estado persistido. Respostas livres do modelo nunca são fonte de
+verdade para progresso, jornada ou persistência.
 
 ## Segurança e privacidade
 
@@ -297,6 +293,8 @@ Respostas livres do modelo nunca são fonte de verdade sem validação.
 - Prompt injection gera penalidade e evento de telemetria.
 - Instruções do sistema não podem ser substituídas pelo texto do SDR.
 - Rotas de API validam autenticação e autorização independentemente do layout.
+- Mutações internas da interface usam Server Actions; SSE da simulação é a única
+  exceção HTTP interna e confirma o resultado atomicamente no servidor.
 
 ## Dashboards e validação acadêmica
 

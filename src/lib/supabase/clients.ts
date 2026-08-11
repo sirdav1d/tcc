@@ -1,4 +1,4 @@
-import { createBrowserClient, createServerClient } from "@supabase/ssr";
+import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
 export function getSupabasePublicConfig() {
@@ -22,17 +22,12 @@ export function hasSupabasePublicEnv() {
   );
 }
 
-export function isProductionRuntime() {
+function isProductionRuntime() {
   return process.env.NODE_ENV === "production" || process.env.VERCEL_ENV === "production";
 }
 
 export function isLocalSupabaseDemoAllowed() {
   return !isProductionRuntime();
-}
-
-export function createBrowserSupabaseClient() {
-  const { url, publishableKey } = getSupabasePublicConfig();
-  return createBrowserClient(url, publishableKey);
 }
 
 export async function createServerSupabaseClient() {

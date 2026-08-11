@@ -1,0 +1,223 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { demoTenant, demoUsers } from "@/constants/demo";
+import type { CurrentActor } from "@/lib/auth/current-user";
+import type { UserJourney } from "@/types/domain";
+
+const actor: CurrentActor = {
+  user: demoUsers[0],
+  tenant: demoTenant,
+  supabaseUserId: demoUsers[0].id,
+  demoMode: false,
+};
+
+const journey: UserJourney = {
+  id: "journey-1",
+  userId: actor.user.id,
+  currentLevel: 2 as const,
+  phase: "simulation" as const,
+  bossFightsUnlocked: { 0: true, 1: true, 2: false, 3: false, 4: false, 5: false },
+  recoveryWinsNeeded: 0,
+  consecutiveSimulationWins: 1,
+  completedLevels: [0, 1],
+};
+
+describe("Supabase mutation store", () => {
+  afterEach(() => {
+    vi.doUnmock("@/lib/supabase/admin-client");
+    vi.doUnmock("@/lib/supabase/clients");
+    vi.resetModules();
+    vi.restoreAllMocks();
+  });
+
+  it("starts a persisted simulation session with actor ownership and the given state", async () => {
+    const upsert = vi.fn().mockResolvedValue({ error: null });
+    mockMutationClient({ from: vi.fn(() => ({ upsert })) });
+    const { ensureSimulationSession } = await import("@/lib/supabase/mutation-store");
+
+    await expect(
+      ensureSimulationSession(actor, {
+        sessionId: "session-1",
+        levelId: 2,
+        phase: "simulation",
+        currentPatience: 64,
+        crmState: { pain: "Perde receita" },
+        attemptSeed: "seed-1",
+        personaContext: {
+          attemptSeed: "seed-1",
+          persona: { name: "Ana", role: "Diretora", disc: "I", mood: "curioso" },
+          behaviorDirectives: [],
+        },
+      })
+    ).resolves.toEqual({ mode: "persisted" });
+
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "session-1",
+        tenant_id: actor.tenant.id,
+        user_id: actor.user.id,
+        patience_start: 64,
+        patience_current: 64,
+        status: "active",
+        attempt_seed: "seed-1",
+      }),
+      { onConflict: "id" }
+    );
+  });
+
+  it("uses empty optional simulation state and reports a failed persistence", async () => {
+    const upsert = vi.fn().mockResolvedValue({ error: { message: "session denied" } });
+    mockMutationClient({ from: vi.fn(() => ({ upsert })) });
+    const { ensureSimulationSession } = await import("@/lib/supabase/mutation-store");
+
+    await expect(
+      ensureSimulationSession(actor, {
+        sessionId: "session-1",
+        levelId: 1,
+        phase: "simulation",
+        currentPatience: 70,
+      })
+    ).resolves.toEqual({ mode: "failed", error: "session denied" });
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({ crm_state: {}, attempt_seed: null, persona_context: {} }),
+      { onConflict: "id" }
+    );
+  });
+
+  it("does not create remote mutations when Supabase public configuration is absent", async () => {
+    const client = { from: vi.fn(), rpc: vi.fn() };
+    mockMutationClient(client, false);
+    const {
+      ensureSimulationSession,
+      saveUserJourney,
+      completeLevelZero,
+      commitSimulationOutcome,
+      recordCrmFieldEvent,
+    } = await import("@/lib/supabase/mutation-store");
+
+    await expect(
+      ensureSimulationSession(actor, {
+        sessionId: "session-1",
+        levelId: 1,
+        phase: "simulation",
+        currentPatience: 70,
+      })
+    ).resolves.toEqual({ mode: "demo" });
+    await expect(saveUserJourney(actor, journey)).resolves.toEqual({ mode: "demo" });
+    await expect(
+      completeLevelZero({
+        tenantId: actor.tenant.id,
+        userId: actor.user.id,
+        sessionId: "session-1",
+        journey,
+        telemetry: [],
+      })
+    ).resolves.toEqual({ mode: "demo" });
+    await expect(
+      commitSimulationOutcome({
+        tenantId: actor.tenant.id,
+        userId: actor.user.id,
+        sessionId: "session-1",
+        journey,
+        session: {},
+        usage: {},
+        telemetry: [],
+      })
+    ).resolves.toEqual({ mode: "demo" });
+    await expect(
+      recordCrmFieldEvent({
+        tenantId: actor.tenant.id,
+        userId: actor.user.id,
+        sessionId: "session-1",
+        session: {},
+        telemetry: [],
+      })
+    ).resolves.toEqual({ mode: "demo" });
+    expect(client.from).not.toHaveBeenCalled();
+    expect(client.rpc).not.toHaveBeenCalled();
+  });
+
+  it("serializes journeys for an admin upsert and preserves the failure reason", async () => {
+    const upsert = vi.fn().mockResolvedValue({ error: null });
+    mockMutationClient({ from: vi.fn(() => ({ upsert })) });
+    const { saveUserJourney } = await import("@/lib/supabase/mutation-store");
+
+    await expect(saveUserJourney(actor, journey)).resolves.toEqual({ mode: "persisted" });
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenant_id: actor.tenant.id,
+        user_id: actor.user.id,
+        current_level: 2,
+        completed_levels: [0, 1],
+      }),
+      { onConflict: "tenant_id,user_id" }
+    );
+  });
+
+  it("sends all atomic mutation contracts through their dedicated RPCs", async () => {
+    const rpc = vi.fn().mockResolvedValue({ error: null });
+    mockMutationClient({ from: vi.fn(), rpc });
+    const { completeLevelZero, commitSimulationOutcome, recordCrmFieldEvent } = await import(
+      "@/lib/supabase/mutation-store"
+    );
+
+    await completeLevelZero({
+      tenantId: actor.tenant.id,
+      userId: actor.user.id,
+      sessionId: "session-1",
+      journey,
+      telemetry: [{ verb: "completed" }],
+    });
+    await commitSimulationOutcome({
+      tenantId: actor.tenant.id,
+      userId: actor.user.id,
+      sessionId: "session-1",
+      journey,
+      session: { phase: "simulation", currentPatience: 44, status: "completed" },
+      usage: { model: "test" },
+      telemetry: [],
+    });
+    await recordCrmFieldEvent({
+      tenantId: actor.tenant.id,
+      userId: actor.user.id,
+      sessionId: "session-1",
+      session: { crmState: { pain: "Receita" } },
+      telemetry: [],
+    });
+
+    expect(rpc).toHaveBeenNthCalledWith(1, "complete_level_zero", expect.objectContaining({
+      p_next_journey: expect.objectContaining({ current_level: 2 }),
+    }));
+    expect(rpc).toHaveBeenNthCalledWith(2, "commit_simulation_outcome", expect.objectContaining({
+      p_session: expect.objectContaining({ patience_current: 44, status: "completed" }),
+    }));
+    expect(rpc).toHaveBeenNthCalledWith(3, "record_crm_field_event", expect.any(Object));
+  });
+
+  it("returns failures from atomic RPCs rather than masking them as a successful write", async () => {
+    const rpc = vi.fn().mockResolvedValue({ error: { message: "transaction aborted" } });
+    mockMutationClient({ from: vi.fn(), rpc });
+    const { recordCrmFieldEvent } = await import("@/lib/supabase/mutation-store");
+
+    await expect(
+      recordCrmFieldEvent({
+        tenantId: actor.tenant.id,
+        userId: actor.user.id,
+        sessionId: "session-1",
+        session: {},
+        telemetry: [],
+      })
+    ).resolves.toEqual({ mode: "failed", error: "transaction aborted" });
+  });
+});
+
+function mockMutationClient(
+  client: { from: ReturnType<typeof vi.fn>; rpc?: ReturnType<typeof vi.fn> },
+  configured = true
+) {
+  vi.doMock("@/lib/supabase/admin-client", () => ({
+    createAdminSupabaseClient: vi.fn(() => client),
+  }));
+  vi.doMock("@/lib/supabase/clients", () => ({
+    hasSupabasePublicEnv: vi.fn(() => configured),
+  }));
+}

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { demoTenant, demoUsers } from "@/constants/demo";
 import { getOperationalReadiness } from "@/lib/ops/readiness";
+import { buildAdminActor } from "./support/actors";
 
 const completeEnv = {
   NEXT_PUBLIC_SUPABASE_URL: "https://project.supabase.co",
@@ -50,50 +50,38 @@ describe("operational readiness", () => {
     expect(serialized).not.toContain(completeEnv.OPENROUTER_API_KEY);
   });
 
-  it("blocks paid OpenRouter fallback models and Vercel AI Gateway env", () => {
-    const readiness = getOperationalReadiness({
-      ...completeEnv,
-      OPENROUTER_MODEL: "openai/gpt-oss-120b",
-      AI_GATEWAY_API_KEY: "gateway-secret",
-    });
+  it.each([
+    {
+      name: "paid OpenRouter fallback models and Vercel AI Gateway env",
+      env: {
+        OPENROUTER_MODEL: "openai/gpt-oss-120b",
+        AI_GATEWAY_API_KEY: "gateway-secret",
+      },
+      summary: "AI Gateway da Vercel foi detectado, mas o projeto deve usar AI SDK direto.",
+      details: [
+        "`OPENROUTER_MODEL` precisa apontar para um modelo gratuito `:free`.",
+        "AI_GATEWAY_API_KEY deve ser removida para evitar AI Gateway.",
+      ],
+      secret: "gateway-secret",
+    },
+    {
+      name: "Groq models known to reject structured json_schema output",
+      env: { GROQ_MODEL: "llama-3.3-70b-versatile" },
+      summary: "Modelo Groq configurado não suporta saída estruturada exigida pelo simulador.",
+      details: ["GROQ_MODEL=llama-3.3-70b-versatile não suporta saída estruturada json_schema."],
+    },
+  ])("blocks $name", ({ env, summary, details, secret }) => {
+    const readiness = getOperationalReadiness({ ...completeEnv, ...env });
     const ai = readiness.checks.find((check) => check.id === "ai");
 
     expect(readiness.status).toBe("blocked");
-    expect(ai?.status).toBe("blocked");
-    expect(ai?.summary).toBe(
-      "AI Gateway da Vercel foi detectado, mas o projeto deve usar AI SDK direto."
-    );
-    expect(ai?.details).toContain(
-      "`OPENROUTER_MODEL` precisa apontar para um modelo gratuito `:free`."
-    );
-    expect(ai?.details).toContain("AI_GATEWAY_API_KEY deve ser removida para evitar AI Gateway.");
-    expect(JSON.stringify(readiness)).not.toContain("gateway-secret");
-  });
-
-  it("blocks Groq models known to reject structured json_schema output", () => {
-    const readiness = getOperationalReadiness({
-      ...completeEnv,
-      GROQ_MODEL: "llama-3.3-70b-versatile",
-    });
-    const ai = readiness.checks.find((check) => check.id === "ai");
-
-    expect(readiness.status).toBe("blocked");
-    expect(ai?.status).toBe("blocked");
-    expect(ai?.summary).toBe(
-      "Modelo Groq configurado não suporta saída estruturada exigida pelo simulador."
-    );
-    expect(ai?.details).toContain(
-      "GROQ_MODEL=llama-3.3-70b-versatile não suporta saída estruturada json_schema."
-    );
+    expect(ai).toMatchObject({ status: "blocked", summary });
+    for (const detail of details) expect(ai?.details).toContain(detail);
+    if (secret) expect(JSON.stringify(readiness)).not.toContain(secret);
   });
 
   it("protects the readiness API with admin route auth", async () => {
-    const requireRouteActor = vi.fn().mockResolvedValue({
-      user: demoUsers[0],
-      tenant: demoTenant,
-      supabaseUserId: demoUsers[0].id,
-      demoMode: false,
-    });
+    const requireRouteActor = vi.fn().mockResolvedValue(buildAdminActor());
 
     vi.doMock("@/lib/auth/route-guard", () => ({
       requireRouteActor,

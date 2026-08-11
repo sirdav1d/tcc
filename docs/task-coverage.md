@@ -1,6 +1,6 @@
 # Cobertura das tarefas do TCC
 
-Última revisão local: 2026-08-01.
+Última revisão local: 2026-08-11.
 
 Este arquivo registra cobertura por evidência atual. O produto está em uma fase
 gratuita, sem limites de acesso por consumo. Tokens, latência e custo estimado
@@ -9,15 +9,17 @@ de IA são métricas técnicas para operação e pesquisa.
 ## Decisões atuais
 
 - Auth: Supabase Auth, sem Clerk.
-- Banco: Supabase/PostgreSQL com baseline consolidada, migration incremental de
-  alinhamento do projeto hospedado e RLS forçada.
+- Banco: Supabase/PostgreSQL com baseline, migrations incrementais de
+  alinhamento e hardening de mutações, e RLS forçada.
 - Runtime: Node.js 24.18.1 e npm 11.16.0.
 - IA: Vercel AI SDK v7 direto, com Groq principal e OpenRouter `:free` como
   fallback.
 - Interface: feedback textual, CRM e barra de paciência, sem imagens ou avatares
   de personagens.
-- Uso de IA: `record_ai_usage` registra provider, modelo, tokens, TTFB e custo
-  técnico estimado sem restringir simulações.
+- Uso de IA: o resultado de uma simulação registra provider, modelo, tokens,
+  TTFB e custo técnico estimado atomicamente, sem restringir simulações.
+- Autoridade: `public.users` é a fonte única de tenant e papel; as mutações da
+  interface são Server Actions e o SSE é a única exceção HTTP interna.
 - Infraestrutura local: sem Docker e sem `supabase/config.toml` no repositório.
 - Dependências: versões exatas, lockfile npm e overrides transitivos de
   `postcss` e `sharp` para manter o audit sem vulnerabilidades conhecidas.
@@ -72,9 +74,11 @@ A baseline contém:
 - `tam_responses`
 
 Também contém os helpers privados de autorização, o trigger de cadastro e o
-RPC `record_ai_usage`. Todas as tabelas públicas usam RLS habilitada e forçada.
-A migration incremental posterior preserva esse modelo em instalações limpas e
-remove artefatos de billing de bancos que já haviam aplicado a versão antiga.
+RPCs `save_tenant_config_with_audit`, `complete_level_zero`,
+`commit_simulation_outcome`, `record_crm_field_event` e `record_ai_usage`.
+Todas as tabelas públicas usam RLS habilitada e forçada. A migration de hardening
+revoga escrita direta do papel `authenticated`, valida ownership composto de
+usuário e tenant e restringe as RPCs a `service_role`.
 
 ## Verificação local
 
@@ -82,14 +86,19 @@ remove artefatos de billing de bancos que já haviam aplicado a versão antiga.
 npm run typecheck
 npm run lint
 npm test
+npm run test:coverage
 npm run test:e2e
+npm run test:authenticated
 npm run build
 ```
 
-O E2E comum sobe a aplicação em modo demo isolado. O smoke autenticado usa o
-Supabase real, cria dados identificáveis do teste e valida autenticação,
+O E2E comum sobe a aplicação em modo demo isolado. O smoke autenticado usa a UI
+contra o Supabase real, cria dados identificáveis do teste e valida autenticação,
 configuração do tenant, Nível 0, progressão, CRM, telemetria, TAM, uso técnico
-de IA e export acadêmico.
+de IA e export acadêmico; apenas o SSE de simulação permanece como contrato HTTP
+interno observado. `test:coverage` gera `coverage/coverage-final.json` para o
+Fallow; os helpers críticos de caminhos de auth e pedagogia têm mínimo de 90% de
+linhas.
 
 ## Checklist de ambiente
 

@@ -119,13 +119,6 @@ export const LEVEL_ZERO_MATCHES: LevelZeroMatch[] = [
   },
 ];
 
-export const LEVEL_ZERO_MATCH_OPTIONS = [
-  "Autoridade",
-  "Dor",
-  "Timing",
-  "Próximo passo",
-] as const;
-
 export function scoreLevelZeroMatches(answers: Record<string, string>) {
   return LEVEL_ZERO_MATCHES.filter((match) => answers[match.id] === match.answer).length;
 }

@@ -2,7 +2,7 @@ import { nanoid } from "nanoid";
 import { z } from "zod";
 import type { TelemetryRecord } from "@/types/domain";
 
-export const allowedXapiVerbIds = [
+const allowedXapiVerbIds = [
   "retained-patience",
   "recorded-ai-usage",
   "detected-prompt-injection",
@@ -21,7 +21,7 @@ export const allowedXapiVerbIds = [
   "completed-level-zero",
 ] as const;
 
-export const xapiSchemaVersion = "xapi-sg-1.0" as const;
+const xapiSchemaVersion = "xapi-sg-1.0" as const;
 const allowedXapiPhases = ["briefing", "warmup", "simulation", "boss"] as const;
 const allowedXapiVerbIdSet = new Set<string>(allowedXapiVerbIds);
 
@@ -31,7 +31,7 @@ const xapiVerbIdSchema = z.string().refine((verbId) => allowedXapiVerbIdSet.has(
   message: "Unsupported xAPI-SG verb id.",
 });
 
-export const xapiStatementSchema = z.strictObject({
+const xapiStatementSchema = z.strictObject({
   actor: z.strictObject({
     id: z.string().min(1),
     name: z.string().min(1),

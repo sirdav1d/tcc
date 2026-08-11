@@ -1,7 +1,7 @@
 import { groq } from "@ai-sdk/groq";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 
-export const defaultGroqModel = "openai/gpt-oss-20b";
+const defaultGroqModel = "openai/gpt-oss-20b";
 const defaultOpenRouterModel = "openai/gpt-oss-20b:free";
 const defaultMaxOutputTokens = 900;
 const knownUnsupportedGroqStructuredOutputModels = new Set([
@@ -37,16 +37,6 @@ export function getLiveAiModels() {
   }
 
   return candidates;
-}
-
-export function getPrimaryAiModel() {
-  const [primary] = getLiveAiModels();
-
-  if (!primary) {
-    throw new Error("Nenhuma credencial de IA live configurada.");
-  }
-
-  return primary.model;
 }
 
 export function getPrimaryAiModelName() {

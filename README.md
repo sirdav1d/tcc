@@ -77,6 +77,7 @@ aplicada:
 ```text
 supabase/migrations/20260801003737_consolidated_baseline.sql
 supabase/migrations/20260801045440_remove_legacy_billing_and_align_ai_usage.sql
+supabase/migrations/20260811023337_harden_domain_mutations.sql
 ```
 
 A baseline cria dois enums e nove tabelas da aplicação, além de índices,
@@ -89,10 +90,13 @@ de Stripe, assinatura e créditos, preservando tenants, usuários, configuraçã
 jornada, sessões e telemetria. Ela também substitui a assinatura antiga de
 `record_ai_usage` pela versão gratuita usada pela aplicação.
 
-RLS permanece habilitado e forçado em todas as tabelas públicas. O papel
-`authenticated` pode atualizar diretamente apenas `tenants.name` e
-`users.full_name` nessas tabelas; o uso de IA é escrito somente pelo RPC
-autenticado e validado contra o tenant atual.
+RLS permanece habilitado e forçado em todas as tabelas públicas. Clientes
+autenticados leem suas evidências, mas não recebem escrita direta nas tabelas de
+domínio. A interface usa Server Actions que validam actor, tenant e papel; o
+único contrato HTTP interno é o SSE de `/api/simulations/message`. As mutações
+de configuração, Nível 0, CRM e resultado de simulação usam RPCs atômicas
+`SECURITY INVOKER`, restritas ao `service_role`. Esse cliente administrativo é
+`server-only` e é criado somente depois da autorização no servidor.
 
 Este projeto não usa Docker nem mantém `supabase/config.toml`. O MCP hospedado
 da Supabase fica configurado globalmente no Codex em `~/.codex/config.toml`.
@@ -129,16 +133,19 @@ da Vercel.
 npm run typecheck
 npm run lint
 npm test
+npm run test:coverage
 npm run test:e2e
 npm run test:authenticated
 npm run build
 ```
 
 `test:e2e` valida a landing em desktop e mobile no modo demo isolado.
-`test:authenticated` usa o Supabase real para validar autenticação, configuração
-do tenant, TAM, Nível 0 sem IA, CRM, loop anti-chute, uso técnico de IA e export
-acadêmico. O teste força o fallback determinístico para não chamar provedores
-externos.
+`test:authenticated` usa a interface contra o Supabase real para validar
+autenticação, configuração do tenant, TAM, Nível 0 sem IA, CRM, loop anti-chute,
+uso técnico de IA e export acadêmico. Ele observa apenas o SSE da simulação como
+contrato HTTP interno e força o fallback determinístico para não chamar
+provedores externos. `test:coverage` gera `coverage/coverage-final.json`, usado
+como entrada da análise Fallow.
 
 ## Rotas principais
 
