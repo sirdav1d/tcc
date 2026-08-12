@@ -59,6 +59,9 @@ describe("simulation prompts", () => {
     expect(prompt).toContain("Evite inglês e jargões desnecessários");
     expect(prompt).toContain("critérios secretos");
     expect(prompt).toContain("mantenha o comportamento de um lead desconfortável");
+    expect(prompt).toContain("Você interpreta exclusivamente o comprador ou lead");
+    expect(prompt).toContain("O nome da persona é o seu próprio nome");
+    expect(prompt).toContain("leadReplyText contém somente a fala do comprador");
     expect(prompt).toContain("sem markdown, explicações externas ou campos extras");
     expect(prompt).toContain("feedback: avaliação didática em até duas frases curtas");
     expect(prompt).toContain("sem inglês desnecessário");
@@ -197,5 +200,8 @@ describe("simulation prompts", () => {
     expect(prompt).toContain("Estado imutável calculado pelo servidor");
     expect(prompt).toContain("somente para redigir leadReplyText e feedback");
     expect(prompt).toContain("Qual impacto essa dor causa hoje?");
+    expect(prompt).toContain('"techniqueIdentified":"investigacao_de_dor"');
+    expect(prompt).not.toContain("Resposta determinística.");
+    expect(prompt).not.toContain("Feedback determinístico.");
   });
 });

@@ -3,12 +3,17 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SimulationWorkspace } from "@/components/simulation/simulation-workspace";
 import type { UserJourney } from "@/types/domain";
 
-const { recordCrmFieldActionMock } = vi.hoisted(() => ({
+const { recordCrmFieldActionMock, setPhaseActionMock } = vi.hoisted(() => ({
   recordCrmFieldActionMock: vi.fn(),
+  setPhaseActionMock: vi.fn(),
 }));
 
 vi.mock("@/actions/crm", () => ({
   recordCrmFieldAction: recordCrmFieldActionMock,
+}));
+
+vi.mock("@/actions/game", () => ({
+  setPhaseAction: setPhaseActionMock,
 }));
 
 const journey: UserJourney = {
@@ -37,6 +42,7 @@ const levelFourJourney: UserJourney = {
 
 afterEach(() => {
   recordCrmFieldActionMock.mockReset();
+  setPhaseActionMock.mockReset();
   vi.unstubAllGlobals();
 });
 
@@ -55,6 +61,39 @@ describe("SimulationWorkspace journey controls", () => {
 
     expect(screen.getByRole("combobox", { name: "Nível" })).toBeTruthy();
     expect(screen.getByRole("combobox", { name: "Fase" })).toBeTruthy();
+  });
+
+  it("persists an admin level selection before using the selected arena", async () => {
+    const selectedJourney: UserJourney = {
+      ...journey,
+      currentLevel: 2,
+      phase: "simulation",
+    };
+    setPhaseActionMock.mockResolvedValue({ ok: true, journey: selectedJourney });
+    render(<SimulationWorkspace initialJourney={journey} userRole="admin" />);
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Nível" }), {
+      target: { value: "2" },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Nível atualizado para Nível 2: Dor.")).toBeTruthy();
+      expect(screen.getByRole("heading", { name: "Nível 2: Dor" })).toBeTruthy();
+    });
+    expect(setPhaseActionMock).toHaveBeenCalledWith({
+      action: "set-phase",
+      levelId: 2,
+      phase: "simulation",
+    });
+  });
+
+  it("starts the conversation in the lead voice instead of coaching the SDR", () => {
+    render(<SimulationWorkspace initialJourney={journey} userRole="admin" />);
+
+    expect(
+      screen.getByText("Olá. Pode começar — quero entender se esta conversa faz sentido para o meu contexto.")
+    ).toBeTruthy();
+    expect(screen.queryByText(/Comece entendendo contexto, impacto e critério/)).toBeNull();
   });
 
   it("does not expose level zero inside the simulation arena selector", () => {

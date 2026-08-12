@@ -87,7 +87,27 @@ export function SimulationWorkspace({
       return;
     }
 
-    session.setLevelId(nextLevelId);
+    if (demoMode) {
+      session.setLevelId(nextLevelId);
+      return;
+    }
+
+    startTransition(async () => {
+      const nextPhase = session.phase === "boss" ? "simulation" : session.phase;
+      const result = await setPhaseAction({
+        action: "set-phase",
+        levelId: nextLevelId,
+        phase: nextPhase,
+      });
+
+      if (!result.ok) {
+        session.setFeedback(result.error);
+        return;
+      }
+
+      session.applyJourney(result.journey);
+      session.setFeedback(`Nível atualizado para ${LEVELS[nextLevelId].title}.`);
+    });
   }
 
   function changePhase(nextPhase: GamePhase) {

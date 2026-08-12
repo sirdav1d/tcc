@@ -435,7 +435,7 @@ function buildLeadReply(
   }
 
   if (technique === "produto_antes_da_dor") {
-    return "Antes de ouvir uma apresentação, eu preciso ver se você entendeu o nosso contexto. Qual seria sua pergunta para confirmar isso?";
+    return "Antes de ouvir uma apresentação, quero saber o que você entendeu do nosso contexto e por que isso seria relevante para nós.";
   }
 
   if (technique === "superficial") {

@@ -21,7 +21,7 @@ const introMessage: ChatMessage = {
   id: "intro",
   role: "assistant",
   content:
-    "Sou o lead virtual. Comece entendendo contexto, impacto e critério antes de apresentar solução.",
+    "Olá. Pode começar — quero entender se esta conversa faz sentido para o meu contexto.",
 };
 
 export function useSimulationSession(initialJourney: UserJourney) {

@@ -3,7 +3,7 @@ import { demoTenant, demoUsers } from "@/constants/demo";
 import { createInitialJourney } from "@/helpers/game/pedagogy";
 import { LEVEL_ZERO_FLASHCARDS, LEVEL_ZERO_MATCHES } from "@/helpers/game/level-zero";
 import { mockActionGuard, resetActionTestModules } from "./support/actions";
-import { buildSdrActor } from "./support/actors";
+import { buildAdminActor, buildSdrActor } from "./support/actors";
 
 const sessionId = "550e8400-e29b-41d4-a716-446655440000";
 
@@ -67,6 +67,54 @@ describe("game server actions", () => {
     );
   });
 
+  it("lets an admin select another arena level and persists that level with its phase", async () => {
+    const journey = {
+      ...createInitialJourney(demoUsers[0].id),
+      currentLevel: 5 as const,
+      phase: "simulation" as const,
+      completedLevels: [0 as const, 1 as const, 2 as const, 3 as const, 4 as const],
+    };
+    const mocks = mockGameActions({ actor: buildAdminActor(), journey });
+    const { setPhaseAction } = await import("@/actions/game");
+
+    const result = await setPhaseAction({
+      action: "set-phase",
+      levelId: 2,
+      phase: "warmup",
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      journey: expect.objectContaining({ currentLevel: 2, phase: "warmup" }),
+    });
+    expect(mocks.saveUserJourney).toHaveBeenCalledWith(
+      expect.objectContaining({ user: demoUsers[0] }),
+      expect.objectContaining({ currentLevel: 2, phase: "warmup" })
+    );
+  });
+
+  it("keeps an SDR restricted to the current persisted level", async () => {
+    const journey = {
+      ...createInitialJourney(demoUsers[1].id),
+      currentLevel: 2 as const,
+      phase: "simulation" as const,
+    };
+    const mocks = mockGameActions({ journey });
+    const { setPhaseAction } = await import("@/actions/game");
+
+    const result = await setPhaseAction({
+      action: "set-phase",
+      levelId: 3,
+      phase: "simulation",
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("jornada persistida"),
+    });
+    expect(mocks.saveUserJourney).not.toHaveBeenCalled();
+  });
+
   it("blocks a boss phase that is locked in the persisted journey", async () => {
     const journey = {
       ...createInitialJourney(demoUsers[1].id),
@@ -84,8 +132,14 @@ describe("game server actions", () => {
   });
 });
 
-function mockGameActions({ journey = createInitialJourney(demoUsers[1].id) }: { journey?: ReturnType<typeof createInitialJourney> } = {}) {
-  const requireActionActor = mockActionGuard(buildSdrActor(), "Falha ao concluir o Nível 0.");
+function mockGameActions({
+  actor = buildSdrActor(),
+  journey = createInitialJourney(actor.user.id),
+}: {
+  actor?: ReturnType<typeof buildAdminActor>;
+  journey?: ReturnType<typeof createInitialJourney>;
+} = {}) {
+  const requireActionActor = mockActionGuard(actor, "Falha ao concluir o Nível 0.");
   const getOrCreateUserJourney = vi.fn().mockResolvedValue(journey);
   const completeLevelZero = vi.fn().mockResolvedValue({ mode: "persisted" });
   const saveUserJourney = vi.fn().mockResolvedValue({ mode: "persisted" });

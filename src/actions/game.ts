@@ -64,10 +64,21 @@ export async function setPhaseAction(input: unknown) {
     const actor = await requireActionActor("sdr");
     const journey = await getOrCreateUserJourney(actor);
     const levelId = parsed.data.levelId as GameLevelId;
-    const error = validatePhaseChange(journey.currentLevel, journey.bossFightsUnlocked, levelId, parsed.data.phase);
+    const adminLevelOverride = actor.user.role === "admin" && levelId > 0;
+    const error = validatePhaseChange(
+      journey.currentLevel,
+      journey.bossFightsUnlocked,
+      levelId,
+      parsed.data.phase,
+      adminLevelOverride
+    );
     if (error) return { ok: false as const, error };
 
-    const nextJourney = { ...journey, phase: parsed.data.phase };
+    const nextJourney = {
+      ...journey,
+      currentLevel: adminLevelOverride ? levelId : journey.currentLevel,
+      phase: parsed.data.phase,
+    };
     const persistence = await saveUserJourney(actor, nextJourney);
     if (persistence.mode === "failed") {
       return { ok: false as const, error: "Falha ao salvar fase da jornada." };
@@ -94,9 +105,10 @@ function validatePhaseChange(
   currentLevel: GameLevelId,
   bossFightsUnlocked: Record<GameLevelId, boolean>,
   requestedLevel: GameLevelId,
-  requestedPhase: "briefing" | "warmup" | "simulation" | "boss"
+  requestedPhase: "briefing" | "warmup" | "simulation" | "boss",
+  canOverrideLevel = false
 ) {
-  if (requestedLevel !== currentLevel) {
+  if (requestedLevel !== currentLevel && !canOverrideLevel) {
     return "Nível solicitado diferente da jornada persistida.";
   }
 
