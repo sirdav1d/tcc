@@ -82,13 +82,29 @@ export function useSimulationSession(initialJourney: UserJourney) {
     setMessages((current) => current.filter((message) => message.id !== "streaming"));
   }
 
-  function restartSession() {
+  function resetAttempt(nextJourney: UserJourney, nextFeedback: string) {
+    const arenaJourney = normalizeArenaJourney(nextJourney);
     const nextSessionId = crypto.randomUUID();
+
     sessionIdRef.current = nextSessionId;
     setSessionId(nextSessionId);
+    setJourney(arenaJourney);
+    setLevelId(arenaJourney.currentLevel);
+    setPhase(arenaJourney.phase);
+    setCrm({ ...initialCrm });
+    setLastCrmTelemetry({});
+    setFeedback(nextFeedback);
+    setInput("");
+    setMessages([introMessage]);
     setPatience(INITIAL_LEAD_PATIENCE);
-    setFeedback("Sessão reiniciada. Retome o método do nível.");
-    setMessages((current) => current.slice(0, 1));
+  }
+
+  function restartSession() {
+    resetAttempt(journey, "Sessão reiniciada. Retome o método do nível.");
+  }
+
+  function startNewAttempt(nextJourney: UserJourney, nextFeedback: string) {
+    resetAttempt(nextJourney, nextFeedback);
   }
 
   function applyJourney(nextJourney: UserJourney) {
@@ -125,6 +141,7 @@ export function useSimulationSession(initialJourney: UserJourney) {
     setLevelId,
     setPatience,
     setPhase,
+    startNewAttempt,
   };
 }
 

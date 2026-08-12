@@ -80,6 +80,15 @@ export function SimulationWorkspace({
     );
   }
 
+  function startLevelAttempt(nextJourney: UserJourney) {
+    stream.cancel();
+    const nextLevel = LEVELS[nextJourney.currentLevel];
+    session.startNewAttempt(
+      nextJourney,
+      `Nova tentativa iniciada em ${nextLevel.title}. Revise o briefing antes de conversar.`
+    );
+  }
+
   function changeLevel(nextLevelId: GameLevelId) {
     if (nextLevelId === 0) return;
     if (!canEditJourney) {
@@ -88,16 +97,19 @@ export function SimulationWorkspace({
     }
 
     if (demoMode) {
-      session.setLevelId(nextLevelId);
+      startLevelAttempt({
+        ...session.journey,
+        currentLevel: nextLevelId,
+        phase: "briefing",
+      });
       return;
     }
 
     startTransition(async () => {
-      const nextPhase = session.phase === "boss" ? "simulation" : session.phase;
       const result = await setPhaseAction({
         action: "set-phase",
         levelId: nextLevelId,
-        phase: nextPhase,
+        phase: "briefing",
       });
 
       if (!result.ok) {
@@ -105,8 +117,7 @@ export function SimulationWorkspace({
         return;
       }
 
-      session.applyJourney(result.journey);
-      session.setFeedback(`Nível atualizado para ${LEVELS[nextLevelId].title}.`);
+      startLevelAttempt(result.journey);
     });
   }
 
@@ -178,7 +189,13 @@ export function SimulationWorkspace({
   }
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[280px_1fr_340px]">
+    <div
+      className={
+        level.crmRequired
+          ? "grid gap-5 xl:grid-cols-[280px_1fr_340px]"
+          : "grid gap-5 xl:grid-cols-[280px_minmax(0,1fr)]"
+      }
+    >
       <SimulationSidebar
         model={{
           bossLocked,
@@ -202,23 +219,26 @@ export function SimulationWorkspace({
           isStreaming,
           level,
           messages: session.messages,
+          phase: session.phase,
           streamState: stream.streamState,
           onCancel: stream.cancel,
           onInputChange: session.setInput,
           onSubmit: submitMessage,
         }}
       />
-      <SimulationCrm
-        model={{
-          crm: session.crm,
-          level,
-          levelId: session.levelId,
-          phase: session.phase,
-          onFieldBlur: blurCrmField,
-          onFieldChange: updateCrmField,
-          onRestart: restartSession,
-        }}
-      />
+      {level.crmRequired ? (
+        <SimulationCrm
+          model={{
+            crm: session.crm,
+            level,
+            levelId: session.levelId,
+            phase: session.phase,
+            onFieldBlur: blurCrmField,
+            onFieldChange: updateCrmField,
+            onRestart: restartSession,
+          }}
+        />
+      ) : null}
     </div>
   );
 }

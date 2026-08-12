@@ -10,7 +10,10 @@ import {
   requireActionActor,
 } from "@/lib/auth/action-guard";
 import { getOrCreateUserJourney } from "@/lib/supabase/read-store";
-import { recordCrmFieldEvent } from "@/lib/supabase/mutation-store";
+import {
+  ensureSimulationSession,
+  recordCrmFieldEvent,
+} from "@/lib/supabase/mutation-store";
 import { createXapiStatement } from "@/lib/telemetry/xapi";
 import { crmFieldPayloadSchema } from "@/lib/validation/simulation";
 import type { CrmState, GameLevelId } from "@/types/domain";
@@ -40,6 +43,17 @@ export async function recordCrmFieldAction(input: unknown) {
     }
 
     const crmState = parsed.data.crmState as Partial<CrmState>;
+    const sessionPersistence = await ensureSimulationSession(actor, {
+      sessionId: parsed.data.sessionId,
+      levelId,
+      phase: parsed.data.phase,
+      currentPatience: parsed.data.currentPatience,
+      crmState,
+    });
+    if (sessionPersistence.mode === "failed") {
+      return { ok: false as const, error: sessionPersistence.error };
+    }
+
     const valueLength = crmState[parsed.data.field]?.trim().length ?? 0;
     const telemetry = buildCrmFieldTelemetry(
       actor,

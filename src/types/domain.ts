@@ -57,11 +57,21 @@ export type BossFightDefinition = {
   successSignal: string;
 };
 
+export type LevelBriefing = {
+  scenario: string;
+  example: {
+    seller: string;
+    lead: string;
+  };
+  expectedBehavior: string;
+};
+
 export type LevelDefinition = {
   id: GameLevelId;
   title: string;
   focus: string;
   objective: string;
+  briefing: LevelBriefing | null;
   warmup: string[];
   evaluatedSkills: SalesTechnique[];
   crmRequired: boolean;

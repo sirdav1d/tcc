@@ -80,16 +80,16 @@ describe("game server actions", () => {
     const result = await setPhaseAction({
       action: "set-phase",
       levelId: 2,
-      phase: "warmup",
+      phase: "briefing",
     });
 
     expect(result).toMatchObject({
       ok: true,
-      journey: expect.objectContaining({ currentLevel: 2, phase: "warmup" }),
+      journey: expect.objectContaining({ currentLevel: 2, phase: "briefing" }),
     });
     expect(mocks.saveUserJourney).toHaveBeenCalledWith(
       expect.objectContaining({ user: demoUsers[0] }),
-      expect.objectContaining({ currentLevel: 2, phase: "warmup" })
+      expect.objectContaining({ currentLevel: 2, phase: "briefing" })
     );
   });
 

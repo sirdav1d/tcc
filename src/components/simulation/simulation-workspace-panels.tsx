@@ -3,6 +3,7 @@
 import { ArrowUp, ClipboardList, RotateCcw, Square, Swords } from "lucide-react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { PatienceBar } from "@/components/simulation/patience-bar";
+import { SimulationBriefing } from "@/components/simulation/simulation-briefing";
 import { Button } from "@/components/ui/button";
 import { getCrmFieldLabel } from "@/helpers/game/crm";
 import { getPhaseLabel, LEVELS } from "@/helpers/game/levels";
@@ -124,6 +125,7 @@ type ChatModel = {
   isStreaming: boolean;
   level: LevelDefinition;
   messages: ChatMessage[];
+  phase: GamePhase;
   streamState: StreamState;
   onCancel: () => void;
   onInputChange: (value: string) => void;
@@ -140,6 +142,12 @@ export function SimulationChat({ model }: { model: ChatModel }) {
         <h1 className="text-xl font-semibold">{model.level.title}</h1>
       </div>
       <div className="flex-1 space-y-4 overflow-y-auto p-5">
+        {model.phase === "briefing" && model.level.briefing ? (
+          <SimulationBriefing
+            briefing={model.level.briefing}
+            objective={model.level.objective}
+          />
+        ) : null}
         {model.messages.map((message) => (
           <ChatMessageBubble key={message.id} message={message} />
         ))}

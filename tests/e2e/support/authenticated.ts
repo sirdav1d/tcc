@@ -56,7 +56,7 @@ export async function sendSimulationMessageFromUi(
   }
 
   expect(response.headers()["content-type"]).toContain("text/event-stream");
-  await expect(page.getByText(message, { exact: true })).toBeVisible();
+  await expect(page.getByText(message, { exact: true }).last()).toBeVisible();
   return parseSseEvent(body, "final") as SimulationUiOutcome;
 }
 

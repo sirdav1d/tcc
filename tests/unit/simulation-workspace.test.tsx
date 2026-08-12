@@ -40,6 +40,13 @@ const levelFourJourney: UserJourney = {
   completedLevels: [0, 1, 2, 3],
 };
 
+function journeyAt(
+  currentLevel: 1 | 2 | 3 | 4 | 5,
+  phase: UserJourney["phase"] = "simulation"
+): UserJourney {
+  return { ...journey, currentLevel, phase };
+}
+
 afterEach(() => {
   recordCrmFieldActionMock.mockReset();
   setPhaseActionMock.mockReset();
@@ -63,11 +70,60 @@ describe("SimulationWorkspace journey controls", () => {
     expect(screen.getByRole("combobox", { name: "Fase" })).toBeTruthy();
   });
 
-  it("persists an admin level selection before using the selected arena", async () => {
+  it.each([1, 2, 3] as const)(
+    "does not render or reserve a CRM column at level %s",
+    (levelId) => {
+      const { container } = render(
+        <SimulationWorkspace initialJourney={journeyAt(levelId)} userRole="admin" />
+      );
+
+      const workspace = container.firstElementChild as HTMLElement;
+      expect(screen.queryByRole("heading", { name: "CRM simulado" })).toBeNull();
+      expect(workspace.className).not.toContain("xl:grid-cols-[280px_1fr_340px]");
+      expect(workspace.className).toContain(
+        "xl:grid-cols-[280px_minmax(0,1fr)]"
+      );
+    }
+  );
+
+  it.each([4, 5] as const)("renders the CRM at level %s", (levelId) => {
+    const { container } = render(
+      <SimulationWorkspace initialJourney={journeyAt(levelId)} userRole="admin" />
+    );
+
+    const workspace = container.firstElementChild as HTMLElement;
+    expect(screen.getByRole("heading", { name: "CRM simulado" })).toBeTruthy();
+    expect(workspace.className).toContain("xl:grid-cols-[280px_1fr_340px]");
+  });
+
+  it("shows the level briefing with identified seller and lead examples", () => {
+    render(
+      <SimulationWorkspace initialJourney={journeyAt(2, "briefing")} userRole="admin" />
+    );
+
+    const briefing = screen.getByRole("region", { name: "Briefing do nível" });
+    expect(within(briefing).getByRole("heading", { name: "Antes de começar" })).toBeTruthy();
+    expect(within(briefing).getByText("Objetivo")).toBeTruthy();
+    expect(within(briefing).getByText("Cenário")).toBeTruthy();
+    expect(within(briefing).getByText("Vendedor")).toBeTruthy();
+    expect(within(briefing).getByText("Lead")).toBeTruthy();
+    expect(within(briefing).getByText("Comportamento esperado")).toBeTruthy();
+    expect(within(briefing).getByText(/A rampagem passa de três meses/)).toBeTruthy();
+  });
+
+  it("does not show the pedagogical briefing outside the briefing phase", () => {
+    render(
+      <SimulationWorkspace initialJourney={journeyAt(2, "simulation")} userRole="admin" />
+    );
+
+    expect(screen.queryByRole("region", { name: "Briefing do nível" })).toBeNull();
+  });
+
+  it("persists an admin level change as a fresh briefing", async () => {
     const selectedJourney: UserJourney = {
       ...journey,
       currentLevel: 2,
-      phase: "simulation",
+      phase: "briefing",
     };
     setPhaseActionMock.mockResolvedValue({ ok: true, journey: selectedJourney });
     render(<SimulationWorkspace initialJourney={journey} userRole="admin" />);
@@ -77,14 +133,162 @@ describe("SimulationWorkspace journey controls", () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText("Nível atualizado para Nível 2: Dor.")).toBeTruthy();
       expect(screen.getByRole("heading", { name: "Nível 2: Dor" })).toBeTruthy();
+      expect(
+        (screen.getByRole("combobox", { name: "Fase" }) as HTMLSelectElement).value
+      ).toBe("briefing");
+      expect(screen.getByText(/Nova tentativa iniciada/)).toBeTruthy();
     });
     expect(setPhaseActionMock).toHaveBeenCalledWith({
       action: "set-phase",
       levelId: 2,
-      phase: "simulation",
+      phase: "briefing",
     });
+  });
+
+  it("clears the previous attempt after a successful level change", async () => {
+    const responseBody = {
+      evaluation: {
+        currentPatience: 32,
+        feedback: "Aprofunde a qualificação.",
+        leadReplyText: "Ainda não falei com o diretor.",
+      },
+      journey: levelFourJourney,
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        streamedResponse([`event: final\ndata: ${JSON.stringify(responseBody)}\n\n`])
+      )
+    );
+    setPhaseActionMock.mockResolvedValue({
+      ok: true,
+      journey: journeyAt(5, "briefing"),
+    });
+    render(
+      <SimulationWorkspace initialJourney={levelFourJourney} userRole="admin" />
+    );
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Dor" }), {
+      target: { value: "Rampagem lenta" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Digite a próxima abordagem do SDR"), {
+      target: { value: "Quem aprova essa iniciativa?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+
+    await waitFor(() => {
+      expect(screen.getByText("Ainda não falei com o diretor.")).toBeTruthy();
+    });
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("32");
+
+    fireEvent.change(screen.getByPlaceholderText("Digite a próxima abordagem do SDR"), {
+      target: { value: "Rascunho da tentativa anterior" },
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: "Nível" }), {
+      target: { value: "5" },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Nível 5: O Fechamento" })).toBeTruthy();
+    });
+    expect(screen.queryByText("Quem aprova essa iniciativa?")).toBeNull();
+    expect(screen.queryByText("Ainda não falei com o diretor.")).toBeNull();
+    expect(
+      (screen.getByPlaceholderText("Digite a próxima abordagem do SDR") as HTMLTextAreaElement)
+        .value
+    ).toBe("");
+    expect((screen.getByRole("textbox", { name: "Dor" }) as HTMLInputElement).value).toBe("");
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("70");
+    expect(screen.getByRole("region", { name: "Briefing do nível" })).toBeTruthy();
+  });
+
+  it("preserves the current attempt when level persistence fails", async () => {
+    setPhaseActionMock.mockResolvedValue({
+      ok: false,
+      error: "Falha ao salvar fase.",
+    });
+    render(
+      <SimulationWorkspace initialJourney={journeyAt(4)} userRole="admin" />
+    );
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Dor" }), {
+      target: { value: "Rampagem lenta" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Digite a próxima abordagem do SDR"), {
+      target: { value: "Rascunho preservado" },
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: "Nível" }), {
+      target: { value: "5" },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Falha ao salvar fase.")).toBeTruthy();
+    });
+    expect(screen.getByRole("heading", { name: "Nível 4: O Labirinto" })).toBeTruthy();
+    expect((screen.getByRole("textbox", { name: "Dor" }) as HTMLInputElement).value).toBe(
+      "Rampagem lenta"
+    );
+    expect(
+      (screen.getByPlaceholderText("Digite a próxima abordagem do SDR") as HTMLTextAreaElement)
+        .value
+    ).toBe("Rascunho preservado");
+  });
+
+  it("starts a fresh briefing locally when demo mode changes level", async () => {
+    render(<SimulationWorkspace demoMode initialJourney={journeyAt(4)} />);
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Dor" }), {
+      target: { value: "Rampagem lenta" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Digite a próxima abordagem do SDR"), {
+      target: { value: "Rascunho do demo" },
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: "Nível" }), {
+      target: { value: "5" },
+    });
+
+    expect(screen.getByRole("heading", { name: "Nível 5: O Fechamento" })).toBeTruthy();
+    expect(
+      (screen.getByRole("combobox", { name: "Fase" }) as HTMLSelectElement).value
+    ).toBe("briefing");
+    expect((screen.getByRole("textbox", { name: "Dor" }) as HTMLInputElement).value).toBe("");
+    expect(
+      (screen.getByPlaceholderText("Digite a próxima abordagem do SDR") as HTMLTextAreaElement)
+        .value
+    ).toBe("");
+    expect(setPhaseActionMock).not.toHaveBeenCalled();
+  });
+
+  it("preserves attempt state when changing phase within the same level", async () => {
+    setPhaseActionMock.mockResolvedValue({
+      ok: true,
+      journey: journeyAt(4, "warmup"),
+    });
+    render(
+      <SimulationWorkspace initialJourney={journeyAt(4)} userRole="admin" />
+    );
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Dor" }), {
+      target: { value: "Rampagem lenta" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Digite a próxima abordagem do SDR"), {
+      target: { value: "Rascunho preservado" },
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: "Fase" }), {
+      target: { value: "warmup" },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText("Fase atualizada para Aquecimento.")).toBeTruthy();
+    });
+    expect((screen.getByRole("textbox", { name: "Dor" }) as HTMLInputElement).value).toBe(
+      "Rampagem lenta"
+    );
+    expect(
+      (screen.getByPlaceholderText("Digite a próxima abordagem do SDR") as HTMLTextAreaElement)
+        .value
+    ).toBe("Rascunho preservado");
   });
 
   it("starts the conversation in the lead voice instead of coaching the SDR", () => {
@@ -160,7 +364,10 @@ describe("SimulationWorkspace journey controls", () => {
     expect(recordCrmFieldActionMock).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Reiniciar sessão" }));
-    fireEvent.blur(painField);
+    const restartedPainField = screen.getByRole("textbox", { name: "Dor" });
+    expect((restartedPainField as HTMLInputElement).value).toBe("");
+    fireEvent.change(restartedPainField, { target: { value: "  Meta não atingida  " } });
+    fireEvent.blur(restartedPainField);
 
     await waitFor(() => {
       expect(recordCrmFieldActionMock).toHaveBeenCalledWith(
@@ -172,7 +379,7 @@ describe("SimulationWorkspace journey controls", () => {
       );
     });
 
-    fireEvent.blur(painField);
+    fireEvent.blur(restartedPainField);
     expect(recordCrmFieldActionMock).toHaveBeenCalledTimes(1);
   });
 });

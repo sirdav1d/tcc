@@ -19,6 +19,7 @@ const localAdminCredentials = {
 
 test.describe.serial("Authenticated Supabase smoke", () => {
   test("allows authenticated access to the private application", async ({ page }) => {
+    await resetUserJourney();
     await signInAsLocalAdmin(page, localAdminCredentials);
     await page.goto("/dashboard");
     await expect(page.getByRole("heading", { name: "Learning analytics" })).toBeVisible();
@@ -186,7 +187,10 @@ test.describe.serial("Authenticated Supabase smoke", () => {
     await expect(page.getByRole("heading", { name: "Nível 1: Triagem" })).toBeVisible();
     await expect(page.getByText("Arena de treino SDR")).toBeVisible();
     await expect(page.getByText("Lead virtual", { exact: true })).toBeVisible();
-    await expect(page.getByText("CRM simulado")).toBeVisible();
+    await expect(page.getByText("CRM simulado")).toHaveCount(0);
+    await expect(
+      page.getByRole("region", { name: "Briefing do nível" })
+    ).toBeVisible();
     await expect(
       page.getByRole("option", { name: "Nível 0: Fundamentos" })
     ).toHaveCount(0);
@@ -196,6 +200,27 @@ test.describe.serial("Authenticated Supabase smoke", () => {
     expect(journey.completed_levels).toContain(0);
     expect(await countTelemetryVerb("completed-level-zero")).toBe(completedLevelZeroBefore + 1);
     expect(await countRows("ai_usage")).toBe(aiUsageBefore);
+  });
+
+  test("switches levels into a fresh briefing and shows CRM only when required", async ({
+    page,
+  }) => {
+    await setUserJourneyState({ currentLevel: 1, phase: "simulation" });
+    await signInAsLocalAdmin(page, localAdminCredentials);
+    await page.goto("/sdr");
+
+    await expect(page.getByText("CRM simulado")).toHaveCount(0);
+    await page.getByRole("combobox", { name: "Nível", exact: true }).selectOption("4");
+    await expect(page.getByRole("heading", { name: "Nível 4: O Labirinto" })).toBeVisible();
+    await expect(page.getByLabel("Fase")).toHaveValue("briefing");
+    await expect(page.getByText("CRM simulado")).toBeVisible();
+    await expect(page.getByRole("region", { name: "Briefing do nível" })).toBeVisible();
+
+    await page.getByRole("combobox", { name: "Nível", exact: true }).selectOption("2");
+    await expect(page.getByRole("heading", { name: "Nível 2: Dor" })).toBeVisible();
+    await expect(page.getByLabel("Fase")).toHaveValue("briefing");
+    await expect(page.getByText("CRM simulado")).toHaveCount(0);
+    await expect(page.getByText(/A rampagem passa de três meses/)).toBeVisible();
   });
 
   test("records level 4 CRM telemetry without raw CRM values in xAPI", async ({ page }) => {
@@ -321,6 +346,13 @@ test.describe.serial("Authenticated Supabase smoke", () => {
 
     await signInAsLocalAdmin(page, localAdminCredentials);
     await page.goto("/sdr");
+    await page.getByLabel("Autoridade", { exact: true }).fill("Diretor comercial");
+    await page.getByLabel("Dor", { exact: true }).fill("Rampagem lenta de novos SDRs");
+    await page.getByLabel("Timing", { exact: true }).fill("Antes da próxima contratação");
+    await page
+      .getByLabel("Próximo passo", { exact: true })
+      .fill("Reunião de validação com o closer");
+    await page.getByLabel("Agenda com closer", { exact: true }).fill("2026-08-20T14:30");
     const finalBoss = await sendSimulationMessageFromUi(
       page,
       "Vamos agendar uma reunião com o closer para confirmar impacto, decisor, prazo, risco e próximo passo?"
