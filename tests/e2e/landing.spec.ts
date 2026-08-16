@@ -19,6 +19,33 @@ test.describe("public landing", () => {
     await accountLink.click();
     await expect(page).toHaveURL(/\/auth$/);
   });
+
+  test("keeps every public anchor usable after scrolling", async ({ page }, testInfo) => {
+    await page.goto("/");
+    const mobile = testInfo.project.name.includes("mobile");
+    if (mobile) {
+      await page.getByRole("button", { name: "Abrir navegação" }).click();
+    }
+
+    const navigation = mobile
+      ? page.getByRole("dialog").getByRole("navigation", { name: "Navegação móvel" })
+      : page.getByRole("navigation", { name: "Navegação principal" });
+    const links = navigation.locator('a[href^="/#"]');
+    await expect(links).toHaveCount(3);
+    expect(await links.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("href")))).toEqual([
+      "/#como-funciona",
+      "/#simulacao",
+      "/#trilha",
+    ]);
+
+    await links.first().click();
+    await expect(page).toHaveURL(/#como-funciona$/);
+    await expect(page.locator("#como-funciona")).toBeInViewport();
+    if (mobile) await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    await page.locator("#como-funciona").scrollIntoViewIfNeeded();
+    await expect(page.locator("header")).toBeInViewport();
+  });
 });
 
 async function hasHorizontalOverflow(page: import("@playwright/test").Page) {

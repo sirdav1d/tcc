@@ -1,10 +1,19 @@
 import { existsSync, readFileSync } from "node:fs";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 
 const readSource = (path: string) =>
   existsSync(path) ? readFileSync(path, "utf8") : "";
@@ -27,6 +36,7 @@ describe("Living Brand System primitives", () => {
       "src/components/ui/empty.tsx",
       "src/components/ui/chart.tsx",
       "src/components/ui/sonner.tsx",
+      "src/components/ui/sheet.tsx",
     ]) {
       expect(existsSync(path), path).toBe(true);
     }
@@ -62,5 +72,29 @@ describe("Living Brand System primitives", () => {
     expect(screen.getByLabelText("Email").dataset.slot).toBe("input");
     expect(screen.getByRole("progressbar").dataset.slot).toBe("progress");
     expect(screen.getByRole("alert")).toBeTruthy();
+  });
+
+  it("opens and closes the public Sheet primitive", async () => {
+    render(
+      <Sheet>
+        <SheetTrigger asChild>
+          <Button>Abrir menu</Button>
+        </SheetTrigger>
+        <SheetContent>
+          <SheetHeader>
+            <SheetTitle>Navegação</SheetTitle>
+            <SheetDescription>Acesse as seções da página.</SheetDescription>
+          </SheetHeader>
+          <SheetClose asChild>
+            <Button>Fechar menu</Button>
+          </SheetClose>
+        </SheetContent>
+      </Sheet>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Abrir menu" }));
+    expect(await screen.findByRole("dialog")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Fechar menu" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 });
