@@ -249,6 +249,109 @@ describe("academic analytics exports", () => {
     expect(csv).toContain("context-seed,Maria,cética,Diretora Comercial");
     expect(csv).toContain("simulation_session,tenant-demo,user-malformed,,1,simulation");
   });
+
+  it("exports an empty academic dataset as a header-only CSV contract", () => {
+    const csv = academicEvidenceToCsv({
+      tenantId: "tenant-demo",
+      generatedAt: "2026-06-27T00:00:00.000Z",
+      telemetry: [],
+      aiUsage: [],
+      journeys: [],
+      sessions: [],
+      tamResponses: [],
+    });
+
+    expect(csv.trimEnd().split("\n")).toHaveLength(1);
+    expect(csv.endsWith("\n")).toBe(true);
+  });
+
+  it("uses record fallbacks, preserves zero values and escapes CSV delimiters", () => {
+    const csv = academicEvidenceToCsv({
+      tenantId: "tenant-demo",
+      generatedAt: "2026-06-27T00:00:00.000Z",
+      telemetry: [
+        {
+          id: "event-1",
+          tenantId: "tenant-fallback",
+          userId: "user-fallback",
+          sessionId: "session-fallback",
+          xapiStatement: {
+            verb: { id: "verb,\"quoted\"" },
+            result: {
+              success: false,
+              score: { raw: 0 },
+              extensions: {
+                technique: 123,
+                patience: 0,
+                required: "not-a-boolean",
+                attemptSeed: "seed-1",
+              },
+            },
+          },
+          createdAt: "2026-06-27T00:00:00.000Z",
+        },
+        {
+          id: "event-without-result",
+          tenantId: "tenant-fallback",
+          userId: "user-fallback",
+          sessionId: "session-fallback",
+          xapiStatement: {},
+          createdAt: "2026-06-28T00:00:00.000Z",
+        },
+      ],
+      aiUsage: [
+        {
+          sessionId: null,
+          provider: "openrouter",
+          model: "openai/gpt-oss-20b:free",
+          promptTokens: 0,
+          completionTokens: 0,
+          estimatedCostUsd: 0,
+          ttfbMs: null,
+        },
+      ],
+      journeys: [{ userId: "user-fallback", currentLevel: 0, completedLevels: [] }],
+      sessions: [
+        {
+          userId: "user-fallback",
+          levelId: 0,
+          phase: "warmup",
+          status: "active",
+          patienceCurrent: 100,
+          attemptSeed: null,
+          personaContext: {
+            attemptSeed: 42,
+            persona: { name: 42, mood: null },
+            bossContext: { title: false },
+          },
+          completedAt: null,
+          startedAt: "2026-06-27T00:00:00.000Z",
+        },
+      ],
+      tamResponses: [
+        {
+          id: "tam-optional",
+          tenantId: "tenant-demo",
+          userId: null,
+          perceivedUsefulness: 0,
+          perceivedEaseOfUse: 0,
+          behavioralIntention: 0,
+          comments: null,
+          createdAt: "2026-06-27T00:00:00.000Z",
+        },
+      ],
+    });
+
+    expect(csv).toContain("tenant-fallback,user-fallback,session-fallback");
+    expect(csv).toContain('"verb,""quoted"""');
+    expect(csv).toContain("false,0");
+    expect(csv).toContain(
+      "telemetry_xapi,tenant-fallback,user-fallback,session-fallback,,,event-without-result"
+    );
+    expect(csv).toContain("ai_usage,tenant-demo,,,");
+    expect(csv).toContain("simulation_session,tenant-demo,user-fallback,,0,warmup");
+    expect(csv).toContain("tam_response,tenant-demo,,,,,tam-optional");
+  });
 });
 
 describe("academic export route", () => {

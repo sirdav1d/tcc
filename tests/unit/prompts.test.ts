@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
 import {
   buildSimulationSystemPrompt,
@@ -6,6 +6,12 @@ import {
 } from "@/helpers/ai/prompts";
 import { createInitialJourney } from "@/helpers/game/pedagogy";
 import { buildSimulationPersonaContext } from "@/helpers/game/personas";
+import {
+  getAiMaxOutputTokens,
+  getLiveAiModels,
+  getPrimaryAiModelName,
+  hasLiveAiCredentials,
+} from "@/lib/ai/model";
 
 describe("simulation prompts", () => {
   it("includes tenant, level, phase, persona and mood for regular simulations", () => {
@@ -203,5 +209,112 @@ describe("simulation prompts", () => {
     expect(prompt).toContain('"techniqueIdentified":"investigacao_de_dor"');
     expect(prompt).not.toContain("Resposta determinística.");
     expect(prompt).not.toContain("Feedback determinístico.");
+  });
+
+  it.each([
+    ["briefing", "Apresente brevemente sua situação ou objeção como comprador"],
+    ["warmup", "Responda como comprador cooperativo"],
+  ] as const)("applies the %s behavioral contract without boss context", (phase, rule) => {
+    const user = demoUsers[1];
+    const journey = { ...createInitialJourney(user.id), currentLevel: 1 as const, phase };
+    const personaContext = buildSimulationPersonaContext({
+      tenantId: demoTenant.id,
+      userId: user.id,
+      sessionId: `550e8400-e29b-41d4-a716-4466554400${phase === "briefing" ? "20" : "21"}`,
+      levelId: 1,
+      phase,
+      journey,
+    });
+
+    const prompt = buildSimulationSystemPrompt({
+      tenantConfig: demoTenantConfig,
+      levelId: 1,
+      phase,
+      personaContext,
+    });
+
+    expect(prompt).toContain(rule);
+    expect(prompt).not.toContain("# Boss fight");
+    expect(prompt).not.toContain("Leve em conta se o SDR qualifica");
+  });
+
+  it("renders a safe fallback when the persona has no hidden constraint", () => {
+    const personaContext = {
+      attemptSeed: "seed-explicit",
+      persona: {
+        name: "Pessoa Compradora",
+        role: "Diretoria",
+        disc: "C" as const,
+        mood: "analitico" as const,
+      },
+      behaviorDirectives: [],
+    };
+
+    const prompt = buildSimulationSystemPrompt({
+      tenantConfig: demoTenantConfig,
+      levelId: 2,
+      phase: "simulation",
+      personaContext,
+    });
+
+    expect(prompt).toContain("Variável oculta desta tentativa: sem restrição oculta");
+    expect(prompt).not.toContain("# Boss fight");
+  });
+});
+
+describe("live AI model selection", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("selects only the free OpenRouter fallback when the primary provider is absent", () => {
+    vi.stubEnv("GROQ_API_KEY", "");
+    vi.stubEnv("OPENROUTER_API_KEY", "openrouter-test-key");
+    vi.stubEnv("OPENROUTER_MODEL", "openai/gpt-oss-20b:free");
+
+    expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
+      "openrouter/openai/gpt-oss-20b:free",
+    ]);
+    expect(getPrimaryAiModelName()).toBe("openrouter/openai/gpt-oss-20b:free");
+    expect(hasLiveAiCredentials()).toBe(true);
+  });
+
+  it("skips an incompatible primary model and retains the compatible free fallback", () => {
+    vi.stubEnv("GROQ_API_KEY", "groq-test-key");
+    vi.stubEnv("GROQ_MODEL", "llama-3.3-70b-versatile");
+    vi.stubEnv("OPENROUTER_API_KEY", "openrouter-test-key");
+    vi.stubEnv("OPENROUTER_MODEL", "openai/gpt-oss-20b:free");
+
+    expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
+      "openrouter/openai/gpt-oss-20b:free",
+    ]);
+  });
+
+  it("uses deterministic fallback when both provider credentials are absent", () => {
+    vi.stubEnv("GROQ_API_KEY", "");
+    vi.stubEnv("OPENROUTER_API_KEY", "");
+
+    expect(getLiveAiModels()).toEqual([]);
+    expect(getPrimaryAiModelName()).toBe("deterministic-fallback");
+    expect(hasLiveAiCredentials()).toBe(false);
+  });
+
+  it("keeps Groq first and validates the maximum structured output size", () => {
+    vi.stubEnv("GROQ_API_KEY", "groq-test-key");
+    vi.stubEnv("GROQ_MODEL", "openai/gpt-oss-20b");
+    vi.stubEnv("OPENROUTER_API_KEY", "openrouter-test-key");
+    vi.stubEnv("OPENROUTER_MODEL", "openai/gpt-oss-20b:free");
+    vi.stubEnv("AI_MAX_OUTPUT_TOKENS", "1200");
+
+    expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
+      "groq/openai/gpt-oss-20b",
+      "openrouter/openai/gpt-oss-20b:free",
+    ]);
+    expect(getAiMaxOutputTokens()).toBe(1200);
+
+    vi.stubEnv("AI_MAX_OUTPUT_TOKENS", "0");
+    expect(getAiMaxOutputTokens()).toBe(900);
+    vi.stubEnv("AI_MAX_OUTPUT_TOKENS", "invalid");
+    expect(getAiMaxOutputTokens()).toBe(900);
   });
 });

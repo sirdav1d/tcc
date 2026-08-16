@@ -51,6 +51,53 @@ describe("operational readiness", () => {
   });
 
   it.each([
+    "NEXT_PUBLIC_SUPABASE_URL",
+    "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+    "SUPABASE_SERVICE_ROLE_KEY",
+  ] as const)("blocks readiness when %s is blank", (name) => {
+    const readiness = getOperationalReadiness({ ...completeEnv, [name]: "   " });
+    const supabase = readiness.checks.find((check) => check.id === "supabase");
+
+    expect(readiness.status).toBe("blocked");
+    expect(supabase).toMatchObject({ status: "blocked", missingEnv: [name] });
+  });
+
+  it("names absent primary and fallback credentials without exposing configured values", () => {
+    const readiness = getOperationalReadiness({
+      ...completeEnv,
+      GROQ_API_KEY: "",
+      OPENROUTER_API_KEY: "",
+    });
+    const ai = readiness.checks.find((check) => check.id === "ai");
+
+    expect(readiness.status).toBe("blocked");
+    expect(ai).toMatchObject({
+      status: "blocked",
+      missingEnv: ["GROQ_API_KEY", "OPENROUTER_API_KEY"],
+    });
+    expect(JSON.stringify(readiness)).not.toContain("service-role-secret");
+  });
+
+  it("warns when compatible providers are configured but live AI is disabled", () => {
+    const readiness = getOperationalReadiness({ ...completeEnv, AI_LIVE_MODE: "false" });
+    const ai = readiness.checks.find((check) => check.id === "ai");
+
+    expect(readiness.status).toBe("warning");
+    expect(ai).toMatchObject({ status: "warning", missingEnv: [] });
+  });
+
+  it("blocks a configured fallback whose model is absent", () => {
+    const readiness = getOperationalReadiness({ ...completeEnv, OPENROUTER_MODEL: undefined });
+    const ai = readiness.checks.find((check) => check.id === "ai");
+
+    expect(readiness.status).toBe("blocked");
+    expect(ai).toMatchObject({ status: "blocked" });
+    expect(ai?.details).toContain(
+      "`OPENROUTER_MODEL` precisa apontar para um modelo gratuito `:free`."
+    );
+  });
+
+  it.each([
     {
       name: "paid OpenRouter fallback models and Vercel AI Gateway env",
       env: {
