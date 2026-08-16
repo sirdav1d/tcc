@@ -18,7 +18,7 @@ export function WaitlistForm() {
   useEffect(() => {
     if (state.status === "success") formRef.current?.reset();
     if (state.status === "invalid") emailRef.current?.focus();
-  }, [state.status]);
+  }, [state]);
 
   const invalid = state.status === "invalid";
   const feedbackId = state.status === "idle" ? undefined : "waitlist-feedback";

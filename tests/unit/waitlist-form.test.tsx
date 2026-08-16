@@ -36,4 +36,32 @@ describe("waitlist form", () => {
     await screen.findByRole("status");
     await waitFor(() => expect(input).toHaveProperty("value", ""));
   });
+
+  it("resets after each consecutive successful submission", async () => {
+    const resolveActions: Array<(state: WaitlistActionState) => void> = [];
+    mocks.joinWaitlistAction.mockImplementation(
+      () =>
+        new Promise<WaitlistActionState>((resolve) => {
+          resolveActions.push(resolve);
+        }),
+    );
+    render(<WaitlistForm />);
+
+    const input = screen.getByRole("textbox");
+    const button = screen.getByRole("button");
+    const reset = vi.spyOn(input.closest("form")!, "reset");
+    fireEvent.change(input, { target: { value: "first@example.com" } });
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toHaveProperty("disabled", true));
+    await act(async () => resolveActions[0]({ status: "success" }));
+    await waitFor(() => expect(input).toHaveProperty("value", ""));
+    await waitFor(() => expect(reset).toHaveBeenCalledTimes(2));
+
+    fireEvent.change(input, { target: { value: "second@example.com" } });
+    fireEvent.click(button);
+    await waitFor(() => expect(button).toHaveProperty("disabled", true));
+    await act(async () => resolveActions[1]({ status: "success" }));
+    await waitFor(() => expect(input).toHaveProperty("value", ""));
+    await waitFor(() => expect(reset).toHaveBeenCalledTimes(4));
+  });
 });
