@@ -47,6 +47,30 @@ test.describe("public landing", () => {
     await expect(page.locator("header")).toBeInViewport();
   });
 
+  test("renders one distinct product asset for every level", async ({ page }) => {
+    await page.goto("/#trilha");
+    const panels = page.locator("#trilha [data-level-panel]");
+    await expect(panels).toHaveCount(6);
+    const visualKeys = await panels.evaluateAll((nodes) =>
+      nodes.map((node) =>
+        node.querySelector("[data-level-visual]")?.getAttribute("data-level-visual"),
+      ),
+    );
+    expect(new Set(visualKeys)).toHaveProperty("size", 6);
+  });
+
+  test("connects every public anchor to an existing section", async ({ page }) => {
+    await page.goto("/");
+    const hrefs = await page
+      .locator('header nav[aria-label="Navegação principal"] a[href^="/#"]')
+      .evaluateAll((links) => links.map((link) => link.getAttribute("href")));
+    expect(hrefs).toHaveLength(3);
+    for (const href of hrefs) {
+      expect(href).toBeTruthy();
+      await expect(page.locator(href!.replace("/", ""))).toHaveCount(1);
+    }
+  });
+
   test("stabilizes the conversation when reduced motion is requested", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/#simulacao");

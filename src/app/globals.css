@@ -228,6 +228,16 @@
 @keyframes brand-collapsible-in { from { height: 0; opacity: 0; filter: blur(var(--motion-blur)); } to { height: var(--radix-collapsible-content-height); opacity: 1; filter: blur(0); } }
 @keyframes brand-collapsible-out { from { height: var(--radix-collapsible-content-height); opacity: 1; filter: blur(0); } to { height: 0; opacity: 0; filter: blur(var(--motion-blur)); } }
 
+.landing-level-panel {
+  min-height: 80vh;
+}
+
+@supports (height: 100svh) {
+  .landing-level-panel {
+    min-height: 80svh;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
 
