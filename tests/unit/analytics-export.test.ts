@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { academicEvidenceToCsv } from "@/helpers/academic/export";
 import {
   buildLiveAnalyticsSnapshot,
@@ -6,6 +6,7 @@ import {
   type AnalyticsSources,
 } from "@/helpers/analytics/snapshot";
 import { createTelemetryRecord, createXapiStatement } from "@/lib/telemetry/xapi";
+import { buildAdminActor } from "./support/actors";
 
 describe("academic analytics exports", () => {
   it("counts cleared required CRM fields as competence gaps", () => {
@@ -248,4 +249,189 @@ describe("academic analytics exports", () => {
     expect(csv).toContain("context-seed,Maria,cética,Diretora Comercial");
     expect(csv).toContain("simulation_session,tenant-demo,user-malformed,,1,simulation");
   });
+
+  it("exports an empty academic dataset as a header-only CSV contract", () => {
+    const csv = academicEvidenceToCsv({
+      tenantId: "tenant-demo",
+      generatedAt: "2026-06-27T00:00:00.000Z",
+      telemetry: [],
+      aiUsage: [],
+      journeys: [],
+      sessions: [],
+      tamResponses: [],
+    });
+
+    expect(csv.trimEnd().split("\n")).toHaveLength(1);
+    expect(csv.endsWith("\n")).toBe(true);
+  });
+
+  it("uses record fallbacks, preserves zero values and escapes CSV delimiters", () => {
+    const csv = academicEvidenceToCsv({
+      tenantId: "tenant-demo",
+      generatedAt: "2026-06-27T00:00:00.000Z",
+      telemetry: [
+        {
+          id: "event-1",
+          tenantId: "tenant-fallback",
+          userId: "user-fallback",
+          sessionId: "session-fallback",
+          xapiStatement: {
+            verb: { id: "verb,\"quoted\"" },
+            result: {
+              success: false,
+              score: { raw: 0 },
+              extensions: {
+                technique: 123,
+                patience: 0,
+                required: "not-a-boolean",
+                attemptSeed: "seed-1",
+              },
+            },
+          },
+          createdAt: "2026-06-27T00:00:00.000Z",
+        },
+        {
+          id: "event-without-result",
+          tenantId: "tenant-fallback",
+          userId: "user-fallback",
+          sessionId: "session-fallback",
+          xapiStatement: {},
+          createdAt: "2026-06-28T00:00:00.000Z",
+        },
+      ],
+      aiUsage: [
+        {
+          sessionId: null,
+          provider: "openrouter",
+          model: "openai/gpt-oss-20b:free",
+          promptTokens: 0,
+          completionTokens: 0,
+          estimatedCostUsd: 0,
+          ttfbMs: null,
+        },
+      ],
+      journeys: [{ userId: "user-fallback", currentLevel: 0, completedLevels: [] }],
+      sessions: [
+        {
+          userId: "user-fallback",
+          levelId: 0,
+          phase: "warmup",
+          status: "active",
+          patienceCurrent: 100,
+          attemptSeed: null,
+          personaContext: {
+            attemptSeed: 42,
+            persona: { name: 42, mood: null },
+            bossContext: { title: false },
+          },
+          completedAt: null,
+          startedAt: "2026-06-27T00:00:00.000Z",
+        },
+      ],
+      tamResponses: [
+        {
+          id: "tam-optional",
+          tenantId: "tenant-demo",
+          userId: null,
+          perceivedUsefulness: 0,
+          perceivedEaseOfUse: 0,
+          behavioralIntention: 0,
+          comments: null,
+          createdAt: "2026-06-27T00:00:00.000Z",
+        },
+      ],
+    });
+
+    expect(csv).toContain("tenant-fallback,user-fallback,session-fallback");
+    expect(csv).toContain('"verb,""quoted"""');
+    expect(csv).toContain("false,0");
+    expect(csv).toContain(
+      "telemetry_xapi,tenant-fallback,user-fallback,session-fallback,,,event-without-result"
+    );
+    expect(csv).toContain("ai_usage,tenant-demo,,,");
+    expect(csv).toContain("simulation_session,tenant-demo,user-fallback,,0,warmup");
+    expect(csv).toContain("tam_response,tenant-demo,,,,,tam-optional");
+  });
 });
+
+describe("academic export route", () => {
+  afterEach(() => {
+    vi.doUnmock("@/lib/auth/route-guard");
+    vi.doUnmock("@/lib/supabase/store");
+    vi.resetModules();
+    vi.restoreAllMocks();
+  });
+
+  it("returns JSON evidence and passes validated date filters to the store", async () => {
+    const { actor, evidence, getAcademicEvidenceForActor } = mockAcademicExportRoute();
+    const { GET } = await import("@/app/api/admin/exports/academic/route");
+
+    const response = await GET(
+      new Request("https://app.test/api/admin/exports/academic?format=json&from=2026-06-01&to=2026-06-10")
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(payload).toMatchObject({ evidence, demoMode: actor.demoMode });
+    expect(getAcademicEvidenceForActor).toHaveBeenCalledWith(actor, {
+      from: "2026-06-01T00:00:00.000Z",
+      to: "2026-06-10T23:59:59.999Z",
+      label: "Desde 2026-06-01 - Ate 2026-06-10",
+      query: "from=2026-06-01&to=2026-06-10",
+    });
+  });
+
+  it("returns a downloadable CSV evidence export", async () => {
+    const { evidence } = mockAcademicExportRoute();
+    const { GET } = await import("@/app/api/admin/exports/academic/route");
+
+    const response = await GET(
+      new Request("https://app.test/api/admin/exports/academic?format=csv&period=7d")
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/csv");
+    expect(response.headers.get("content-disposition")).toContain("attachment;");
+    expect(await response.text()).toBe(academicEvidenceToCsv(evidence));
+  });
+
+  it.each([
+    "https://app.test/api/admin/exports/academic?format=xml",
+    "https://app.test/api/admin/exports/academic?period=12d",
+    "https://app.test/api/admin/exports/academic?from=2026-02-31",
+  ])(
+    "rejects an invalid export query before reading the store: %s",
+    async (url) => {
+      const { getAcademicEvidenceForActor } = mockAcademicExportRoute();
+      const { GET } = await import("@/app/api/admin/exports/academic/route");
+
+      const response = await GET(new Request(url));
+
+      expect(response.status).toBe(400);
+      expect(getAcademicEvidenceForActor).not.toHaveBeenCalled();
+    }
+  );
+});
+
+function mockAcademicExportRoute() {
+  const actor = buildAdminActor({ demoMode: true });
+  const evidence = {
+    tenantId: actor.tenant.id,
+    generatedAt: "2026-06-27T00:00:00.000Z",
+    telemetry: [],
+    aiUsage: [],
+    journeys: [],
+    sessions: [],
+    tamResponses: [],
+  };
+  const getAcademicEvidenceForActor = vi.fn().mockResolvedValue(evidence);
+
+  vi.doMock("@/lib/auth/route-guard", () => ({
+    requireRouteActor: vi.fn().mockResolvedValue(actor),
+    authRouteErrorResponse: vi.fn(() => null),
+  }));
+  vi.doMock("@/lib/supabase/store", () => ({ getAcademicEvidenceForActor }));
+
+  return { actor, evidence, getAcademicEvidenceForActor };
+}

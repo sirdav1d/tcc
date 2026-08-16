@@ -14,7 +14,10 @@ export async function GET(request: Request) {
 
 async function exportAcademicEvidence(request: Request) {
   const url = new URL(request.url);
-  const format = url.searchParams.get("format") ?? "json";
+  const format = parseExportFormat(url.searchParams);
+  if (!format || !hasValidDateRange(url.searchParams)) {
+    return NextResponse.json({ error: "Invalid export query." }, { status: 400 });
+  }
   const range = parseAnalyticsDateRange(url.searchParams);
   const actor = await requireRouteActor("admin");
   const evidence = await getAcademicEvidenceForActor(actor, range);
@@ -29,6 +32,28 @@ async function exportAcademicEvidence(request: Request) {
   }
 
   return NextResponse.json({ evidence, range, demoMode: actor.demoMode });
+}
+
+function parseExportFormat(params: URLSearchParams) {
+  const format = params.get("format") ?? "json";
+  return format === "json" || format === "csv" ? format : null;
+}
+
+function hasValidDateRange(params: URLSearchParams) {
+  const period = params.get("period");
+  if (period && period !== "7d" && period !== "30d" && period !== "90d") return false;
+
+  const from = params.get("from");
+  const to = params.get("to");
+  if (!isValidDate(from) || !isValidDate(to)) return false;
+  return !from || !to || from <= to;
+}
+
+function isValidDate(value: string | null) {
+  if (!value) return true;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
 }
 
 function rethrowRouteError(error: unknown): never | Response {

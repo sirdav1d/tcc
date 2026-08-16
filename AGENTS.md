@@ -65,6 +65,10 @@ tests/
   e demais unidades isoláveis da aplicação.
 - `tests/e2e/` abriga testes de jornadas completas e integração pela interface,
   incluindo os cenários executados com Playwright.
+- Não criar testes que validem copy, textos literais ou redação da interface,
+  nem testes cuja única finalidade seja verificar estilos, classes CSS, tokens
+  visuais ou snapshots puramente visuais. Testes de interface devem comprovar
+  comportamento, acessibilidade ou contrato funcional observável.
 - Não criar testes dentro de `src/`, pastas `__tests__/`, uma pasta `e2e/`
   separada na raiz ou qualquer terceira categoria diretamente em `tests/`.
 - Fixtures, mocks, utilitários e arquivos de apoio devem ficar dentro da

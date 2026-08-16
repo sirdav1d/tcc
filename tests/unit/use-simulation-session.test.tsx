@@ -66,7 +66,6 @@ describe("useSimulationSession attempt lifecycle", () => {
     expect(result.current.lastCrmTelemetry).toEqual({});
     expect(result.current.sessionId).not.toBe(previousSessionId);
     expect(result.current.sessionId).not.toBe("");
-    expect(result.current.feedback).toContain("Nova tentativa iniciada");
   });
 
   it("restarts the current level and phase with fresh attempt state", () => {
@@ -94,5 +93,54 @@ describe("useSimulationSession attempt lifecycle", () => {
       expect.objectContaining({ id: "intro", role: "assistant" }),
     ]);
     expect(result.current.sessionId).not.toBe("");
+  });
+
+  it("applies normalized journey changes without clearing the active attempt", () => {
+    const { result } = renderHook(() => useSimulationSession(journey));
+
+    act(() => {
+      result.current.setCrm((current) => ({ ...current, timing: "este trimestre" }));
+      result.current.setInput("mensagem em andamento");
+      result.current.appendUserMessage("pergunta inicial");
+      result.current.appendStreamingToken("resposta parcial");
+      result.current.applyJourney({
+        ...journey,
+        currentLevel: 0,
+        phase: "boss",
+      });
+    });
+
+    expect(result.current.levelId).toBe(1);
+    expect(result.current.phase).toBe("briefing");
+    expect(result.current.crm.timing).toBe("este trimestre");
+    expect(result.current.input).toBe("mensagem em andamento");
+    expect(result.current.messages.at(-1)).toMatchObject({
+      id: "streaming",
+      role: "assistant",
+      content: "resposta parcial",
+    });
+  });
+
+  it("removes a failed stream and finalizes a successful stream independently", () => {
+    const { result } = renderHook(() => useSimulationSession(journey));
+
+    act(() => {
+      result.current.appendUserMessage("primeira tentativa");
+      result.current.removeStreamingMessage();
+    });
+
+    expect(result.current.messages.some((message) => message.id === "streaming")).toBe(false);
+
+    act(() => {
+      result.current.appendUserMessage("segunda tentativa");
+      result.current.replaceStreamingMessage("resposta final");
+      result.current.completeStreamingMessage("resposta final");
+    });
+
+    expect(result.current.messages.at(-1)).toMatchObject({
+      role: "assistant",
+      content: "resposta final",
+    });
+    expect(result.current.messages.at(-1)?.id).not.toBe("streaming");
   });
 });

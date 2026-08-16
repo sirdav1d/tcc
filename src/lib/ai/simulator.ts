@@ -19,12 +19,14 @@ const aiSimulationSchema = z.object({
 type SimulationStreamOptions = {
   onPartial?: (partial: { leadReplyText?: string }) => void | Promise<void>;
   personaContext?: SimulationPersonaContext;
+  abortSignal?: AbortSignal;
 };
 
 export async function simulateLeadResponse(
   input: SimulationInput,
   options: SimulationStreamOptions = {}
 ): Promise<SimulationEvaluation> {
+  throwIfAborted(options.abortSignal);
   const deterministic = evaluateSdrInput(input);
   const failedModels: string[] = [];
   const personaContext =
@@ -46,6 +48,7 @@ export async function simulateLeadResponse(
     try {
       const result = streamText({
         model: candidate.model,
+        abortSignal: options.abortSignal,
         maxOutputTokens: getAiMaxOutputTokens(),
         output: Output.object({ schema: aiSimulationSchema }),
         system: buildSimulationSystemPrompt({
@@ -95,6 +98,7 @@ export async function simulateLeadResponse(
         }),
       };
     } catch (error) {
+      if (options.abortSignal?.aborted) throw error;
       failedModels.push(candidate.name);
       logAiSimulationFailure(candidate.name, error);
     }
@@ -104,6 +108,11 @@ export async function simulateLeadResponse(
     aiFallbackReason: "live-ai-provider-or-schema-error",
     aiFailureModels: failedModels,
   });
+}
+
+function throwIfAborted(abortSignal: AbortSignal | undefined) {
+  if (!abortSignal?.aborted) return;
+  throw abortSignal.reason ?? new DOMException("Simulation request was aborted.", "AbortError");
 }
 
 function shouldUseLiveAi() {

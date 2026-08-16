@@ -93,6 +93,46 @@ describe("getCurrentActor", () => {
     await expect(getCurrentActor()).rejects.toBeInstanceOf(AuthenticationRequiredError);
   });
 
+  it("treats an authentication provider error as an unauthenticated request", async () => {
+    mockSupabaseClient({
+      profile: null,
+      userError: { message: "invalid token details" },
+    });
+    const { AuthenticationRequiredError, getCurrentActor } = await import("@/lib/auth/current-user");
+
+    await expect(getCurrentActor()).rejects.toBeInstanceOf(AuthenticationRequiredError);
+  });
+
+  it.each([
+    {
+      name: "tenant",
+      profile: {
+        id: "user-1",
+        tenant_id: "",
+        role: "admin",
+        email: "profile@example.com",
+        full_name: "Admin",
+        tenants: null,
+      },
+    },
+    {
+      name: "role",
+      profile: {
+        id: "user-1",
+        tenant_id: "tenant-from-profile",
+        role: "",
+        email: "profile@example.com",
+        full_name: "Admin",
+        tenants: null,
+      },
+    },
+  ])("rejects a persisted profile with an absent $name", async ({ profile }) => {
+    mockSupabaseClient({ profile });
+    const { getCurrentActor, ProfileProvisioningError } = await import("@/lib/auth/current-user");
+
+    await expect(getCurrentActor()).rejects.toBeInstanceOf(ProfileProvisioningError);
+  });
+
   it("normalizes the array tenant relation and falls back to the authenticated email prefix for a blank profile name", async () => {
     mockSupabaseClient({
       profile: {
@@ -109,6 +149,26 @@ describe("getCurrentActor", () => {
     await expect(getCurrentActor()).resolves.toMatchObject({
       user: { fullName: "sdr", role: "admin" },
       tenant: { name: "Tenant em array" },
+    });
+  });
+
+  it("uses safe identity and tenant fallbacks when optional profile data is absent", async () => {
+    mockSupabaseClient({
+      user: { ...authenticatedUser, email: undefined } as never,
+      profile: {
+        id: "user-1",
+        tenant_id: "tenant-from-profile",
+        role: "admin",
+        email: null,
+        full_name: null,
+        tenants: null,
+      },
+    });
+    const { getCurrentActor } = await import("@/lib/auth/current-user");
+
+    await expect(getCurrentActor()).resolves.toMatchObject({
+      user: { email: "unknown@example.com", fullName: "Gestor" },
+      tenant: { id: "tenant-from-profile", name: demoTenant.name },
     });
   });
 
@@ -133,18 +193,21 @@ function mockSupabaseClient({
   profile,
   profileError = null,
   user = authenticatedUser,
+  userError = null,
   hasPublicEnv = true,
   localDemoAllowed = false,
 }: {
   profile: Record<string, unknown> | null;
   profileError?: { message: string } | null;
   user?: typeof authenticatedUser | null;
+  userError?: { message: string } | null;
   hasPublicEnv?: boolean;
   localDemoAllowed?: boolean;
 }) {
   const client = createServerSupabaseClientMock({
     profile: { data: profile, error: profileError },
     user,
+    userError,
   });
 
   vi.doMock("@/lib/supabase/clients", () => ({

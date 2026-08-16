@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { mapAnalyticsSourceRows } from "@/helpers/analytics/source-rows";
+import {
+  mapAnalyticsSourceRows,
+  mapTamSourceRows,
+} from "@/helpers/analytics/source-rows";
 
 describe("analytics source rows", () => {
   it("maps database-shaped rows to the domain analytics sources", () => {
@@ -78,5 +81,67 @@ describe("analytics source rows", () => {
         },
       ],
     });
+  });
+
+  it("preserves present optional identifiers and accepts empty source collections", () => {
+    expect(
+      mapAnalyticsSourceRows({
+        telemetry: [
+          {
+            id: "telemetry-2",
+            tenant_id: "tenant-1",
+            user_id: "user-2",
+            session_id: "session-2",
+            xapi_statement: {},
+            created_at: "2026-08-11T12:00:00.000Z",
+          },
+        ],
+        aiUsage: [],
+        journeys: [],
+        sessions: [],
+      })
+    ).toEqual({
+      telemetry: [
+        {
+          id: "telemetry-2",
+          tenantId: "tenant-1",
+          userId: "user-2",
+          sessionId: "session-2",
+          xapiStatement: {},
+          createdAt: "2026-08-11T12:00:00.000Z",
+        },
+      ],
+      aiUsage: [],
+      journeys: [],
+      sessions: [],
+    });
+  });
+
+  it("maps TAM rows without inventing absent optional identity or comments", () => {
+    expect(
+      mapTamSourceRows([
+        {
+          id: "tam-1",
+          tenant_id: "tenant-1",
+          user_id: null,
+          perceived_usefulness: 5,
+          perceived_ease_of_use: 4,
+          behavioral_intention: 3,
+          comments: null,
+          created_at: "2026-08-12T12:00:00.000Z",
+        },
+      ])
+    ).toEqual([
+      {
+        id: "tam-1",
+        tenantId: "tenant-1",
+        userId: null,
+        perceivedUsefulness: 5,
+        perceivedEaseOfUse: 4,
+        behavioralIntention: 3,
+        comments: null,
+        createdAt: "2026-08-12T12:00:00.000Z",
+      },
+    ]);
   });
 });

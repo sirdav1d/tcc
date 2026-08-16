@@ -8,6 +8,8 @@ import {
 import { simulationMessagePayloadSchema } from "@/lib/validation/simulation";
 
 export async function POST(request: Request) {
+  if (request.signal.aborted) return new Response(null, { status: 499 });
+
   const json = await request.json().catch(() => null);
   const parsed = simulationMessagePayloadSchema.safeParse(json);
 
@@ -19,6 +21,7 @@ export async function POST(request: Request) {
   }
 
   try {
+    if (request.signal.aborted) return new Response(null, { status: 499 });
     const actor = await requireRouteActor("sdr");
     const prepared = await prepareSimulationTurn({ actor, input: parsed.data });
 
@@ -26,11 +29,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: prepared.error }, { status: prepared.status });
     }
 
+    if (request.signal.aborted) return new Response(null, { status: 499 });
+
     const stream = createSseStream(async (emit) => {
       const ttfbMs = Math.round(performance.now() - prepared.startedAt);
       emit("meta", { ttfbMs, mode: prepared.actor.demoMode ? "demo" : "live" });
       const leadReply = createLeadReplyEventEmitter(emit);
-      const result = await runSimulationTurn(prepared, undefined, leadReply.onPartial);
+      const result = await runSimulationTurn(
+        prepared,
+        undefined,
+        leadReply.onPartial,
+        request.signal
+      );
 
       if (result.kind === "error") {
         emit("error", { error: result.error });

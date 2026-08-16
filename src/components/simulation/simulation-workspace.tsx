@@ -66,8 +66,10 @@ export function SimulationWorkspace({
     const activeSessionId = session.getOrCreateSessionId();
     session.setInput("");
     session.appendUserMessage(message);
+    const controller = stream.start();
     startTransition(() =>
       runSimulationRequest({
+        controller,
         crm: session.crm,
         currentPatience: session.patience,
         journey: session.journey,
@@ -244,6 +246,7 @@ export function SimulationWorkspace({
 }
 
 async function runSimulationRequest({
+  controller,
   crm,
   currentPatience,
   journey,
@@ -253,6 +256,7 @@ async function runSimulationRequest({
   sessionId,
   stream,
 }: {
+  controller: AbortController;
   crm: CrmState;
   currentPatience: number;
   journey: UserJourney;
@@ -262,8 +266,6 @@ async function runSimulationRequest({
   sessionId: string;
   stream: ReturnType<typeof useSimulationStream<FinalPayload>>;
 }) {
-  const controller = stream.start();
-
   try {
     const response = await fetch("/api/simulations/message", {
       method: "POST",

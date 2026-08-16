@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoTenant, demoUsers } from "@/constants/demo";
 import type { CurrentActor } from "@/lib/auth/current-user";
 import type { UserJourney } from "@/types/domain";
+import { tenantConfigPayload } from "./support/tenant-config";
 
 const actor: CurrentActor = {
   user: demoUsers[0],
@@ -207,6 +208,143 @@ describe("Supabase mutation store", () => {
         telemetry: [],
       })
     ).resolves.toEqual({ mode: "failed", error: "transaction aborted" });
+  });
+
+  it("rejects an invalid tenant configuration before opening an administrative client", async () => {
+    const client = { from: vi.fn(), rpc: vi.fn() };
+    mockMutationClient(client);
+    const { updateTenantConfig } = await import("@/lib/supabase/mutation-store");
+
+    await expect(
+      updateTenantConfig(actor, { ...tenantConfigPayload, averageTicket: -1 })
+    ).rejects.toThrow("Configuração comercial inválida.");
+    expect(client.rpc).not.toHaveBeenCalled();
+  });
+
+  it("returns normalized tenant configuration in explicit demo mode", async () => {
+    const client = { from: vi.fn(), rpc: vi.fn() };
+    mockMutationClient(client, true);
+    const { updateTenantConfig } = await import("@/lib/supabase/mutation-store");
+
+    const result = await updateTenantConfig({ ...actor, demoMode: true }, tenantConfigPayload);
+
+    expect(result).toMatchObject({
+      mode: "demo",
+      auditId: null,
+      config: {
+        tenantId: actor.tenant.id,
+        salesFramework: tenantConfigPayload.salesFramework,
+        averageTicket: tenantConfigPayload.averageTicket,
+        updatedAt: expect.any(String),
+      },
+    });
+    expect(client.rpc).not.toHaveBeenCalled();
+  });
+
+  it("rejects an incomplete atomic tenant configuration response", async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: { config: null, audit_id: null },
+      error: null,
+    });
+    mockMutationClient({ from: vi.fn(), rpc });
+    const { updateTenantConfig } = await import("@/lib/supabase/mutation-store");
+
+    await expect(updateTenantConfig(actor, tenantConfigPayload)).rejects.toThrow(
+      "Configuração comercial não foi registrada atomicamente."
+    );
+  });
+
+  it("preserves a journey upsert failure as a discriminated persistence result", async () => {
+    const upsert = vi.fn().mockResolvedValue({ error: { message: "journey denied" } });
+    mockMutationClient({ from: vi.fn(() => ({ upsert })) });
+    const { saveUserJourney } = await import("@/lib/supabase/mutation-store");
+
+    await expect(saveUserJourney(actor, journey)).resolves.toEqual({
+      mode: "failed",
+      error: "journey denied",
+    });
+  });
+
+  it("creates a local TAM response in demo mode without a remote mutation", async () => {
+    const client = { from: vi.fn(), rpc: vi.fn() };
+    mockMutationClient(client, true);
+    const { persistTamResponse } = await import("@/lib/supabase/mutation-store");
+
+    const result = await persistTamResponse(
+      { ...actor, demoMode: true },
+      {
+        perceivedUsefulness: 5,
+        perceivedEaseOfUse: 4,
+        behavioralIntention: 3,
+      }
+    );
+
+    expect(result).toMatchObject({
+      mode: "demo",
+      response: {
+        id: expect.any(String),
+        tenantId: actor.tenant.id,
+        userId: actor.user.id,
+        perceivedUsefulness: 5,
+        createdAt: expect.any(String),
+      },
+    });
+    expect(client.from).not.toHaveBeenCalled();
+  });
+
+  it("persists TAM under actor ownership and maps the generated identifiers", async () => {
+    const single = vi.fn().mockResolvedValue({
+      data: { id: "tam-1", created_at: "2026-08-15T10:00:00.000Z" },
+      error: null,
+    });
+    const select = vi.fn(() => ({ single }));
+    const insert = vi.fn(() => ({ select }));
+    mockMutationClient({ from: vi.fn(() => ({ insert })) });
+    const { persistTamResponse } = await import("@/lib/supabase/mutation-store");
+    const input = {
+      perceivedUsefulness: 5,
+      perceivedEaseOfUse: 4,
+      behavioralIntention: 3,
+      comments: "Feedback acadêmico",
+    };
+
+    await expect(persistTamResponse(actor, input)).resolves.toEqual({
+      mode: "persisted",
+      response: {
+        id: "tam-1",
+        tenantId: actor.tenant.id,
+        userId: actor.user.id,
+        ...input,
+        createdAt: "2026-08-15T10:00:00.000Z",
+      },
+    });
+    expect(insert).toHaveBeenCalledWith({
+      tenant_id: actor.tenant.id,
+      user_id: actor.user.id,
+      perceived_usefulness: 5,
+      perceived_ease_of_use: 4,
+      behavioral_intention: 3,
+      comments: "Feedback acadêmico",
+    });
+  });
+
+  it("propagates a failed TAM insert without fabricating a response", async () => {
+    const single = vi.fn().mockResolvedValue({
+      data: null,
+      error: { message: "tam denied" },
+    });
+    const select = vi.fn(() => ({ single }));
+    const insert = vi.fn(() => ({ select }));
+    mockMutationClient({ from: vi.fn(() => ({ insert })) });
+    const { persistTamResponse } = await import("@/lib/supabase/mutation-store");
+
+    await expect(
+      persistTamResponse(actor, {
+        perceivedUsefulness: 5,
+        perceivedEaseOfUse: 4,
+        behavioralIntention: 3,
+      })
+    ).rejects.toThrow("tam denied");
   });
 });
 

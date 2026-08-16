@@ -9,6 +9,14 @@ describe("splitSseEventBlocks", () => {
       remainder: "parcial",
     });
   });
+
+  it("returns every complete non-empty block and an empty final remainder", () => {
+    expect(splitSseEventBlocks("event: token\ndata: {}\n\n\n\nevent: final\ndata: {}\n\n")).toEqual({
+      complete: ["event: token\ndata: {}", "event: final\ndata: {}"],
+      remainder: "",
+    });
+    expect(splitSseEventBlocks("")).toEqual({ complete: [], remainder: "" });
+  });
 });
 
 describe("createLeadReplyEventEmitter", () => {
@@ -63,6 +71,21 @@ describe("createLeadReplyEventEmitter", () => {
       { event: "replace", data: { text: "Resposta final revisada" } },
     ]);
   });
+
+  it("suppresses zero-length deltas and replaces a shorter corrected partial", () => {
+    const events: Array<{ event: string; data: unknown }> = [];
+    const emitter = createLeadReplyEventEmitter((event, data) => events.push({ event, data }));
+
+    emitter.onPartial({ leadReplyText: "Resposta completa" });
+    emitter.onPartial({ leadReplyText: "Resposta completa" });
+    emitter.onPartial({ leadReplyText: "Resposta" });
+    emitter.complete("Resposta");
+
+    expect(events).toEqual([
+      { event: "token", data: { text: "Resposta completa" } },
+      { event: "replace", data: { text: "Resposta" } },
+    ]);
+  });
 });
 
 describe("createSseStream", () => {
@@ -85,6 +108,18 @@ describe("createSseStream", () => {
     expect(await readStream(stream)).toBe(
       'event: error\ndata: {"error":"Não foi possível concluir a simulação. Tente novamente."}\n\n'
     );
+  });
+
+  it("preserves prior deltas before a terminal public error event", async () => {
+    const stream = createSseStream(async (emit) => {
+      emit("token", { text: "delta" });
+      throw new Error("private provider details");
+    });
+    const body = await readStream(stream);
+
+    expect(body).toContain('event: token\ndata: {"text":"delta"}\n\n');
+    expect(body).toContain("event: error");
+    expect(body).not.toContain("private provider details");
   });
 });
 

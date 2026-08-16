@@ -57,6 +57,34 @@ describe("Supabase read store", () => {
     expect(tenantConfig.eq).toHaveBeenCalledWith("tenant_id", actor.tenant.id);
   });
 
+  it("normalizes malformed tenant list columns to empty domain collections", async () => {
+    mockReadClients({
+      tenant_config: createQuery({
+        data: {
+          id: "config-malformed",
+          tenant_id: actor.tenant.id,
+          sales_framework: "SPIN",
+          ideal_customer_profile: "SaaS B2B",
+          product_pain_points: null,
+          common_objections: { invalid: true },
+          average_ticket: "42000",
+          market: "Tecnologia",
+          decision_criteria: "ROI",
+          updated_at: "2026-08-11T00:00:00.000Z",
+        },
+        error: null,
+      }),
+    });
+    const { getTenantConfig } = await import("@/lib/supabase/read-store");
+
+    await expect(getTenantConfig(actor)).resolves.toMatchObject({
+      productPainPoints: [],
+      commonObjections: [],
+      decisionCriteria: [],
+      averageTicket: 42000,
+    });
+  });
+
   it("rejects a missing tenant configuration instead of returning unscoped data", async () => {
     mockReadClients({ tenant_config: createQuery({ data: null, error: null }) });
 
@@ -184,7 +212,97 @@ describe("Supabase read store", () => {
     await expect(getOrCreateUserJourney(actor)).resolves.toMatchObject({ userId: actor.user.id });
     await expect(hasRecordedAiUsageForSession(actor, "session-1")).resolves.toBe(false);
   });
+
+  it("uses deterministic demo reads for an explicit demo actor even when public env exists", async () => {
+    mockReadClients({}, undefined, true);
+    const { getOrCreateUserJourney, getTenantConfig, hasRecordedAiUsageForSession } = await import(
+      "@/lib/supabase/read-store"
+    );
+    const demoActor = { ...actor, demoMode: true };
+
+    await expect(getTenantConfig(demoActor)).resolves.toMatchObject({ tenantId: actor.tenant.id });
+    await expect(getOrCreateUserJourney(demoActor)).resolves.toMatchObject({ userId: actor.user.id });
+    await expect(hasRecordedAiUsageForSession(demoActor, "session-1")).resolves.toBe(false);
+  });
+
+  it("propagates scoped PostgREST failures and normalizes an empty audit result", async () => {
+    mockReadClients({
+      tenant_config: createQuery({ data: null, error: { message: "config denied" } }),
+      tenant_config_audit: createQuery({ data: null, error: null }),
+      user_journey: createQuery({ data: null, error: { message: "journey denied" } }),
+      ai_usage: createQuery({ data: null, error: { message: "usage denied" }, count: null }),
+    });
+    const {
+      getOrCreateUserJourney,
+      getTenantConfig,
+      getTenantConfigAuditForActor,
+      hasRecordedAiUsageForSession,
+    } = await import("@/lib/supabase/read-store");
+
+    await expect(getTenantConfig(actor)).rejects.toThrow("config denied");
+    await expect(getTenantConfigAuditForActor(actor)).resolves.toEqual([]);
+    await expect(getOrCreateUserJourney(actor)).rejects.toThrow("journey denied");
+    await expect(hasRecordedAiUsageForSession(actor, "session-1")).rejects.toThrow("usage denied");
+  });
+
+  it("normalizes malformed persisted journey collections and out-of-range levels", async () => {
+    const malformedJourney = createQuery({
+      data: {
+        ...journeyRow,
+        current_level: 99,
+        boss_fights_unlocked: null,
+        completed_levels: "not-an-array",
+      },
+      error: null,
+    });
+    mockReadClients({ user_journey: malformedJourney });
+    const { getOrCreateUserJourney } = await import("@/lib/supabase/read-store");
+
+    await expect(getOrCreateUserJourney(actor)).resolves.toMatchObject({
+      currentLevel: 0,
+      completedLevels: [],
+      bossFightsUnlocked: createInitialBossMap(),
+    });
+  });
+
+  it("returns false when the scoped usage count is null", async () => {
+    mockReadClients({ ai_usage: createQuery({ data: null, error: null, count: null }) });
+    const { hasRecordedAiUsageForSession } = await import("@/lib/supabase/read-store");
+
+    await expect(hasRecordedAiUsageForSession(actor, "session-1")).resolves.toBe(false);
+  });
+
+  it("propagates an error from the winner read after a concurrent insert", async () => {
+    const userJourney = createQuerySequence([
+      { data: null, error: null },
+      { data: null, error: { message: "race read denied" } },
+    ]);
+    const inserted = createQuery({ data: null, error: { code: "23505", message: "duplicate" } });
+    mockReadClients(
+      { user_journey: userJourney },
+      { from: vi.fn(() => ({ insert: vi.fn(() => inserted) })) }
+    );
+    const { getOrCreateUserJourney } = await import("@/lib/supabase/read-store");
+
+    await expect(getOrCreateUserJourney(actor)).rejects.toThrow("race read denied");
+  });
+
+  it("rejects an empty insert result even when PostgREST provides no error payload", async () => {
+    const missing = createQuery({ data: null, error: null });
+    const emptyInsert = createQuery({ data: null, error: null });
+    mockReadClients(
+      { user_journey: missing },
+      { from: vi.fn(() => ({ insert: vi.fn(() => emptyInsert) })) }
+    );
+    const { getOrCreateUserJourney } = await import("@/lib/supabase/read-store");
+
+    await expect(getOrCreateUserJourney(actor)).rejects.toBeInstanceOf(Error);
+  });
 });
+
+function createInitialBossMap() {
+  return { 0: false, 1: true, 2: false, 3: false, 4: false, 5: false };
+}
 
 type Result = { data: unknown; error: { message: string; code?: string } | null; count?: number | null };
 
