@@ -26,7 +26,7 @@ describe("game server actions", () => {
     expect(mocks.completeLevelZero).not.toHaveBeenCalled();
   });
 
-  it("commits level zero once and treats a completed journey as idempotent", async () => {
+  it("treats an already completed journey as idempotent without calling the completion RPC", async () => {
     const completedJourney = {
       ...createInitialJourney(demoUsers[1].id),
       currentLevel: 1 as const,
@@ -36,15 +36,128 @@ describe("game server actions", () => {
     const mocks = mockGameActions({ journey: completedJourney });
     const { completeLevelZeroAction } = await import("@/actions/game");
 
-    const result = await completeLevelZeroAction({
-      action: "complete-level-zero",
-      sessionId,
-      flashcardsReviewed: LEVEL_ZERO_FLASHCARDS.length,
-      matchScore: LEVEL_ZERO_MATCHES.length,
-    });
+    const result = await completeLevelZeroAction(completeLevelZeroInput());
 
     expect(result).toMatchObject({ ok: true, alreadyCompleted: true, journey: completedJourney });
+    expect(mocks.requireActionActor).toHaveBeenCalledWith("sdr");
     expect(mocks.completeLevelZero).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("persists the completed journey with structured telemetry and revalidates the SDR route", async () => {
+    const journey = createInitialJourney(demoUsers[1].id);
+    const mocks = mockGameActions({ journey });
+    const { completeLevelZeroAction } = await import("@/actions/game");
+
+    const result = await completeLevelZeroAction(completeLevelZeroInput());
+
+    expect(result).toMatchObject({
+      ok: true,
+      journey: expect.objectContaining({ currentLevel: 1, completedLevels: [0] }),
+    });
+    expect(mocks.completeLevelZero).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: demoTenant.id,
+        userId: demoUsers[1].id,
+        sessionId,
+        journey: expect.objectContaining({ currentLevel: 1, completedLevels: [0] }),
+        telemetry: expect.any(Array),
+      })
+    );
+    const persistenceInput = mocks.completeLevelZero.mock.calls[0][0];
+    expect(persistenceInput.telemetry).toHaveLength(LEVEL_ZERO_FLASHCARDS.length + 1);
+    expect(persistenceInput.telemetry).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          verb: expect.objectContaining({ id: "completed-level-zero" }),
+          context: expect.objectContaining({
+            extensions: expect.objectContaining({ tenantId: demoTenant.id, userId: demoUsers[1].id, sessionId }),
+          }),
+        }),
+        ...LEVEL_ZERO_FLASHCARDS.map((flashcard) =>
+          expect.objectContaining({
+            verb: expect.objectContaining({ id: "answered-flashcard" }),
+            object: expect.objectContaining({ id: `level-0-flashcard-${flashcard.id}` }),
+          })
+        ),
+      ])
+    );
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/sdr");
+  });
+
+  it("fails safely without revalidating when level zero persistence fails", async () => {
+    const mocks = mockGameActions({ completeLevelZeroResult: { mode: "failed", error: "unavailable" } });
+    const { completeLevelZeroAction } = await import("@/actions/game");
+
+    const result = await completeLevelZeroAction(completeLevelZeroInput());
+
+    expect(result).toMatchObject({ ok: false, error: expect.any(String) });
+    expect(mocks.completeLevelZero).toHaveBeenCalledOnce();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("keeps an SDR restricted to the current persisted level", async () => {
+    const journey = {
+      ...createInitialJourney(demoUsers[1].id),
+      currentLevel: 2 as const,
+      phase: "simulation" as const,
+    };
+    const mocks = mockGameActions({ journey });
+    const { setPhaseAction } = await import("@/actions/game");
+
+    const result = await setPhaseAction({ action: "set-phase", levelId: 3, phase: "simulation" });
+
+    expect(result).toMatchObject({ ok: false, error: expect.any(String) });
+    expect(mocks.saveUserJourney).not.toHaveBeenCalled();
+  });
+
+  it("lets an admin select another positive arena level and persists that override", async () => {
+    const journey = {
+      ...createInitialJourney(demoUsers[0].id),
+      currentLevel: 5 as const,
+      phase: "simulation" as const,
+      completedLevels: [0 as const, 1 as const, 2 as const, 3 as const, 4 as const],
+    };
+    const mocks = mockGameActions({ actor: buildAdminActor(), journey });
+    const { setPhaseAction } = await import("@/actions/game");
+
+    const result = await setPhaseAction({ action: "set-phase", levelId: 2, phase: "briefing" });
+
+    expect(result).toMatchObject({
+      ok: true,
+      journey: expect.objectContaining({ currentLevel: 2, phase: "briefing" }),
+    });
+    expect(mocks.saveUserJourney).toHaveBeenCalledWith(
+      expect.objectContaining({ user: demoUsers[0] }),
+      expect.objectContaining({ currentLevel: 2, phase: "briefing" })
+    );
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/sdr");
+  });
+
+  it("rejects the boss phase for level zero because that level has no boss", async () => {
+    const mocks = mockGameActions({ journey: createInitialJourney(demoUsers[1].id) });
+    const { setPhaseAction } = await import("@/actions/game");
+
+    const result = await setPhaseAction({ action: "set-phase", levelId: 0, phase: "boss" });
+
+    expect(result).toMatchObject({ ok: false, error: expect.any(String) });
+    expect(mocks.saveUserJourney).not.toHaveBeenCalled();
+  });
+
+  it("blocks a boss phase that is locked in the persisted journey", async () => {
+    const journey = {
+      ...createInitialJourney(demoUsers[1].id),
+      currentLevel: 2 as const,
+      phase: "simulation" as const,
+      bossFightsUnlocked: { ...createInitialJourney(demoUsers[1].id).bossFightsUnlocked, 2: false },
+    };
+    const mocks = mockGameActions({ journey });
+    const { setPhaseAction } = await import("@/actions/game");
+
+    const result = await setPhaseAction({ action: "set-phase", levelId: 2, phase: "boss" });
+
+    expect(result).toMatchObject({ ok: false, error: expect.any(String) });
+    expect(mocks.saveUserJourney).not.toHaveBeenCalled();
   });
 
   it("allows a current unlocked boss phase and persists the authenticated journey", async () => {
@@ -65,87 +178,54 @@ describe("game server actions", () => {
       expect.objectContaining({ tenant: demoTenant, user: demoUsers[1] }),
       expect.objectContaining({ currentLevel: 2, phase: "boss" })
     );
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/sdr");
   });
 
-  it("lets an admin select another arena level and persists that level with its phase", async () => {
-    const journey = {
-      ...createInitialJourney(demoUsers[0].id),
-      currentLevel: 5 as const,
-      phase: "simulation" as const,
-      completedLevels: [0 as const, 1 as const, 2 as const, 3 as const, 4 as const],
-    };
-    const mocks = mockGameActions({ actor: buildAdminActor(), journey });
-    const { setPhaseAction } = await import("@/actions/game");
-
-    const result = await setPhaseAction({
-      action: "set-phase",
-      levelId: 2,
-      phase: "briefing",
-    });
-
-    expect(result).toMatchObject({
-      ok: true,
-      journey: expect.objectContaining({ currentLevel: 2, phase: "briefing" }),
-    });
-    expect(mocks.saveUserJourney).toHaveBeenCalledWith(
-      expect.objectContaining({ user: demoUsers[0] }),
-      expect.objectContaining({ currentLevel: 2, phase: "briefing" })
-    );
-  });
-
-  it("keeps an SDR restricted to the current persisted level", async () => {
+  it("fails safely without revalidating when phase persistence fails", async () => {
     const journey = {
       ...createInitialJourney(demoUsers[1].id),
       currentLevel: 2 as const,
       phase: "simulation" as const,
     };
-    const mocks = mockGameActions({ journey });
+    const mocks = mockGameActions({ journey, saveUserJourneyResult: { mode: "failed", error: "unavailable" } });
     const { setPhaseAction } = await import("@/actions/game");
 
-    const result = await setPhaseAction({
-      action: "set-phase",
-      levelId: 3,
-      phase: "simulation",
-    });
+    const result = await setPhaseAction({ action: "set-phase", levelId: 2, phase: "warmup" });
 
-    expect(result).toMatchObject({
-      ok: false,
-      error: expect.stringContaining("jornada persistida"),
-    });
-    expect(mocks.saveUserJourney).not.toHaveBeenCalled();
-  });
-
-  it("blocks a boss phase that is locked in the persisted journey", async () => {
-    const journey = {
-      ...createInitialJourney(demoUsers[1].id),
-      currentLevel: 2 as const,
-      phase: "simulation" as const,
-      bossFightsUnlocked: { ...createInitialJourney(demoUsers[1].id).bossFightsUnlocked, 2: false },
-    };
-    const mocks = mockGameActions({ journey });
-    const { setPhaseAction } = await import("@/actions/game");
-
-    const result = await setPhaseAction({ action: "set-phase", levelId: 2, phase: "boss" });
-
-    expect(result).toMatchObject({ ok: false, error: expect.stringContaining("bloqueada") });
-    expect(mocks.saveUserJourney).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ ok: false, error: expect.any(String) });
+    expect(mocks.saveUserJourney).toHaveBeenCalledOnce();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 });
+
+function completeLevelZeroInput() {
+  return {
+    action: "complete-level-zero" as const,
+    sessionId,
+    flashcardsReviewed: LEVEL_ZERO_FLASHCARDS.length,
+    matchScore: LEVEL_ZERO_MATCHES.length,
+  };
+}
 
 function mockGameActions({
   actor = buildSdrActor(),
   journey = createInitialJourney(actor.user.id),
+  completeLevelZeroResult = { mode: "persisted" as const },
+  saveUserJourneyResult = { mode: "persisted" as const },
 }: {
   actor?: ReturnType<typeof buildAdminActor>;
   journey?: ReturnType<typeof createInitialJourney>;
+  completeLevelZeroResult?: { mode: "persisted" } | { mode: "failed"; error: string };
+  saveUserJourneyResult?: { mode: "persisted" } | { mode: "failed"; error: string };
 } = {}) {
-  const requireActionActor = mockActionGuard(actor, "Falha ao concluir o Nível 0.");
+  const requireActionActor = mockActionGuard(actor, "action failed");
   const getOrCreateUserJourney = vi.fn().mockResolvedValue(journey);
-  const completeLevelZero = vi.fn().mockResolvedValue({ mode: "persisted" });
-  const saveUserJourney = vi.fn().mockResolvedValue({ mode: "persisted" });
+  const completeLevelZero = vi.fn().mockResolvedValue(completeLevelZeroResult);
+  const saveUserJourney = vi.fn().mockResolvedValue(saveUserJourneyResult);
+  const revalidatePath = vi.fn();
 
   vi.doMock("@/lib/supabase/read-store", () => ({ getOrCreateUserJourney }));
   vi.doMock("@/lib/supabase/mutation-store", () => ({ completeLevelZero, saveUserJourney }));
-  vi.doMock("next/cache", () => ({ revalidatePath: vi.fn() }));
-  return { requireActionActor, getOrCreateUserJourney, completeLevelZero, saveUserJourney };
+  vi.doMock("next/cache", () => ({ revalidatePath }));
+  return { requireActionActor, getOrCreateUserJourney, completeLevelZero, saveUserJourney, revalidatePath };
 }

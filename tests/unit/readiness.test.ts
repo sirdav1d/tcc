@@ -80,7 +80,7 @@ describe("operational readiness", () => {
     if (secret) expect(JSON.stringify(readiness)).not.toContain(secret);
   });
 
-  it("protects the readiness API with admin route auth", async () => {
+  it("returns only readiness check IDs and statuses to an authorized admin", async () => {
     const requireRouteActor = vi.fn().mockResolvedValue(buildAdminActor());
 
     vi.doMock("@/lib/auth/route-guard", () => ({
@@ -94,9 +94,28 @@ describe("operational readiness", () => {
 
     expect(response.status).toBe(200);
     expect(requireRouteActor).toHaveBeenCalledWith("admin");
-    expect(payload.checks.map((check: { id: string }) => check.id)).toEqual([
-      "supabase",
-      "ai",
-    ]);
+    expect(payload).toEqual({
+      status: expect.any(String),
+      generatedAt: expect.any(String),
+      checks: [
+        { id: "supabase", status: expect.any(String) },
+        { id: "ai", status: expect.any(String) },
+      ],
+    });
+  });
+
+  it("returns the known authorization response without environment values", async () => {
+    const secret = "service-role-secret";
+    vi.doMock("@/lib/auth/route-guard", () => ({
+      requireRouteActor: vi.fn().mockRejectedValue(new Error("forbidden")),
+      authRouteErrorResponse: vi.fn(() => new Response(JSON.stringify({ code: "forbidden" }), { status: 403 })),
+    }));
+    const { GET } = await import("@/app/api/admin/readiness/route");
+
+    const response = await GET();
+    const body = await response.text();
+
+    expect(response.status).toBe(403);
+    expect(body).not.toContain(secret);
   });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { academicEvidenceToCsv } from "@/helpers/academic/export";
 import {
   buildLiveAnalyticsSnapshot,
@@ -6,6 +6,7 @@ import {
   type AnalyticsSources,
 } from "@/helpers/analytics/snapshot";
 import { createTelemetryRecord, createXapiStatement } from "@/lib/telemetry/xapi";
+import { buildAdminActor } from "./support/actors";
 
 describe("academic analytics exports", () => {
   it("counts cleared required CRM fields as competence gaps", () => {
@@ -249,3 +250,85 @@ describe("academic analytics exports", () => {
     expect(csv).toContain("simulation_session,tenant-demo,user-malformed,,1,simulation");
   });
 });
+
+describe("academic export route", () => {
+  afterEach(() => {
+    vi.doUnmock("@/lib/auth/route-guard");
+    vi.doUnmock("@/lib/supabase/store");
+    vi.resetModules();
+    vi.restoreAllMocks();
+  });
+
+  it("returns JSON evidence and passes validated date filters to the store", async () => {
+    const { actor, evidence, getAcademicEvidenceForActor } = mockAcademicExportRoute();
+    const { GET } = await import("@/app/api/admin/exports/academic/route");
+
+    const response = await GET(
+      new Request("https://app.test/api/admin/exports/academic?format=json&from=2026-06-01&to=2026-06-10")
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("application/json");
+    expect(payload).toMatchObject({ evidence, demoMode: actor.demoMode });
+    expect(getAcademicEvidenceForActor).toHaveBeenCalledWith(actor, {
+      from: "2026-06-01T00:00:00.000Z",
+      to: "2026-06-10T23:59:59.999Z",
+      label: "Desde 2026-06-01 - Ate 2026-06-10",
+      query: "from=2026-06-01&to=2026-06-10",
+    });
+  });
+
+  it("returns a downloadable CSV evidence export", async () => {
+    const { evidence } = mockAcademicExportRoute();
+    const { GET } = await import("@/app/api/admin/exports/academic/route");
+
+    const response = await GET(
+      new Request("https://app.test/api/admin/exports/academic?format=csv&period=7d")
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/csv");
+    expect(response.headers.get("content-disposition")).toContain("attachment;");
+    expect(await response.text()).toBe(academicEvidenceToCsv(evidence));
+  });
+
+  it.each([
+    "https://app.test/api/admin/exports/academic?format=xml",
+    "https://app.test/api/admin/exports/academic?period=12d",
+    "https://app.test/api/admin/exports/academic?from=2026-02-31",
+  ])(
+    "rejects an invalid export query before reading the store: %s",
+    async (url) => {
+      const { getAcademicEvidenceForActor } = mockAcademicExportRoute();
+      const { GET } = await import("@/app/api/admin/exports/academic/route");
+
+      const response = await GET(new Request(url));
+
+      expect(response.status).toBe(400);
+      expect(getAcademicEvidenceForActor).not.toHaveBeenCalled();
+    }
+  );
+});
+
+function mockAcademicExportRoute() {
+  const actor = buildAdminActor({ demoMode: true });
+  const evidence = {
+    tenantId: actor.tenant.id,
+    generatedAt: "2026-06-27T00:00:00.000Z",
+    telemetry: [],
+    aiUsage: [],
+    journeys: [],
+    sessions: [],
+    tamResponses: [],
+  };
+  const getAcademicEvidenceForActor = vi.fn().mockResolvedValue(evidence);
+
+  vi.doMock("@/lib/auth/route-guard", () => ({
+    requireRouteActor: vi.fn().mockResolvedValue(actor),
+    authRouteErrorResponse: vi.fn(() => null),
+  }));
+  vi.doMock("@/lib/supabase/store", () => ({ getAcademicEvidenceForActor }));
+
+  return { actor, evidence, getAcademicEvidenceForActor };
+}
