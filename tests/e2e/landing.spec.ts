@@ -84,7 +84,10 @@ test.describe("public landing", () => {
   test("keeps waitlist validation and provider failure accessible", async ({ page }) => {
     await page.goto("/#lista-de-espera");
     const input = page.locator('input[name="email"][type="email"]');
-    await expect(page.locator('input[name="companyWebsite"]')).toBeHidden();
+    const honeypot = page.locator('input[name="companyWebsite"]');
+    const feedback = page.locator("#waitlist-feedback");
+    await expect(honeypot).toHaveCount(1);
+    await expect(honeypot).toBeHidden();
     const id = await input.getAttribute("id");
     expect(id).toBeTruthy();
     await expect(page.locator(`label[for="${id}"]`)).toHaveCount(1);
@@ -93,12 +96,12 @@ test.describe("public landing", () => {
     await page.locator('form button[type="submit"]').click();
     await expect(input).toHaveAttribute("aria-invalid", "true");
     await expect(input).toBeFocused();
-    await expect(page.locator("#waitlist-feedback")).toBeVisible();
+    await expect(feedback).toHaveAttribute("data-status", "invalid");
 
     await input.fill("person@example.com");
     await page.locator('form button[type="submit"]').click();
     await expect(input).not.toHaveAttribute("aria-invalid", "true");
-    await expect(page.locator("#waitlist-feedback")).toBeVisible();
+    await expect(feedback).toHaveAttribute("data-status", "error");
     await expect(page.locator('form button[type="submit"]')).toBeEnabled();
     expect(await hasHorizontalOverflow(page)).toBe(false);
   });
@@ -108,6 +111,15 @@ test.describe("public landing", () => {
     await expect(page.getByRole("contentinfo")).toHaveCount(1);
     const hrefs = await page.locator("footer a").evaluateAll((links) =>
       links.map((link) => link.getAttribute("href")),
+    );
+    expect(hrefs).toEqual(
+      expect.arrayContaining([
+        "/#como-funciona",
+        "/#simulacao",
+        "/#trilha",
+        "/auth",
+        "/dashboard",
+      ]),
     );
     expect(hrefs.every((href) => href && href !== "#")).toBe(true);
     for (const href of hrefs.filter((value): value is string => Boolean(value?.startsWith("/#")))) {

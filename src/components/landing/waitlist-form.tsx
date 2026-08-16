@@ -78,6 +78,7 @@ function WaitlistFeedback({ state }: { state: WaitlistActionState }) {
 
   return (
     <Alert
+      data-status={state.status}
       id="waitlist-feedback"
       role={state.status === "success" ? "status" : "alert"}
       variant={
