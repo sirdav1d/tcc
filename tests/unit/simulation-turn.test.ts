@@ -158,6 +158,19 @@ describe("simulation turn", () => {
     expect(dependencies.commitSimulationOutcome).not.toHaveBeenCalled();
   });
 
+  it("creates an AbortError when a pre-aborted turn has no explicit reason", async () => {
+    const dependencies = createDependencies();
+    const prepared = await prepareSimulationTurn({ actor, input: turnInput() }, dependencies);
+    const signal = { aborted: true, reason: undefined } as AbortSignal;
+
+    if (prepared.kind !== "ready") throw new Error("Preparação deveria estar pronta.");
+
+    await expect(
+      runSimulationTurn(prepared, dependencies, undefined, signal)
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(dependencies.simulateLeadResponse).not.toHaveBeenCalled();
+  });
+
   it.each([
     {
       name: "game over with provider fallback and zeroed optional usage",

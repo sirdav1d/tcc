@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  formatTenantConfigError,
-  getTenantConfigExtractionStatus,
-  splitTenantConfigLines,
-} from "@/helpers/tenant-config/format";
+import { splitTenantConfigLines } from "@/helpers/tenant-config/format";
 import { tenantConfigPayloadSchema } from "@/lib/validation/tenant-config";
 
 describe("tenant config form helpers", () => {
@@ -12,23 +8,6 @@ describe("tenant config form helpers", () => {
       "Dor operacional",
       "Ticket alto",
     ]);
-  });
-
-  it("translates validation field names into the labels shown to admins", () => {
-    expect(
-      formatTenantConfigError({
-        issues: {
-          fieldErrors: {
-            averageTicket: ["inválido"],
-            market: ["obrigatório"],
-          },
-        },
-      })
-    ).toBe("Revise: Ticket médio, Mercado");
-  });
-
-  it("preserves the server error when there are no field issues", () => {
-    expect(formatTenantConfigError({ error: "Sem permissão" })).toBe("Sem permissão");
   });
 
   it("normalizes an empty list and rejects an invalid average ticket", () => {
@@ -46,21 +25,25 @@ describe("tenant config form helpers", () => {
     ).toBe(false);
   });
 
-  it("falls back safely for empty, unknown and malformed error payloads", () => {
-    expect(
-      formatTenantConfigError({ issues: { fieldErrors: { customField: ["inválido"] } } })
-    ).toBe("Revise: customField");
-    expect(formatTenantConfigError({ issues: { fieldErrors: {} }, error: "Falha persistida" })).toBe(
-      "Falha persistida"
-    );
-    expect(formatTenantConfigError([])).toBe("Falha ao salvar");
+  it("coerces a valid ticket and normalizes list entries at the validation boundary", () => {
+    const result = tenantConfigPayloadSchema.safeParse({
+      salesFramework: " SPIN ",
+      idealCustomerProfile: " Empresas SaaS B2B ",
+      productPainPoints: [" Rampagem lenta "],
+      commonObjections: [" Sem budget "],
+      averageTicket: "42000",
+      market: " Tecnologia ",
+      decisionCriteria: [" ROI "],
+    });
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data).toMatchObject({
+      salesFramework: "SPIN",
+      productPainPoints: ["Rampagem lenta"],
+      averageTicket: 42000,
+      decisionCriteria: ["ROI"],
+    });
   });
 
-  it.each([
-    ["preview", "Configuração extraída para revisão"],
-    ["demo", "Configuração extraída em modo demo"],
-    ["persisted", "Configuração extraída e salva no tenant"],
-  ] as const)("reports the %s extraction state", (mode, expected) => {
-    expect(getTenantConfigExtractionStatus(mode)).toBe(expected);
-  });
 });

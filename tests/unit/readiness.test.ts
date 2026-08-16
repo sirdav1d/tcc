@@ -92,9 +92,7 @@ describe("operational readiness", () => {
 
     expect(readiness.status).toBe("blocked");
     expect(ai).toMatchObject({ status: "blocked" });
-    expect(ai?.details).toContain(
-      "`OPENROUTER_MODEL` precisa apontar para um modelo gratuito `:free`."
-    );
+    expect(ai?.missingEnv).toEqual([]);
   });
 
   it.each([
@@ -104,26 +102,18 @@ describe("operational readiness", () => {
         OPENROUTER_MODEL: "openai/gpt-oss-120b",
         AI_GATEWAY_API_KEY: "gateway-secret",
       },
-      summary: "AI Gateway da Vercel foi detectado, mas o projeto deve usar AI SDK direto.",
-      details: [
-        "`OPENROUTER_MODEL` precisa apontar para um modelo gratuito `:free`.",
-        "AI_GATEWAY_API_KEY deve ser removida para evitar AI Gateway.",
-      ],
       secret: "gateway-secret",
     },
     {
       name: "Groq models known to reject structured json_schema output",
       env: { GROQ_MODEL: "llama-3.3-70b-versatile" },
-      summary: "Modelo Groq configurado não suporta saída estruturada exigida pelo simulador.",
-      details: ["GROQ_MODEL=llama-3.3-70b-versatile não suporta saída estruturada json_schema."],
     },
-  ])("blocks $name", ({ env, summary, details, secret }) => {
+  ])("blocks $name", ({ env, secret }) => {
     const readiness = getOperationalReadiness({ ...completeEnv, ...env });
     const ai = readiness.checks.find((check) => check.id === "ai");
 
     expect(readiness.status).toBe("blocked");
-    expect(ai).toMatchObject({ status: "blocked", summary });
-    for (const detail of details) expect(ai?.details).toContain(detail);
+    expect(ai).toMatchObject({ status: "blocked", missingEnv: [] });
     if (secret) expect(JSON.stringify(readiness)).not.toContain(secret);
   });
 

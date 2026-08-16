@@ -57,6 +57,34 @@ describe("Supabase read store", () => {
     expect(tenantConfig.eq).toHaveBeenCalledWith("tenant_id", actor.tenant.id);
   });
 
+  it("normalizes malformed tenant list columns to empty domain collections", async () => {
+    mockReadClients({
+      tenant_config: createQuery({
+        data: {
+          id: "config-malformed",
+          tenant_id: actor.tenant.id,
+          sales_framework: "SPIN",
+          ideal_customer_profile: "SaaS B2B",
+          product_pain_points: null,
+          common_objections: { invalid: true },
+          average_ticket: "42000",
+          market: "Tecnologia",
+          decision_criteria: "ROI",
+          updated_at: "2026-08-11T00:00:00.000Z",
+        },
+        error: null,
+      }),
+    });
+    const { getTenantConfig } = await import("@/lib/supabase/read-store");
+
+    await expect(getTenantConfig(actor)).resolves.toMatchObject({
+      productPainPoints: [],
+      commonObjections: [],
+      decisionCriteria: [],
+      averageTicket: 42000,
+    });
+  });
+
   it("rejects a missing tenant configuration instead of returning unscoped data", async () => {
     mockReadClients({ tenant_config: createQuery({ data: null, error: null }) });
 
@@ -257,6 +285,18 @@ describe("Supabase read store", () => {
     const { getOrCreateUserJourney } = await import("@/lib/supabase/read-store");
 
     await expect(getOrCreateUserJourney(actor)).rejects.toThrow("race read denied");
+  });
+
+  it("rejects an empty insert result even when PostgREST provides no error payload", async () => {
+    const missing = createQuery({ data: null, error: null });
+    const emptyInsert = createQuery({ data: null, error: null });
+    mockReadClients(
+      { user_journey: missing },
+      { from: vi.fn(() => ({ insert: vi.fn(() => emptyInsert) })) }
+    );
+    const { getOrCreateUserJourney } = await import("@/lib/supabase/read-store");
+
+    await expect(getOrCreateUserJourney(actor)).rejects.toBeInstanceOf(Error);
   });
 });
 

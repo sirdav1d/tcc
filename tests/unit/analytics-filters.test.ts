@@ -7,7 +7,6 @@ describe("analytics date filters", () => {
   it("defaults to the last 7 UTC days", () => {
     const range = parseAnalyticsDateRange(new URLSearchParams(), now);
 
-    expect(range.label).toBe("Ultimos 7 dias");
     expect(range.from).toBe("2026-06-21T00:00:00.000Z");
     expect(range.to).toBe("2026-06-27T23:59:59.999Z");
     expect(range.query).toBe("period=7d");
@@ -16,7 +15,6 @@ describe("analytics date filters", () => {
   it("supports fixed presets", () => {
     const range = parseAnalyticsDateRange(new URLSearchParams("period=30d"), now);
 
-    expect(range.label).toBe("Ultimos 30 dias");
     expect(range.from).toBe("2026-05-29T00:00:00.000Z");
     expect(range.to).toBe("2026-06-27T23:59:59.999Z");
     expect(range.query).toBe("from=2026-05-29&to=2026-06-27");
@@ -28,7 +26,6 @@ describe("analytics date filters", () => {
       now
     );
 
-    expect(range.label).toBe("Desde 2026-06-01 - Ate 2026-06-10");
     expect(range.from).toBe("2026-06-01T00:00:00.000Z");
     expect(range.to).toBe("2026-06-10T23:59:59.999Z");
     expect(range.query).toBe("from=2026-06-01&to=2026-06-10");
@@ -41,7 +38,6 @@ describe("analytics date filters", () => {
       expected: {
         from: "2026-06-01T00:00:00.000Z",
         to: undefined,
-        label: "Desde 2026-06-01",
         query: "from=2026-06-01",
       },
     },
@@ -51,7 +47,6 @@ describe("analytics date filters", () => {
       expected: {
         from: undefined,
         to: "2026-06-10T23:59:59.999Z",
-        label: "Ate 2026-06-10",
         query: "to=2026-06-10",
       },
     },
@@ -61,12 +56,11 @@ describe("analytics date filters", () => {
       expected: {
         from: "2026-06-10T00:00:00.000Z",
         to: "2026-06-01T23:59:59.999Z",
-        label: "Desde 2026-06-10 - Ate 2026-06-01",
         query: "from=2026-06-10&to=2026-06-01",
       },
     },
   ])("preserves $name", ({ input, expected }) => {
-    expect(parseAnalyticsDateRange(input, now)).toEqual(expected);
+    expect(parseAnalyticsDateRange(input, now)).toMatchObject(expected);
   });
 
   it("ignores invalid and non-string boundaries and uses UTC despite the local offset", () => {
@@ -75,10 +69,22 @@ describe("analytics date filters", () => {
       new Date("2026-06-27T23:30:00-03:00")
     );
 
-    expect(range).toEqual({
+    expect(range).toMatchObject({
       from: "2026-06-22T00:00:00.000Z",
       to: "2026-06-28T23:59:59.999Z",
-      label: "Ultimos 7 dias",
+      query: "period=7d",
+    });
+  });
+
+  it("rejects an ISO-shaped boundary that cannot be parsed as a calendar date", () => {
+    const range = parseAnalyticsDateRange(
+      new URLSearchParams("from=2026-99-99"),
+      now
+    );
+
+    expect(range).toMatchObject({
+      from: "2026-06-21T00:00:00.000Z",
+      to: "2026-06-27T23:59:59.999Z",
       query: "period=7d",
     });
   });

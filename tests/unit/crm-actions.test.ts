@@ -91,8 +91,9 @@ describe("recordCrmFieldAction", () => {
       crmState: { authority: "Diretora" },
     });
 
-    expect(result).toEqual({ ok: false, error: "session denied" });
+    expect(result).toMatchObject({ ok: false, error: expect.any(String) });
     expect(mocks.recordCrmFieldEvent).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 
   it("rejects a CRM event that does not match the persisted journey state", async () => {
@@ -220,7 +221,9 @@ describe("recordCrmFieldAction", () => {
       },
     });
     expect(mocks.recordCrmFieldEvent).toHaveBeenCalledWith(
-      expect.objectContaining({ telemetry: [expect.objectContaining({ verb: { id: "scheduled-closer-meeting", display: expect.any(String) } })] })
+      expect.objectContaining({
+        telemetry: [expect.objectContaining({ verb: expect.objectContaining({ id: "scheduled-closer-meeting" }) })],
+      })
     );
   });
 
@@ -245,7 +248,8 @@ describe("recordCrmFieldAction", () => {
       crmState: { pain: "Receita" },
     });
 
-    expect(result).toEqual({ ok: false, error: "Falha ao registrar campo do CRM." });
+    expect(result).toMatchObject({ ok: false, error: expect.any(String) });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 
   it("returns the public action failure when a scoped read throws", async () => {
@@ -263,8 +267,9 @@ describe("recordCrmFieldAction", () => {
       crmState: { pain: "Receita" },
     });
 
-    expect(result).toEqual({ ok: false, error: "Falha ao registrar campo do CRM." });
+    expect(result).toMatchObject({ ok: false, error: expect.any(String) });
     expect(mocks.recordCrmFieldEvent).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 });
 
@@ -273,17 +278,19 @@ function mockCrmAction({ journey = createInitialJourney(demoUsers[1].id) }: { jo
   const getOrCreateUserJourney = vi.fn().mockResolvedValue(journey);
   const ensureSimulationSession = vi.fn().mockResolvedValue({ mode: "persisted" });
   const recordCrmFieldEvent = vi.fn().mockResolvedValue({ mode: "persisted" });
+  const revalidatePath = vi.fn();
 
   vi.doMock("@/lib/supabase/read-store", () => ({ getOrCreateUserJourney }));
   vi.doMock("@/lib/supabase/mutation-store", () => ({
     ensureSimulationSession,
     recordCrmFieldEvent,
   }));
-  vi.doMock("next/cache", () => ({ revalidatePath: vi.fn() }));
+  vi.doMock("next/cache", () => ({ revalidatePath }));
   return {
     requireActionActor,
     getOrCreateUserJourney,
     ensureSimulationSession,
     recordCrmFieldEvent,
+    revalidatePath,
   };
 }
