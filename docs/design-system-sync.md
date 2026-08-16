@@ -12,6 +12,7 @@ auditável sem alterar regras funcionais.
 | `src/content/brand.ts` | `src/constants/brand.ts` | cópia literal | Nome do export adaptado à convenção local | 2026-08-11 |
 | `src/components/ui/button.tsx` | `src/components/ui/button.tsx` | cópia literal | Nenhuma prevista | 2026-08-11 |
 | `src/components/ui/dialog.tsx` | `src/components/ui/dialog.tsx` | adaptação de runtime | Usa o pacote `radix-ui` já instalado no TCC | 2026-08-11 |
+| `src/components/ui/sheet.tsx` | `src/components/ui/sheet.tsx` | adaptação de runtime | Usa Radix Dialog e os tokens de painel já presentes no Next | 2026-08-16 |
 | `src/components/ui/tooltip.tsx` | `src/components/ui/tooltip.tsx` | cópia literal | Nenhuma prevista | 2026-08-11 |
 | `src/components/ui/input.tsx` | `src/components/ui/input.tsx` | cópia literal | Nenhuma prevista | 2026-08-11 |
 | `src/components/ui/textarea.tsx` | `src/components/ui/textarea.tsx` | cópia literal | Nenhuma prevista | 2026-08-11 |
@@ -32,6 +33,8 @@ auditável sem alterar regras funcionais.
 | `src/assets/brand-imagery/visible-progress.webp` | `public/brand/visible-progress.webp` | cópia literal | Caminho público do Next | 2026-08-11 |
 | `src/assets/brand-imagery/seller-portrait-man.webp` | `public/brand/seller-portrait-man.webp` | cópia literal | Caminho público do Next | 2026-08-11 |
 | `src/assets/brand-imagery/seller-portrait-woman.webp` | `public/brand/seller-portrait-woman.webp` | cópia literal | Caminho público do Next | 2026-08-11 |
+
+As fotografias canônicas permanecem disponíveis para rotas que ainda as usam. A landing page, por decisão de produto aprovada em 2026-08-16, não aplica o sistema de fotografia e demonstra a plataforma com composições de interface e SVGs originais.
 
 Os componentes canônicos não listados nesta matriz continuam apenas no
 upstream. Não os importamos ou copiamos antecipadamente para evitar exports e

@@ -74,6 +74,9 @@ Responsável por:
 A landing page deve apresentar a proposta B2B e conduzir diretamente ao
 cadastro gratuito.
 
+O formulário final de lista de espera complementa o cadastro gratuito: registra
+interesse em novos acessos ou novidades, sem bloquear o acesso atual.
+
 Elementos esperados:
 
 - hero com proposta de valor clara;
@@ -247,6 +250,13 @@ estimado.
 
 Registra respostas Likert de utilidade percebida, facilidade de uso e intenção
 comportamental.
+
+### `waitlist_signups`
+
+Registra somente e-mail normalizado e data de criação para interessados em
+novos acessos. Não há acesso direto pela Data API para `anon` ou
+`authenticated`; a única entrada pública é a Server Action validada, protegida
+por honeypot e unicidade, que escreve com credencial administrativa server-only.
 
 `tenant_id` é a chave obrigatória de isolamento em consultas sensíveis.
 
