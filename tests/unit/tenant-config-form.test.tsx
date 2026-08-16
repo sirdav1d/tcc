@@ -88,14 +88,13 @@ describe("TenantConfigForm", () => {
 
   it("merges an extracted configuration and refreshes the route once", async () => {
     const extractedConfig = {
-      ...initialConfig,
       salesFramework: "MEDDICC",
       market: "Enterprise SaaS",
-    };
+    } satisfies Partial<TenantConfig>;
     extractTenantConfigActionMock.mockResolvedValue({
       ok: true,
-      config: extractedConfig,
-      persistence: { config: extractedConfig, mode: "persisted", auditId: "audit-1" },
+      config: extractedConfig as TenantConfig,
+      persistence: { config: initialConfig, mode: "persisted", auditId: "audit-1" },
     });
     render(<TenantConfigForm initialConfig={initialConfig} />);
 
@@ -105,7 +104,7 @@ describe("TenantConfigForm", () => {
     await waitFor(() => {
       expect(refreshMock).toHaveBeenCalledTimes(1);
     });
-    expect(renderedConfig()).toEqual(extractedConfig);
+    expect(renderedConfig()).toEqual({ ...initialConfig, ...extractedConfig });
   });
 
   it("preserves configuration and avoids a refresh when extraction fails", async () => {
