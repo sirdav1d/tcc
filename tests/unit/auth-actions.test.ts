@@ -74,6 +74,27 @@ describe("authentication actions", () => {
     expect(mocks.redirect).toHaveBeenCalledWith("/sdr");
   });
 
+  it.each([
+    "https://attacker.example/phish",
+    "\\\\attacker.example\\phish",
+  ])("sanitizes an untrusted sign-in next path", async (next) => {
+    const auth = mockSupabaseClient();
+    const { signInAction } = await import("@/actions/auth");
+
+    await expect(
+      signInAction(
+        {},
+        formDataFrom({ email: "sdr@example.com", password: "valid-password", next })
+      )
+    ).rejects.toBe(mocks.redirectSignal);
+
+    expect(auth.signInWithPassword).toHaveBeenCalledWith({
+      email: "sdr@example.com",
+      password: "valid-password",
+    });
+    expect(mocks.redirect).toHaveBeenCalledWith("/dashboard");
+  });
+
   it("returns the provider failure from sign in without redirecting", async () => {
     const auth = mockSupabaseClient({ signInError: { message: "provider unavailable" } });
     const { signInAction } = await import("@/actions/auth");
