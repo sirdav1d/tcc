@@ -11,7 +11,7 @@ export function ProcessSection() {
         <h2 className="max-w-3xl text-balance font-heading text-3xl font-semibold tracking-tight md:text-5xl">
           Do treinamento à primeira conversa real.
         </h2>
-        <ol className="mt-10 grid border-y border-primary-foreground/20 md:grid-cols-4">
+        <ol className="mt-10 grid border-y border-primary-foreground/20 sm:grid-cols-2 lg:grid-cols-4">
           {LANDING_PROCESS_STEPS.map((step) => (
             <li
               className="min-h-40 border-primary-foreground/20 p-5 md:border-r md:last:border-r-0"

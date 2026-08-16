@@ -14,6 +14,31 @@ afterEach(() => {
 });
 
 describe("waitlist form", () => {
+  it("keeps the submitted email and restores focus after invalid input", async () => {
+    mocks.joinWaitlistAction.mockResolvedValue({ status: "invalid" });
+    render(<WaitlistForm />);
+
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "invalid" } });
+    fireEvent.click(screen.getByRole("button"));
+
+    await screen.findByRole("alert");
+    expect(input).toHaveProperty("value", "invalid");
+    expect(document.activeElement).toBe(input);
+  });
+
+  it("keeps the submitted email after a provider error", async () => {
+    mocks.joinWaitlistAction.mockResolvedValue({ status: "error" });
+    render(<WaitlistForm />);
+
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "person@example.com" } });
+    fireEvent.click(screen.getByRole("button"));
+
+    await screen.findByRole("alert");
+    expect(input).toHaveProperty("value", "person@example.com");
+  });
+
   it("disables submission while pending and resets after success", async () => {
     let resolveAction!: (state: WaitlistActionState) => void;
     mocks.joinWaitlistAction.mockImplementation(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { joinWaitlistAction } from "@/actions/waitlist";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -13,10 +13,13 @@ const initialState: WaitlistActionState = { status: "idle" };
 export function WaitlistForm() {
   const formRef = useRef<HTMLFormElement>(null);
   const emailRef = useRef<HTMLInputElement>(null);
+  const [email, setEmail] = useState("");
   const [state, action, pending] = useActionState(joinWaitlistAction, initialState);
 
   useEffect(() => {
-    if (state.status === "success") formRef.current?.reset();
+    if (state.status === "success") {
+      formRef.current?.reset();
+    }
     if (state.status === "invalid") emailRef.current?.focus();
   }, [state]);
 
@@ -30,6 +33,9 @@ export function WaitlistForm() {
       className="grid gap-3"
       noValidate
       ref={formRef}
+      onReset={() => {
+        if (state.status === "success") setEmail("");
+      }}
     >
       <input
         autoComplete="off"
@@ -52,6 +58,8 @@ export function WaitlistForm() {
           ref={emailRef}
           required
           type="email"
+          value={email}
+          onChange={(event) => setEmail(event.currentTarget.value)}
         />
         <Button
           aria-busy={pending}

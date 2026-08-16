@@ -96,11 +96,13 @@ test.describe("public landing", () => {
     await page.locator('form button[type="submit"]').click();
     await expect(input).toHaveAttribute("aria-invalid", "true");
     await expect(input).toBeFocused();
+    await expect(input).toHaveValue("invalid");
     await expect(feedback).toHaveAttribute("data-status", "invalid");
 
     await input.fill("person@example.com");
     await page.locator('form button[type="submit"]').click();
     await expect(input).not.toHaveAttribute("aria-invalid", "true");
+    await expect(input).toHaveValue("person@example.com");
     await expect(feedback).toHaveAttribute("data-status", "error");
     await expect(page.locator('form button[type="submit"]')).toBeEnabled();
     expect(await hasHorizontalOverflow(page)).toBe(false);

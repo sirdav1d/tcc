@@ -1,6 +1,6 @@
 # Redesign da landing page com evidência de produto
 
-**Data:** 2026-08-16  
+**Data:** 2026-08-16
 **Estado:** especificação aprovada pelo usuário em 2026-08-16
 **Escopo:** landing page pública, header público, captação da lista de espera e footer da landing
 
