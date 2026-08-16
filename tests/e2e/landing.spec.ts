@@ -80,6 +80,41 @@ test.describe("public landing", () => {
     await page.waitForTimeout(1800);
     expect(await demo.getAttribute("data-stage")).toBe(stage);
   });
+
+  test("keeps waitlist validation and provider failure accessible", async ({ page }) => {
+    await page.goto("/#lista-de-espera");
+    const input = page.locator('input[name="email"][type="email"]');
+    await expect(page.locator('input[name="companyWebsite"]')).toBeHidden();
+    const id = await input.getAttribute("id");
+    expect(id).toBeTruthy();
+    await expect(page.locator(`label[for="${id}"]`)).toHaveCount(1);
+
+    await input.fill("invalid");
+    await page.locator('form button[type="submit"]').click();
+    await expect(input).toHaveAttribute("aria-invalid", "true");
+    await expect(input).toBeFocused();
+    await expect(page.locator("#waitlist-feedback")).toBeVisible();
+
+    await input.fill("person@example.com");
+    await page.locator('form button[type="submit"]').click();
+    await expect(input).not.toHaveAttribute("aria-invalid", "true");
+    await expect(page.locator("#waitlist-feedback")).toBeVisible();
+    await expect(page.locator('form button[type="submit"]')).toBeEnabled();
+    expect(await hasHorizontalOverflow(page)).toBe(false);
+  });
+
+  test("uses only real footer destinations", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("contentinfo")).toHaveCount(1);
+    const hrefs = await page.locator("footer a").evaluateAll((links) =>
+      links.map((link) => link.getAttribute("href")),
+    );
+    expect(hrefs.every((href) => href && href !== "#")).toBe(true);
+    for (const href of hrefs.filter((value): value is string => Boolean(value?.startsWith("/#")))) {
+      await expect(page.locator(href.replace("/", ""))).toHaveCount(1);
+    }
+    expect(await hasHorizontalOverflow(page)).toBe(false);
+  });
 });
 
 async function hasHorizontalOverflow(page: import("@playwright/test").Page) {
