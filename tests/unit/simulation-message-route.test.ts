@@ -42,8 +42,10 @@ describe("simulation message route", () => {
   });
 
   it("turns an unknown preparation failure into a safe HTTP error", async () => {
-    mockSimulationMessageRoute({
-      requireRouteActor: vi.fn().mockRejectedValue(new Error("provider unavailable")),
+    const prepareSimulationTurn = vi.fn().mockRejectedValue(new Error("provider unavailable"));
+    const mocks = mockSimulationMessageRoute({
+      requireRouteActor: vi.fn().mockResolvedValue(buildSdrActor()),
+      prepareSimulationTurn,
       authRouteErrorResponse: vi.fn(() => null),
     });
     const { POST } = await import("@/app/api/simulations/message/route");
@@ -51,6 +53,8 @@ describe("simulation message route", () => {
     const response = await POST(createSimulationMessageRequest(validInput()));
 
     expect(response.status).toBe(500);
+    expect(mocks.requireRouteActor).toHaveBeenCalledWith("sdr");
+    expect(prepareSimulationTurn).toHaveBeenCalledOnce();
   });
 
   it("cancels an aborted request before authenticating or running a turn", async () => {
@@ -71,6 +75,52 @@ describe("simulation message route", () => {
     expect(mocks.requireRouteActor).not.toHaveBeenCalled();
     expect(mocks.prepareSimulationTurn).not.toHaveBeenCalled();
     expect(mocks.runSimulationTurn).not.toHaveBeenCalled();
+  });
+
+  it("stops an active stream before it can persist after the client disconnects", async () => {
+    const controller = new AbortController();
+    let persisted = false;
+    let cancellationObserved = false;
+    const runSimulationTurn = vi.fn(
+      async (_prepared, _dependencies, _onPartial, abortSignal?: AbortSignal) => {
+        if (!abortSignal) {
+          persisted = true;
+          return { kind: "error", error: "stream continued" };
+        }
+
+        await new Promise<void>((_resolve, reject) => {
+          abortSignal.addEventListener(
+            "abort",
+            () => {
+              cancellationObserved = true;
+              reject(new DOMException("aborted", "AbortError"));
+            },
+            { once: true }
+          );
+        });
+        persisted = true;
+        return { kind: "error", error: "stream continued" };
+      }
+    );
+    mockSimulationMessageRoute({ runSimulationTurn });
+    const { POST } = await import("@/app/api/simulations/message/route");
+
+    const response = await POST(
+      new Request("https://app.test/api/simulations/message", {
+        method: "POST",
+        body: JSON.stringify(validInput()),
+        signal: controller.signal,
+      })
+    );
+    const reader = response.body?.getReader();
+    const firstChunk = await reader?.read();
+
+    controller.abort();
+    await reader?.read();
+
+    expect(firstChunk?.value).toBeDefined();
+    expect(cancellationObserved).toBe(true);
+    expect(persisted).toBe(false);
   });
 
   it("streams typed meta, token and final events after persisting a turn", async () => {

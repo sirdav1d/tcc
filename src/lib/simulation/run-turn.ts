@@ -198,8 +198,10 @@ export async function prepareSimulationTurn(
 export async function runSimulationTurn(
   prepared: PreparedSimulationTurn,
   dependencies: SimulationTurnDependencies = defaultDependencies,
-  onPartial?: (partial: { leadReplyText?: string }) => void | Promise<void>
+  onPartial?: (partial: { leadReplyText?: string }) => void | Promise<void>,
+  abortSignal?: AbortSignal
 ): Promise<SimulationTurnResult> {
+  throwIfAborted(abortSignal);
   const ttfbMs = Math.round(dependencies.now() - prepared.startedAt);
   const evaluation = await dependencies.simulateLeadResponse(
     {
@@ -214,8 +216,9 @@ export async function runSimulationTurn(
       currentPatience: prepared.currentPatience,
       crmState: prepared.input.crmState,
     },
-    { onPartial, personaContext: prepared.personaContext }
+    { onPartial, personaContext: prepared.personaContext, abortSignal }
   );
+  throwIfAborted(abortSignal);
   const modelLatencyMs = Math.round(dependencies.now() - prepared.startedAt);
   const finalEvaluation = {
     ...evaluation,
@@ -253,6 +256,11 @@ export async function runSimulationTurn(
     persistence,
     sessionPersistence: prepared.sessionPersistence,
   };
+}
+
+function throwIfAborted(abortSignal: AbortSignal | undefined) {
+  if (!abortSignal?.aborted) return;
+  throw abortSignal.reason ?? new DOMException("Simulation request was aborted.", "AbortError");
 }
 
 function buildSimulationTelemetry(

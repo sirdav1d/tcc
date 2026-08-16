@@ -35,7 +35,12 @@ export async function POST(request: Request) {
       const ttfbMs = Math.round(performance.now() - prepared.startedAt);
       emit("meta", { ttfbMs, mode: prepared.actor.demoMode ? "demo" : "live" });
       const leadReply = createLeadReplyEventEmitter(emit);
-      const result = await runSimulationTurn(prepared, undefined, leadReply.onPartial);
+      const result = await runSimulationTurn(
+        prepared,
+        undefined,
+        leadReply.onPartial,
+        request.signal
+      );
 
       if (result.kind === "error") {
         emit("error", { error: result.error });

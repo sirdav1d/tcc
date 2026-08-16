@@ -56,6 +56,33 @@ describe("simulation turn", () => {
     expect(result).toEqual({ kind: "error", error: "Falha no commit atômico." });
     expect(dependencies.commitSimulationOutcome).toHaveBeenCalledTimes(1);
   });
+
+  it("stops active generation and skips persistence when its abort signal fires", async () => {
+    const controller = new AbortController();
+    const abortError = new DOMException("aborted", "AbortError");
+    const dependencies = createDependencies({
+      simulateLeadResponse: vi.fn(async (_input, options) => {
+        if (!options.abortSignal) return buildSimulationEvaluation();
+        await new Promise<void>((_resolve, reject) => {
+          options.abortSignal?.addEventListener("abort", () => reject(abortError), { once: true });
+        });
+        return buildSimulationEvaluation();
+      }),
+    });
+    const prepared = await prepareSimulationTurn({ actor, input: turnInput() }, dependencies);
+
+    if (prepared.kind !== "ready") throw new Error("Preparação deveria estar pronta.");
+
+    const result = runSimulationTurn(prepared, dependencies, undefined, controller.signal);
+    controller.abort();
+
+    await expect(result).rejects.toBe(abortError);
+    expect(dependencies.simulateLeadResponse).toHaveBeenCalledWith(
+      expect.any(Object),
+      expect.objectContaining({ abortSignal: controller.signal })
+    );
+    expect(dependencies.commitSimulationOutcome).not.toHaveBeenCalled();
+  });
 });
 
 function turnInput() {
