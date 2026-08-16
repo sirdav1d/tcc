@@ -30,8 +30,10 @@ export default defineConfig({
       ],
       reporter: ["text", "json", "json-summary"],
       thresholds: {
-        "src/helpers/auth/paths.ts": { lines: 90 },
-        "src/helpers/game/pedagogy.ts": { lines: 90 },
+        statements: 90,
+        branches: 90,
+        functions: 90,
+        lines: 90,
       },
     },
   },
