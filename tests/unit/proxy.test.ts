@@ -1,0 +1,167 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  createServerClient: vi.fn(),
+  getSupabasePublicConfig: vi.fn(),
+  hasSupabasePublicEnv: vi.fn(),
+  isLocalSupabaseDemoAllowed: vi.fn(),
+}));
+
+vi.mock("@supabase/ssr", () => ({ createServerClient: mocks.createServerClient }));
+vi.mock("@/lib/supabase/clients", () => ({
+  getSupabasePublicConfig: mocks.getSupabasePublicConfig,
+  hasSupabasePublicEnv: mocks.hasSupabasePublicEnv,
+  isLocalSupabaseDemoAllowed: mocks.isLocalSupabaseDemoAllowed,
+}));
+vi.mock("next/server", () => ({
+  NextResponse: {
+    next: vi.fn(() => createNextResponse()),
+    redirect: vi.fn((url: URL) => createRedirectResponse(url)),
+  },
+}));
+
+import { proxy } from "@/proxy";
+
+describe("proxy authentication boundary", () => {
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    ["/", false, false, 200, undefined],
+    ["/auth", false, false, 200, undefined],
+    ["/sdr", false, true, 200, undefined],
+    [
+      "/dashboard?tab=team",
+      false,
+      false,
+      307,
+      "/auth?error=configuration&next=%2Fdashboard%3Ftab%3Dteam",
+    ],
+  ] as const)(
+    "handles %s without public Supabase configuration",
+    async (path, hasPublicEnv, localDemoAllowed, expectedStatus, redirectPath) => {
+      mocks.hasSupabasePublicEnv.mockReturnValue(hasPublicEnv);
+      mocks.isLocalSupabaseDemoAllowed.mockReturnValue(localDemoAllowed);
+
+      const response = await proxy(buildRequest(path) as never);
+
+      expect(response.status).toBe(expectedStatus);
+      if (redirectPath) {
+        expect(response.headers.get("location")).toBe(
+          `https://app.example.com${redirectPath}`
+        );
+      }
+    }
+  );
+
+  it("redirects an anonymous protected request with its sanitized destination", async () => {
+    configurePublicSupabase({ user: null });
+
+    const response = await proxy(buildRequest("/sdr?level=2") as never);
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      "https://app.example.com/auth?next=%2Fsdr%3Flevel%3D2"
+    );
+  });
+
+  it("keeps an authenticated protected response", async () => {
+    configurePublicSupabase({ user: { id: "user-1" } });
+
+    const response = await proxy(buildRequest("/sdr") as never);
+
+    expect(response.status).toBe(200);
+  });
+
+  it("propagates refreshed Supabase cookies to the request and response", async () => {
+    configurePublicSupabase({
+      user: { id: "user-1" },
+      onGetUser: (options) => {
+        options.cookies.setAll(
+          [{ name: "sb-session", value: "fresh", options: { httpOnly: true } }],
+          { "x-supabase-auth": "refreshed" }
+        );
+      },
+    });
+    const request = buildRequest("/sdr");
+
+    const response = await proxy(request as never);
+
+    expect(request.cookies.set).toHaveBeenCalledWith("sb-session", "fresh");
+    expect(response.cookies.get("sb-session")).toMatchObject({ value: "fresh" });
+    expect(response.headers.get("x-supabase-auth")).toBe("refreshed");
+  });
+});
+
+type ClientSetup = {
+  user: unknown;
+  onGetUser?: (options: SupabaseClientOptions) => void;
+};
+
+type SupabaseClientOptions = {
+  cookies: {
+    setAll: (
+      cookies: Array<{ name: string; value: string; options?: object }>,
+      headers: Record<string, string>
+    ) => void;
+  };
+};
+
+function configurePublicSupabase({ user, onGetUser }: ClientSetup) {
+  mocks.hasSupabasePublicEnv.mockReturnValue(true);
+  mocks.getSupabasePublicConfig.mockReturnValue({
+    url: "https://project.supabase.co",
+    publishableKey: "publishable-key",
+  });
+  mocks.createServerClient.mockImplementation((_url, _key, options: SupabaseClientOptions) => ({
+    auth: {
+      getUser: vi.fn(async () => {
+        onGetUser?.(options);
+        return { data: { user }, error: null };
+      }),
+    },
+  }));
+}
+
+function buildRequest(path: string) {
+  const url = new URL(path, "https://app.example.com");
+  const cookieValues = new Map<string, string>();
+
+  return {
+    nextUrl: {
+      pathname: url.pathname,
+      search: url.search,
+      clone: () => new URL(url),
+    },
+    cookies: {
+      getAll: vi.fn(() => []),
+      set: vi.fn((name: string, value: string) => cookieValues.set(name, value)),
+    },
+  };
+}
+
+function createNextResponse() {
+  return createResponse(200);
+}
+
+function createRedirectResponse(url: URL) {
+  const response = createResponse(307);
+  response.headers.set("location", url.toString());
+  return response;
+}
+
+function createResponse(status: number) {
+  const cookies = new Map<string, { value: string; options?: object }>();
+
+  return {
+    status,
+    headers: new Headers(),
+    cookies: {
+      get: (name: string) => cookies.get(name),
+      set: (name: string, value: string, options?: object) => {
+        cookies.set(name, { value, options });
+      },
+    },
+  };
+}
