@@ -46,6 +46,16 @@ test.describe("public landing", () => {
     await page.locator("#como-funciona").scrollIntoViewIfNeeded();
     await expect(page.locator("header")).toBeInViewport();
   });
+
+  test("stabilizes the conversation when reduced motion is requested", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/#simulacao");
+    const demo = page.locator('[data-testid="live-conversation-demo"]');
+    await expect(demo).toHaveAttribute("data-stage", "5");
+    const stage = await demo.getAttribute("data-stage");
+    await page.waitForTimeout(1800);
+    expect(await demo.getAttribute("data-stage")).toBe(stage);
+  });
 });
 
 async function hasHorizontalOverflow(page: import("@playwright/test").Page) {
