@@ -47,8 +47,15 @@ describe("waitlist store", () => {
     mocks.createAdminSupabaseClient.mockReturnValue({ from: mocks.from });
     const { persistWaitlistSignup } = await import("@/lib/supabase/waitlist-store");
 
-    await expect(persistWaitlistSignup("person@example.com")).rejects.toThrow(
-      "Waitlist signup was not persisted.",
+    const error = await persistWaitlistSignup("person@example.com").then(
+      () => {
+        throw new Error("Expected the persistence failure to be rethrown.");
+      },
+      (error: Error & { cause?: unknown }) => error,
     );
+
+    expect(error.message).toBe("Waitlist signup was not persisted.");
+    expect(error.message).not.toContain("provider detail");
+    expect(error.cause).toBeUndefined();
   });
 });

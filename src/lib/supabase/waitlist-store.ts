@@ -15,5 +15,5 @@ export async function persistWaitlistSignup(
   if (!error) return { mode: "persisted" };
   if (error.code === "23505") return { mode: "duplicate" };
 
-  throw new Error("Waitlist signup was not persisted.", { cause: error });
+  throw new Error("Waitlist signup was not persisted.");
 }
