@@ -3,16 +3,15 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const migrationsDirectory = join(process.cwd(), "supabase/migrations");
-const finalMigrationFile = readdirSync(migrationsDirectory)
-  .filter((file) => file.endsWith(".sql"))
-  .sort()
-  .at(-1);
-const finalMigration = finalMigrationFile
-  ? readFileSync(join(migrationsDirectory, finalMigrationFile), "utf8")
+const hardeningMigrationFile = readdirSync(migrationsDirectory).find((file) =>
+  file.endsWith("_harden_domain_mutations.sql"),
+);
+const hardeningMigration = hardeningMigrationFile
+  ? readFileSync(join(migrationsDirectory, hardeningMigrationFile), "utf8")
   : "";
 
 function functionBody(name: string) {
-  const match = finalMigration.match(
+  const match = hardeningMigration.match(
     new RegExp(
       `create or replace function public\\.${name}\\([\\s\\S]*?\\n\\$\\$;`,
       "i"

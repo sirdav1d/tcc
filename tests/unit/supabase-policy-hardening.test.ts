@@ -10,7 +10,9 @@ const migrations = migrationFiles.map((file) => ({
   file,
   sql: readFileSync(join(migrationsDirectory, file), "utf8"),
 }));
-const finalMigration = migrations.at(-1)?.sql ?? "";
+const hardeningMigration =
+  migrations.find(({ file }) => file.endsWith("_harden_domain_mutations.sql"))
+    ?.sql ?? "";
 const allMigrations = migrations.map(({ sql }) => sql).join("\n");
 
 const protectedTables = [
@@ -33,6 +35,7 @@ const applicationTables = [
   "tenants",
   "user_journey",
   "users",
+  "waitlist_signups",
 ];
 
 function tablesWithRlsMode(mode: "enable" | "force") {
@@ -48,10 +51,15 @@ function tablesWithRlsMode(mode: "enable" | "force") {
     .sort();
 }
 
-describe("hardening final das policies Supabase", () => {
+describe("hardening das policies Supabase", () => {
   it("mantém baseline, correção incremental e hardening de domínio", () => {
-    expect(migrationFiles).toHaveLength(3);
-    expect(migrationFiles.at(-1)).toMatch(/^\d{14}_harden_domain_mutations\.sql$/);
+    expect(migrationFiles).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/_consolidated_baseline\.sql$/),
+        expect.stringMatching(/_remove_legacy_billing_and_align_ai_usage\.sql$/),
+        expect.stringMatching(/_harden_domain_mutations\.sql$/),
+      ]),
+    );
   });
 
   it("mantém RLS habilitada e forçada para todas as tabelas públicas", () => {
@@ -61,7 +69,7 @@ describe("hardening final das policies Supabase", () => {
 
   it("revoga mutações diretas authenticated nas tabelas de domínio e evidência", () => {
     for (const table of protectedTables) {
-      expect(finalMigration).toMatch(
+      expect(hardeningMigration).toMatch(
         new RegExp(`revoke insert, update, delete on public\\.${table} from authenticated`, "i")
       );
     }
@@ -79,7 +87,7 @@ describe("hardening final das policies Supabase", () => {
       "tenant members can insert own telemetry",
       "tenant members can insert tam responses",
     ]) {
-      expect(finalMigration).toContain(`drop policy if exists "${policy}"`);
+      expect(hardeningMigration).toContain(`drop policy if exists "${policy}"`);
     }
 
     expect(allMigrations).toContain(
@@ -99,38 +107,38 @@ describe("hardening final das policies Supabase", () => {
       "commit_simulation_outcome",
       "record_crm_field_event",
     ]) {
-      expect(finalMigration).toMatch(
+      expect(hardeningMigration).toMatch(
         new RegExp(`create or replace function public\\.${functionName}\\(`, "i")
       );
-      expect(finalMigration).toMatch(
+      expect(hardeningMigration).toMatch(
         new RegExp(`revoke all on function public\\.${functionName}\\([\\s\\S]*?\\)\\s+from public, anon, authenticated`, "i")
       );
-      expect(finalMigration).toMatch(
+      expect(hardeningMigration).toMatch(
         new RegExp(`grant execute on function public\\.${functionName}\\([\\s\\S]*?\\)\\s+to service_role`, "i")
       );
     }
 
-    expect(finalMigration).not.toMatch(
+    expect(hardeningMigration).not.toMatch(
       /grant execute on function public\.(?:record_ai_usage|save_tenant_config_with_audit|complete_level_zero|commit_simulation_outcome|record_crm_field_event)\([\s\S]*?\) to authenticated/i
     );
-    expect(finalMigration).not.toMatch(/security definer/i);
-    expect(finalMigration).toMatch(/security invoker[\s\S]*?set search_path = ''/i);
+    expect(hardeningMigration).not.toMatch(/security definer/i);
+    expect(hardeningMigration).toMatch(/security invoker[\s\S]*?set search_path = ''/i);
   });
 
   it("mantém limitações de domínio que não podem depender do cliente", () => {
-    expect(finalMigration).toMatch(
+    expect(hardeningMigration).toMatch(
       /alter table public\.telemetry_xapi alter column user_id set not null/i
     );
-    expect(finalMigration).toMatch(
+    expect(hardeningMigration).toMatch(
       /alter table public\.ai_usage alter column user_id set not null/i
     );
-    expect(finalMigration).toMatch(
+    expect(hardeningMigration).toMatch(
       /alter table public\.tam_responses alter column user_id set not null/i
     );
-    expect(finalMigration).toMatch(
+    expect(hardeningMigration).toMatch(
       /create unique index if not exists ai_usage_session_id_unique_idx[\s\S]*?on public\.ai_usage \(session_id\)[\s\S]*?where session_id is not null/i
     );
-    expect(finalMigration).toMatch(
+    expect(hardeningMigration).toMatch(
       /alter table public\.users add constraint users_id_tenant_id_key unique \(id, tenant_id\)/i
     );
 
@@ -142,7 +150,7 @@ describe("hardening final das policies Supabase", () => {
       "ai_usage",
       "tam_responses",
     ]) {
-      expect(finalMigration).toMatch(
+      expect(hardeningMigration).toMatch(
         new RegExp(
           `alter table public\\.${table}[\\s\\S]*?foreign key \\(user_id, tenant_id\\)[\\s\\S]*?references public\\.users \\(id, tenant_id\\)`,
           "i"
