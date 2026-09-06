@@ -24,7 +24,7 @@ describe("waitlist form", () => {
 
     await screen.findByRole("alert");
     expect(input).toHaveProperty("value", "invalid");
-    expect(document.activeElement).toBe(input);
+    await waitFor(() => expect(document.activeElement).toBe(input));
   });
 
   it("keeps the submitted email after a provider error", async () => {

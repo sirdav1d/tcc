@@ -1,30 +1,17 @@
-import { TenantConfigAuditPanel } from "@/components/admin/tenant-config-audit-panel";
 import { TenantConfigForm } from "@/components/admin/tenant-config-form";
 import { requirePageActor } from "@/lib/auth/page-guard";
-import {
-  getTenantConfig,
-  getTenantConfigAuditForActor,
-} from "@/lib/supabase/store";
+import { getTenantConfig } from "@/lib/supabase/store";
+import { createTenantConfigDraft } from "@/helpers/tenant-config/brief";
 
 export const dynamic = "force-dynamic";
 
 export default async function TenantConfigPage() {
   const actor = await requirePageActor("admin", "/dashboard/configuracao");
-  const [config, auditEntries] = await Promise.all([
-    getTenantConfig(actor),
-    getTenantConfigAuditForActor(actor),
-  ]);
+  const config = await getTenantConfig(actor);
 
   return (
-      <main className="mx-auto w-full max-w-7xl px-4 py-8">
-        <div className="mb-8">
-          <p className="text-sm text-muted-foreground">Método de vendas</p>
-          <h1 className="text-3xl font-semibold tracking-normal">
-            Configuração comercial
-          </h1>
-        </div>
-        <TenantConfigForm initialConfig={config} />
-        <TenantConfigAuditPanel entries={auditEntries} />
-      </main>
+    <main className="w-full min-w-0 p-4 lg:h-[calc(100dvh-var(--app-header-height))] lg:overflow-hidden lg:p-6">
+      <TenantConfigForm initialDraft={createTenantConfigDraft(config)} />
+    </main>
   );
 }

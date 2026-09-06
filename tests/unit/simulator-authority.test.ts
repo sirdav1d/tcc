@@ -1,10 +1,11 @@
+import "./support/ai-quota-mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
 import { createInitialJourney, evaluateSdrInput } from "@/helpers/game/pedagogy";
-import { simulateLeadResponse } from "@/lib/ai/simulator";
 import type { SimulationInput } from "@/types/domain";
 
-vi.mock("ai", () => ({
+vi.mock("ai", async (original) => ({
+  ...await original<typeof import("ai")>(),
   Output: {
     object: vi.fn((value) => value),
   },
@@ -77,6 +78,7 @@ describe("simulation authority", () => {
       levelCompleted: true,
     });
 
+    const { simulateLeadResponse } = await import("@/lib/ai/simulator");
     const result = await simulateLeadResponse(input);
 
     expect(deterministic.gameOver).toBe(true);
@@ -107,6 +109,7 @@ describe("simulation authority", () => {
       levelCompleted: false,
     });
 
+    const { simulateLeadResponse } = await import("@/lib/ai/simulator");
     const result = await simulateLeadResponse(input);
 
     expect(deterministic.levelCompleted).toBe(true);

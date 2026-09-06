@@ -5,6 +5,13 @@ import {
 } from "@/helpers/ai/costs";
 
 describe("AI cost estimation", () => {
+  it("distinguishes unknown prices from a configured free model", () => {
+    expect(estimateAiCostUsd({ model: "groq/unknown", promptTokens: 10, completionTokens: 5 })).toBeNull();
+    expect(estimateAiCostUsd({ model: "openrouter/test:free", promptTokens: 10, completionTokens: 5 })).toBe(0);
+    vi.stubEnv("AI_COST_GROQ_UNKNOWN_INPUT_USD_PER_1M", "");
+    vi.stubEnv("AI_COST_GROQ_UNKNOWN_OUTPUT_USD_PER_1M", "");
+    expect(estimateAiCostUsd({ model: "groq/unknown", promptTokens: 10, completionTokens: 5 })).toBeNull();
+  });
   afterEach(() => {
     vi.unstubAllEnvs();
   });
@@ -33,12 +40,12 @@ describe("AI cost estimation", () => {
     ).toBe(0);
   });
 
-  it("returns zero when token rates are absent", () => {
+  it("returns unknown when token rates are absent", () => {
     expect(
       estimateAiCostUsd({
         model: "groq/unknown",
       })
-    ).toBe(0);
+    ).toBeNull();
   });
 
   it("normalizes the model identifier used by rate environment variables", () => {
@@ -56,7 +63,7 @@ describe("AI cost estimation", () => {
     vi.stubEnv(`${prefix}_INPUT_USD_PER_1M`, "1");
     vi.stubEnv(`${prefix}_OUTPUT_USD_PER_1M`, "2");
 
-    expect(estimateAiCostUsd({ model: "groq/test-model", promptTokens, completionTokens })).toBe(0);
+    expect(estimateAiCostUsd({ model: "groq/test-model", promptTokens, completionTokens })).toBeNull();
   });
 
   it("ignores negative and non-numeric rates and rounds fractional token counts", () => {
@@ -76,6 +83,6 @@ describe("AI cost estimation", () => {
     vi.stubEnv(`${prefix}_OUTPUT_USD_PER_1M`, "not-a-number");
     expect(
       estimateAiCostUsd({ model: "groq/test-model", promptTokens: 1_000, completionTokens: 500 })
-    ).toBe(0);
+    ).toBeNull();
   });
 });

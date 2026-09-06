@@ -20,7 +20,10 @@ function StreamHarness({ response }: { response: Response }) {
   const [events, setEvents] = useState<string[]>([]);
   const [terminal, setTerminal] = useState("pending");
   const stream = useSimulationStream<Record<string, unknown>>({
-    onError: (message, status) => setEvents((current) => [...current, `${status}:${message}`]),
+    onError: (message, status, aiUsage) => setEvents((current) => [
+      ...current,
+      `${status}:${message}:${aiUsage?.limit ?? "unknown"}:${aiUsage?.used ?? "unknown"}:${aiUsage?.renewsAt ?? "unknown"}`,
+    ]),
     onFinal: (payload) => setEvents((current) => [...current, `final:${payload.result}`]),
     onReplace: (text) => setEvents((current) => [...current, `replace:${text}`]),
     onToken: (text) => setEvents((current) => [...current, `token:${text}`]),
@@ -39,6 +42,7 @@ function StreamHarness({ response }: { response: Response }) {
       <output aria-label="eventos">{events.join("|")}</output>
       <output aria-label="terminal">{terminal}</output>
       <output aria-label="estado">{stream.streamState.status}</output>
+      <output aria-label="detalhes da cota">{JSON.stringify(stream.streamState.aiUsage)}</output>
     </div>
   );
 }
@@ -130,7 +134,7 @@ describe("useSimulationStream", () => {
 
     await waitFor(() => {
       expect(screen.getByLabelText("eventos").textContent).toBe(
-        "error:Evento SSE inválido recebido da simulação."
+        "error:Evento SSE inválido recebido da simulação.:unknown:unknown:unknown"
       );
       expect(screen.getByLabelText("terminal").textContent).toBe("error");
       expect(screen.getByLabelText("estado").textContent).toBe("error");
@@ -149,7 +153,7 @@ describe("useSimulationStream", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ler stream" }));
 
     await waitFor(() => {
-      expect(screen.getByLabelText("eventos").textContent).toBe("error:Sessão expirada");
+      expect(screen.getByLabelText("eventos").textContent).toBe("error:Sessão expirada:unknown:unknown:unknown");
       expect(screen.getByLabelText("eventos").textContent).not.toContain("ignorar");
       expect(screen.getByLabelText("terminal").textContent).toBe("error");
     });
@@ -164,7 +168,7 @@ describe("useSimulationStream", () => {
 
     await waitFor(() => {
       expect(screen.getByLabelText("eventos").textContent).toBe(
-        "error:Falha ao abrir streaming SSE."
+        "error:Falha ao abrir streaming SSE.:unknown:unknown:unknown"
       );
       expect(screen.getByLabelText("terminal").textContent).toBe("error");
     });
@@ -182,6 +186,27 @@ describe("useSimulationStream", () => {
     await waitFor(() => {
       expect(screen.getByLabelText("eventos").textContent).toBe("token:sem delimitador");
       expect(screen.getByLabelText("terminal").textContent).toBe("none");
+    });
+  });
+
+  it("preserves a validated quota payload from a terminal SSE error", async () => {
+    const aiUsage = {
+      code: "ai-limit-reached",
+      error: "Limite mensal",
+      href: "/perfil",
+      limit: 500,
+      used: 720,
+      renewsAt: "2026-10-01T03:00:00Z",
+    };
+    render(<StreamHarness response={streamedResponse([
+      `event: error\ndata: ${JSON.stringify({ error: "Limite mensal", aiUsage })}\n\n`,
+    ])} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Ler stream" }));
+
+    await waitFor(() => {
+      expect(JSON.parse(screen.getByLabelText("detalhes da cota").textContent ?? "null")).toEqual(aiUsage);
+      expect(screen.getByLabelText("eventos").textContent).toContain(":500:720:2026-10-01T03:00:00Z");
     });
   });
 

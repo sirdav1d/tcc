@@ -1,4 +1,5 @@
 import { LEVEL_IDS } from "@/helpers/game/levels";
+import { SALES_FRAMEWORK } from "@/constants/sales-framework";
 import { createInitialJourney } from "@/helpers/game/pedagogy";
 import type {
   AnalyticsSnapshot,
@@ -16,7 +17,7 @@ export const demoTenant: Tenant = {
 export const demoTenantConfig: TenantConfig = {
   id: "config-demo-sdr-labs",
   tenantId: demoTenant.id,
-  salesFramework: "SPIN + BANT adaptado para pre-vendas consultivas",
+  salesFramework: SALES_FRAMEWORK,
   idealCustomerProfile:
     "Empresas B2B com times de 8 a 80 SDRs, ciclo de venda consultivo e necessidade de padronizar qualificação.",
   productPainPoints: [

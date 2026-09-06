@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { recordCrmFieldAction } from "@/actions/crm";
 import { setPhaseAction } from "@/actions/game";
 import { SimulationWorkspace } from "@/components/simulation/simulation-workspace";
+import { SimulationChat } from "@/components/simulation/simulation-workspace-panels";
+import { LEVELS } from "@/helpers/game/levels";
 import type { UserJourney } from "@/types/domain";
 
 const { recordCrmFieldActionMock, setPhaseActionMock } = vi.hoisted(() => ({
@@ -83,6 +85,59 @@ afterEach(() => {
 });
 
 describe("SimulationWorkspace", () => {
+  it("disables submission while a non-streaming transition is still pending", () => {
+    render(<SimulationChat model={{
+      bossLocked: false,
+      feedback: "retry pending",
+      input: "Qual impacto?",
+      isBusy: true,
+      isStreaming: false,
+      level: LEVELS[1],
+      messages: [],
+      phase: "simulation",
+      streamState: { status: "error", message: "quota" },
+      onCancel: vi.fn(),
+      onInputChange: vi.fn(),
+      onSubmit: vi.fn(),
+    }} />);
+
+    expect(screen.getByRole("button", { name: "Enviar mensagem" })).toHaveProperty("disabled", true);
+  });
+
+  it("keeps input and patience after quota failure and retries with a fresh uncommitted session", async () => {
+    const quota = {
+      error: "Limite mensal",
+      aiUsage: {
+        href: "/perfil",
+        code: "ai-limit-reached",
+        error: "Limite mensal",
+        limit: null,
+        used: null,
+        renewsAt: null,
+      },
+    };
+    const response = new Response(`event: error\ndata: ${JSON.stringify(quota)}\n\n`);
+    const fetchMock = vi.fn().mockResolvedValueOnce(response).mockResolvedValueOnce(finalResponse(80, journey));
+    vi.stubGlobal("fetch", fetchMock);
+    const { container } = render(<SimulationWorkspace initialJourney={journey} />);
+    const sendButton = screen.getByRole("button", { name: "Enviar mensagem" });
+    fireEvent.change(chatInput(container), { target: { value: "Qual impacto na operação?" } });
+    fireEvent.click(sendButton);
+    expect((await screen.findByRole("link", { name: /consumo/ })).getAttribute("href")).toBe("/perfil");
+    expect(screen.getByTestId("ai-quota-used").textContent).toBe("Não confirmado");
+    expect(screen.getByTestId("ai-quota-limit").textContent).toBe("Não confirmado");
+    expect(screen.getByTestId("ai-quota-renews-at").textContent).toBe("Não confirmado");
+    expect(chatInput(container).value).toBe("Qual impacto na operação?");
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("70");
+    await waitFor(() => expect(chatInput(container)).toHaveProperty("disabled", false));
+    fireEvent.click(sendButton);
+    await waitFor(() => expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("80"));
+    const first = JSON.parse(fetchMock.mock.calls[0][1].body);
+    const retry = JSON.parse(fetchMock.mock.calls[1][1].body);
+    expect(retry.sessionId).not.toBe(first.sessionId);
+    expect(retry.message).toBe(first.message);
+    expect(chatInput(container).value).toBe("");
+  });
   it("blocks an empty chat submission", () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);

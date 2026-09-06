@@ -77,6 +77,67 @@ describe("Supabase analytics store", () => {
     await expect(getAnalyticsForActor(actor, range)).rejects.toThrow("usage denied");
   });
 
+  it.each(["dashboard", "export"])("keeps historical %s available before the related-session column is deployed", async (destination) => {
+    const queries = createAnalyticsQueries();
+    queries.ai_usage.returns.mockResolvedValueOnce({ data: null, error: {
+      code: "42703", message: "column ai_usage.related_session_id does not exist",
+    } });
+    mockAnalyticsClient(queries);
+    const store = await import("@/lib/supabase/analytics-store");
+
+    if (destination === "dashboard") {
+      expect(await store.getAnalyticsForActor(actor, range)).toMatchObject({ aiTokensUsed: 15 });
+    } else {
+      expect(await store.getAcademicEvidenceForActor(actor, range)).toMatchObject({
+        aiUsage: [expect.objectContaining({ sessionId: "session-1", promptTokens: 10, completionTokens: 5 })],
+      });
+    }
+    expect(queries.ai_usage.select).toHaveBeenCalledTimes(2);
+    expect(queries.ai_usage.select.mock.calls[1][0]).not.toContain("related_session_id");
+    expect(queries.ai_usage.eq).toHaveBeenNthCalledWith(2, "tenant_id", actor.tenant.id);
+    expect(queries.ai_usage.limit).toHaveBeenNthCalledWith(2, destination === "dashboard" ? 500 : 2000);
+    expect(queries.ai_usage.gte).toHaveBeenNthCalledWith(2, "created_at", range.from);
+    expect(queries.ai_usage.lte).toHaveBeenNthCalledWith(2, "created_at", range.to);
+  });
+
+  it.each([
+    { code: "42501", message: "permission denied for related_session_id" },
+    { code: "42703", message: "column ai_usage.prompt_tokens does not exist" },
+    { code: "08006", message: "connection failed" },
+  ])("does not hide unrelated database errors during rollout: $code $message", async (error) => {
+    const queries = createAnalyticsQueries();
+    queries.ai_usage.returns.mockResolvedValueOnce({ data: null, error });
+    mockAnalyticsClient(queries);
+    const { getAcademicEvidenceForActor } = await import("@/lib/supabase/analytics-store");
+    await expect(getAcademicEvidenceForActor(actor, range)).rejects.toThrow(error.message);
+    expect(queries.ai_usage.select).toHaveBeenCalledTimes(1);
+  });
+
+  it("retains attempt attribution on a migrated database without a legacy retry", async () => {
+    const queries = createAnalyticsQueries();
+    queries.ai_usage.returns.mockResolvedValue({ error: null, data: [{
+      session_id: null, related_session_id: "arena-session", provider: "test", model: "model-1",
+      prompt_tokens: 20, completion_tokens: 10, estimated_cost_usd: null, ttfb_ms: 120,
+    }] });
+    mockAnalyticsClient(queries);
+    const { getAcademicEvidenceForActor } = await import("@/lib/supabase/analytics-store");
+    expect(await getAcademicEvidenceForActor(actor, range)).toMatchObject({
+      aiUsage: [expect.objectContaining({ sessionId: "arena-session", promptTokens: 20, completionTokens: 10, estimatedCostUsd: null })],
+    });
+    expect(queries.ai_usage.select).toHaveBeenCalledTimes(1);
+  });
+
+  it("propagates a failed legacy retry instead of replacing usage with empty data", async () => {
+    const queries = createAnalyticsQueries();
+    queries.ai_usage.returns
+      .mockResolvedValueOnce({ data: null, error: { code: "42703", message: "column ai_usage.related_session_id does not exist" } })
+      .mockResolvedValueOnce({ data: null, error: { code: "42501", message: "legacy usage denied" } });
+    mockAnalyticsClient(queries);
+    const { getAnalyticsForActor } = await import("@/lib/supabase/analytics-store");
+    await expect(getAnalyticsForActor(actor, range)).rejects.toThrow("legacy usage denied");
+    expect(queries.ai_usage.select).toHaveBeenCalledTimes(2);
+  });
+
   it("uses static demo analytics and evidence without touching the database", async () => {
     const from = vi.fn();
     mockAnalyticsClient({} as ReturnType<typeof createAnalyticsQueries>, false, from);
@@ -148,7 +209,7 @@ function createAnalyticsQueries() {
 
 function createQuery(data: unknown[]) {
   const query = {
-    select: vi.fn(() => query),
+    select: vi.fn((columns: string) => { void columns; return query; }),
     eq: vi.fn(() => query),
     order: vi.fn(() => query),
     limit: vi.fn(() => query),

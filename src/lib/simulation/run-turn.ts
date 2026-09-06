@@ -216,13 +216,13 @@ export async function runSimulationTurn(
       currentPatience: prepared.currentPatience,
       crmState: prepared.input.crmState,
     },
-    { onPartial, personaContext: prepared.personaContext, abortSignal }
+    { onPartial, personaContext: prepared.personaContext, abortSignal, actor: prepared.actor }
   );
   throwIfAborted(abortSignal);
   const modelLatencyMs = Math.round(dependencies.now() - prepared.startedAt);
   const finalEvaluation = {
     ...evaluation,
-    ttfbMs,
+    ttfbMs: evaluation.ttfbMs ?? ttfbMs,
     modelLatencyMs,
   };
   const journey = applyOutcomeToJourney(prepared.journey, prepared.levelId, finalEvaluation);
@@ -303,6 +303,10 @@ function buildSimulationTelemetry(
 }
 
 function buildUsagePayload(evaluation: SimulationEvaluation, fallbackModel: string) {
+  if (evaluation.usageAccounted || evaluation.modelUsed === "deterministic-fallback") {
+    return { provider: "accounting-marker", model: "simulation-commit", prompt_tokens: 0,
+      completion_tokens: 0, estimated_cost_usd: 0, ttfb_ms: null };
+  }
   const modelName = evaluation.modelUsed ?? fallbackModel;
   const [provider, ...modelParts] = modelName.split("/");
 

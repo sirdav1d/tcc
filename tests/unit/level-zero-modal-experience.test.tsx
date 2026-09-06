@@ -46,7 +46,7 @@ describe("LevelZeroModalExperience", () => {
       "@/components/simulation/level-zero-modal-experience"
     );
 
-    render(<LevelZeroModalExperience salesFramework="SPIN Selling" />);
+    render(<LevelZeroModalExperience />);
 
     fireEvent.click(screen.getByRole("button", { name: "concluir nivel zero" }));
 

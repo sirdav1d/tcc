@@ -1,3 +1,4 @@
 export const INITIAL_LEAD_PATIENCE = 70;
 export const MAX_SIMULATION_MESSAGE_LENGTH = 4_000;
 export const MAX_CRM_FIELD_LENGTH = 5_000;
+export const MIN_LEARNING_CRM_FIELD_LENGTH = 3;

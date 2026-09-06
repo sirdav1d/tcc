@@ -1,6 +1,6 @@
 import { demoJourney, demoTenantConfig } from "@/constants/demo";
+import { SALES_FRAMEWORK } from "@/constants/sales-framework";
 import { createInitialJourney } from "@/helpers/game/pedagogy";
-import { summarizeTenantConfigAuditFields } from "@/helpers/tenant-config/audit";
 import type { CurrentActor } from "@/lib/auth/current-user";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin-client";
 import {
@@ -11,7 +11,6 @@ import type {
   GameLevelId,
   GamePhase,
   TenantConfig,
-  TenantConfigAuditEntry,
   UserJourney,
 } from "@/types/domain";
 
@@ -26,15 +25,6 @@ export type TenantConfigRow = {
   market: string;
   decision_criteria: unknown;
   updated_at: string;
-};
-
-type TenantConfigAuditRow = {
-  id: string;
-  tenant_id: string;
-  user_id: string | null;
-  previous_config: unknown;
-  next_config: unknown;
-  created_at: string;
 };
 
 type JourneyRow = {
@@ -66,42 +56,6 @@ export async function getTenantConfig(actor: CurrentActor): Promise<TenantConfig
   if (!data) throw new Error("Configuração do tenant não encontrada no Supabase.");
 
   return mapTenantConfig(data);
-}
-
-export async function getTenantConfigAuditForActor(
-  actor: CurrentActor,
-  limit = 8
-): Promise<TenantConfigAuditEntry[]> {
-  if (actor.demoMode || !hasSupabasePublicEnv()) {
-    return [
-      {
-        id: "audit-demo-1",
-        tenantId: actor.tenant.id,
-        userId: actor.user.id,
-        changedFields: ["ICP", "Dores do produto", "Objeções comuns"],
-        createdAt: new Date(Date.now() - 86400000).toISOString(),
-      },
-      {
-        id: "audit-demo-2",
-        tenantId: actor.tenant.id,
-        userId: actor.user.id,
-        changedFields: ["Framework de vendas", "Ticket médio"],
-        createdAt: new Date(Date.now() - 3 * 86400000).toISOString(),
-      },
-    ];
-  }
-
-  const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase
-    .from("tenant_config_audit")
-    .select("id, tenant_id, user_id, previous_config, next_config, created_at")
-    .eq("tenant_id", actor.tenant.id)
-    .order("created_at", { ascending: false })
-    .limit(limit)
-    .returns<TenantConfigAuditRow[]>();
-
-  if (error) throw new Error(error.message);
-  return (data ?? []).map(mapTenantConfigAudit);
 }
 
 export async function getOrCreateUserJourney(actor: CurrentActor): Promise<UserJourney> {
@@ -171,7 +125,7 @@ export function mapTenantConfig(row: TenantConfigRow): TenantConfig {
   return {
     id: row.id,
     tenantId: row.tenant_id,
-    salesFramework: row.sales_framework,
+    salesFramework: SALES_FRAMEWORK,
     idealCustomerProfile: row.ideal_customer_profile,
     productPainPoints: stringArray(row.product_pain_points),
     commonObjections: stringArray(row.common_objections),
@@ -196,16 +150,6 @@ function mapJourney(row: JourneyRow): UserJourney {
     consecutiveSimulationWins: row.consecutive_simulation_wins,
     completedLevels: numberArray(row.completed_levels)
       .filter((value) => value >= 0 && value <= 5) as GameLevelId[],
-  };
-}
-
-function mapTenantConfigAudit(row: TenantConfigAuditRow): TenantConfigAuditEntry {
-  return {
-    id: row.id,
-    tenantId: row.tenant_id,
-    userId: row.user_id,
-    changedFields: summarizeTenantConfigAuditFields(row.previous_config, row.next_config),
-    createdAt: row.created_at,
   };
 }
 

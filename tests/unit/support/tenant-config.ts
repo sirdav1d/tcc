@@ -2,7 +2,7 @@ import { expect } from "vitest";
 import { demoTenant, demoUsers } from "@/constants/demo";
 
 export const tenantConfigPayload = {
-  salesFramework: "SPIN Selling",
+  salesFramework: "BANT" as const,
   idealCustomerProfile: "Empresas SaaS B2B com 10 a 50 SDRs",
   productPainPoints: ["Rampagem lenta", "Baixa padronização"],
   commonObjections: ["Sem budget", "Ja treinamos internamente"],

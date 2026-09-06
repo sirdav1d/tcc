@@ -31,6 +31,7 @@ describe("proxy authentication boundary", () => {
     ["/", false, false, 200, undefined],
     ["/auth", false, false, 200, undefined],
     ["/sdr", false, true, 200, undefined],
+    ["/validacao-tam", false, false, 200, undefined],
     [
       "/dashboard?tab=team",
       false,
@@ -63,6 +64,17 @@ describe("proxy authentication boundary", () => {
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe(
       "https://app.example.com/auth?next=%2Fsdr%3Flevel%3D2"
+    );
+  });
+
+  it("protects the personal profile route", async () => {
+    configurePublicSupabase({ user: null });
+
+    const response = await proxy(buildRequest("/perfil?page=2") as never);
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      "https://app.example.com/auth?next=%2Fperfil%3Fpage%3D2"
     );
   });
 

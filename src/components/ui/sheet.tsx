@@ -44,16 +44,18 @@ function SheetOverlay({
 function SheetContent({
   className,
   children,
+  side = "right",
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content>) {
+}: React.ComponentProps<typeof DialogPrimitive.Content> & { side?: "left" | "right" }) {
   return (
     <SheetPortal>
       <SheetOverlay />
       <DialogPrimitive.Content
-        data-side="right"
+        data-side={side}
         data-slot="sheet-content"
         className={cn(
-          "brand-panel-motion fixed inset-y-0 right-0 z-50 flex h-full w-[min(22rem,calc(100vw-2rem))] flex-col border-l border-border/80 bg-popover p-4 text-popover-foreground shadow-surface outline-none",
+          "brand-panel-motion fixed inset-y-0 z-50 flex h-full w-[min(22rem,calc(100vw-2rem))] flex-col border-border/80 bg-popover p-4 text-popover-foreground shadow-surface outline-none",
+          side === "left" ? "left-0 border-r" : "right-0 border-l",
           className,
         )}
         {...props}

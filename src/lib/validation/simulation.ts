@@ -1,9 +1,10 @@
 import { z } from "zod";
 import {
   MAX_CRM_FIELD_LENGTH,
+  MIN_LEARNING_CRM_FIELD_LENGTH,
   MAX_SIMULATION_MESSAGE_LENGTH,
 } from "@/constants/game";
-import { LEVEL_ZERO_FLASHCARDS, LEVEL_ZERO_MATCHES } from "@/helpers/game/level-zero";
+import { LEVEL_ZERO_FLASHCARDS, LEVEL_ZERO_METHODOLOGY_CARDS } from "@/constants/level-zero";
 
 export const gameLevelIdSchema = z.coerce.number().int().min(0).max(5);
 
@@ -45,11 +46,30 @@ export const simulationMessagePayloadSchema = z.object({
   journey: z.unknown().optional(),
 });
 
+const learningCrmValue = z.string().trim().min(MIN_LEARNING_CRM_FIELD_LENGTH).max(MAX_CRM_FIELD_LENGTH);
+
 export const completeLevelZeroPayloadSchema = z.object({
   action: z.literal("complete-level-zero"),
   sessionId: z.string().uuid(),
-  flashcardsReviewed: z.number().int().min(0).max(LEVEL_ZERO_FLASHCARDS.length),
-  matchScore: z.number().int().min(0).max(LEVEL_ZERO_MATCHES.length),
+  reviewedDiscCards: z.array(z.string().max(30)).max(LEVEL_ZERO_FLASHCARDS.length),
+  reviewedMethodologyCards: z.array(z.string().max(30)).max(LEVEL_ZERO_METHODOLOGY_CARDS.length),
+  answers: z.object({
+    budget: z.string().max(30),
+    authority: z.string().max(30),
+    need: z.string().max(30),
+    timing: z.string().max(30),
+    disc: z.string().max(30),
+    handoff: z.string().max(30),
+  }),
+  leadDraft: z.object({
+    company: learningCrmValue,
+    contactName: learningCrmValue,
+    authority: learningCrmValue,
+    pain: learningCrmValue,
+    budget: learningCrmValue,
+    timing: learningCrmValue,
+    nextStep: learningCrmValue,
+  }),
 });
 
 export const setPhasePayloadSchema = z.object({

@@ -1,13 +1,49 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoTenant, demoUsers } from "@/constants/demo";
 import { createInitialJourney } from "@/helpers/game/pedagogy";
-import { LEVEL_ZERO_FLASHCARDS, LEVEL_ZERO_MATCHES } from "@/helpers/game/level-zero";
+import { LEVEL_ZERO_FLASHCARDS, LEVEL_ZERO_MATCHES } from "@/constants/level-zero";
 import { mockActionGuard, resetActionTestModules } from "./support/actions";
 import { buildAdminActor, buildSdrActor } from "./support/actors";
+import { levelZeroEvidence } from "./support/level-zero";
 
 const sessionId = "550e8400-e29b-41d4-a716-446655440000";
 
 describe("game server actions", () => {
+  it("rejects a forged maximum score without learning evidence", async () => {
+    const mocks = mockGameActions();
+    const { completeLevelZeroAction } = await import("@/actions/game");
+    const result = await completeLevelZeroAction({
+      action: "complete-level-zero", sessionId, flashcardsReviewed: 4, matchScore: 4,
+    });
+    expect(result.ok).toBe(false);
+    expect(mocks.completeLevelZero).not.toHaveBeenCalled();
+  });
+
+  it("recomputes learning results and rejects incorrect answers despite a claimed maximum score", async () => {
+    const mocks = mockGameActions();
+    const { completeLevelZeroAction } = await import("@/actions/game");
+    const result = await completeLevelZeroAction({
+      ...completeLevelZeroInput(), ...levelZeroEvidence,
+      matchScore: 6,
+      answers: { ...levelZeroEvidence.answers, budget: "authority" },
+    });
+    expect(result.ok).toBe(false);
+    expect(mocks.completeLevelZero).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { reviewedDiscCards: ["disc-d", "disc-d", "disc-i", "disc-s"] },
+    { reviewedMethodologyCards: ["budget", "authority", "need", "unknown"] },
+    { leadDraft: { ...levelZeroEvidence.leadDraft, budget: "   " } },
+    { answers: { ...levelZeroEvidence.answers, disc: "pressure" } },
+    { answers: { ...levelZeroEvidence.answers, handoff: "qualified" } },
+  ])("rejects incomplete or incorrect evidence before persistence: %j", async (evidence) => {
+    const mocks = mockGameActions();
+    const { completeLevelZeroAction } = await import("@/actions/game");
+    const result = await completeLevelZeroAction({ ...completeLevelZeroInput(), ...evidence });
+    expect(result.ok).toBe(false);
+    expect(mocks.completeLevelZero).not.toHaveBeenCalled();
+  });
   afterEach(() => resetActionTestModules(["@/lib/supabase/read-store", "@/lib/supabase/mutation-store"]));
 
   it("rejects incomplete level zero before authenticating or mutating", async () => {
@@ -76,7 +112,7 @@ describe("game server actions", () => {
         }),
         ...LEVEL_ZERO_FLASHCARDS.map((flashcard) =>
           expect.objectContaining({
-            verb: expect.objectContaining({ id: "answered-flashcard" }),
+            verb: expect.objectContaining({ id: "reviewed-flashcard" }),
             object: expect.objectContaining({ id: `level-0-flashcard-${flashcard.id}` }),
           })
         ),
@@ -202,8 +238,7 @@ function completeLevelZeroInput() {
   return {
     action: "complete-level-zero" as const,
     sessionId,
-    flashcardsReviewed: LEVEL_ZERO_FLASHCARDS.length,
-    matchScore: LEVEL_ZERO_MATCHES.length,
+    ...levelZeroEvidence,
   };
 }
 

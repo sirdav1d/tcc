@@ -51,6 +51,7 @@ describe("Supabase read store", () => {
 
     expect(config).toMatchObject({
       tenantId: actor.tenant.id,
+      salesFramework: "BANT",
       averageTicket: 42000,
       productPainPoints: ["Rampa"],
     });
@@ -93,36 +94,6 @@ describe("Supabase read store", () => {
     await expect(getTenantConfig(actor)).rejects.toThrow(
       "Configuração do tenant não encontrada no Supabase."
     );
-  });
-
-  it("maps tenant audit entries and propagates query errors", async () => {
-    const auditQuery = createQuery({
-      data: [
-        {
-          id: "audit-1",
-          tenant_id: actor.tenant.id,
-          user_id: actor.user.id,
-          previous_config: { salesFramework: "BANT" },
-          next_config: { salesFramework: "SPIN" },
-          created_at: "2026-08-11T00:00:00.000Z",
-        },
-      ],
-      error: null,
-    });
-    mockReadClients({ tenant_config_audit: auditQuery });
-    const { getTenantConfigAuditForActor } = await import("@/lib/supabase/read-store");
-
-    await expect(getTenantConfigAuditForActor(actor, 3)).resolves.toEqual([
-      expect.objectContaining({ changedFields: ["Framework de vendas"] }),
-    ]);
-    expect(auditQuery.limit).toHaveBeenCalledWith(3);
-
-    vi.resetModules();
-    mockReadClients({
-      tenant_config_audit: createQuery({ data: null, error: { message: "audit denied" } }),
-    });
-    const { getTenantConfigAuditForActor: readAudit } = await import("@/lib/supabase/read-store");
-    await expect(readAudit(actor)).rejects.toThrow("audit denied");
   });
 
   it("returns an existing journey without creating a duplicate", async () => {
@@ -203,12 +174,10 @@ describe("Supabase read store", () => {
     const {
       getOrCreateUserJourney,
       getTenantConfig,
-      getTenantConfigAuditForActor,
       hasRecordedAiUsageForSession,
     } = await import("@/lib/supabase/read-store");
 
     await expect(getTenantConfig(actor)).resolves.toMatchObject({ tenantId: actor.tenant.id });
-    await expect(getTenantConfigAuditForActor(actor)).resolves.toHaveLength(2);
     await expect(getOrCreateUserJourney(actor)).resolves.toMatchObject({ userId: actor.user.id });
     await expect(hasRecordedAiUsageForSession(actor, "session-1")).resolves.toBe(false);
   });
@@ -225,22 +194,19 @@ describe("Supabase read store", () => {
     await expect(hasRecordedAiUsageForSession(demoActor, "session-1")).resolves.toBe(false);
   });
 
-  it("propagates scoped PostgREST failures and normalizes an empty audit result", async () => {
+  it("propagates scoped PostgREST failures", async () => {
     mockReadClients({
       tenant_config: createQuery({ data: null, error: { message: "config denied" } }),
-      tenant_config_audit: createQuery({ data: null, error: null }),
       user_journey: createQuery({ data: null, error: { message: "journey denied" } }),
       ai_usage: createQuery({ data: null, error: { message: "usage denied" }, count: null }),
     });
     const {
       getOrCreateUserJourney,
       getTenantConfig,
-      getTenantConfigAuditForActor,
       hasRecordedAiUsageForSession,
     } = await import("@/lib/supabase/read-store");
 
     await expect(getTenantConfig(actor)).rejects.toThrow("config denied");
-    await expect(getTenantConfigAuditForActor(actor)).resolves.toEqual([]);
     await expect(getOrCreateUserJourney(actor)).rejects.toThrow("journey denied");
     await expect(hasRecordedAiUsageForSession(actor, "session-1")).rejects.toThrow("usage denied");
   });

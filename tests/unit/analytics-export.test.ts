@@ -113,6 +113,19 @@ describe("academic analytics exports", () => {
     expect(snapshot.averageCostPerSession).toBe(0.0036);
   });
 
+  it("counts learning tokens without attributing standalone learning costs to arena sessions", () => {
+    const usage = { provider: "groq", model: "test", promptTokens: 120, completionTokens: 80, ttfbMs: null };
+    const snapshot = buildLiveAnalyticsSnapshot({
+      telemetry: [], journeys: [], sessions: [],
+      aiUsage: [
+        { ...usage, sessionId: "session-1", estimatedCostUsd: 0.1 },
+        { ...usage, sessionId: null, estimatedCostUsd: 0.02 },
+      ],
+    });
+    expect(snapshot.averageCostPerSession).toBe(0.1);
+    expect(snapshot.aiTokensUsed).toBe(400);
+  });
+
   it("keeps completed and in-progress levels separate for each journey", () => {
     const snapshot = buildLiveAnalyticsSnapshot(
       {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useTransition } from "react";
+import dynamic from "next/dynamic";
 import { recordCrmFieldAction } from "@/actions/crm";
 import { setPhaseAction } from "@/actions/game";
 import {
@@ -11,6 +12,7 @@ import {
 import { getPhaseLabel, LEVELS } from "@/helpers/game/levels";
 import { useSimulationSession } from "@/hooks/use-simulation-session";
 import { useSimulationStream } from "@/hooks/use-simulation-stream";
+import { useLevelZeroReview } from "@/hooks/use-level-zero-review";
 import type {
   CrmState,
   GameLevelId,
@@ -19,6 +21,10 @@ import type {
   UserRole,
   UserJourney,
 } from "@/types/domain";
+
+const LevelZeroWorkspace = dynamic(() =>
+  import("@/components/simulation/level-zero-workspace").then((module) => module.LevelZeroWorkspace)
+);
 
 type FinalPayload = {
   evaluation: SimulationEvaluation;
@@ -37,11 +43,13 @@ export function SimulationWorkspace({
   userRole = "sdr",
 }: SimulationWorkspaceProps) {
   const session = useSimulationSession(initialJourney);
+  const foundations = useLevelZeroReview();
   const [isPending, startTransition] = useTransition();
   const stream = useSimulationStream<FinalPayload>({
-    onError: (message) => {
+    onError: (message, _status, aiUsage) => {
       session.setFeedback(message);
       session.removeStreamingMessage();
+      if (aiUsage) session.clearSessionId();
     },
     onFinal: (payload) => {
       session.completeStreamingMessage(payload.evaluation.leadReplyText);
@@ -49,6 +57,7 @@ export function SimulationWorkspace({
       session.setFeedback(payload.evaluation.feedback);
       session.applyJourney(payload.journey);
       session.clearSessionId();
+      session.setInput("");
     },
     onReplace: session.replaceStreamingMessage,
     onToken: session.appendStreamingToken,
@@ -64,7 +73,6 @@ export function SimulationWorkspace({
     if (!message || isBusy || bossLocked) return;
 
     const activeSessionId = session.getOrCreateSessionId();
-    session.setInput("");
     session.appendUserMessage(message);
     const controller = stream.start();
     startTransition(() =>
@@ -92,7 +100,11 @@ export function SimulationWorkspace({
   }
 
   function changeLevel(nextLevelId: GameLevelId) {
-    if (nextLevelId === 0) return;
+    if (isBusy) return;
+    if (nextLevelId === 0) {
+      foundations.open();
+      return;
+    }
     if (!canEditJourney) {
       session.setFeedback("A trilha autenticada usa a jornada persistida como fonte de verdade.");
       return;
@@ -240,6 +252,9 @@ export function SimulationWorkspace({
             onRestart: restartSession,
           }}
         />
+      ) : null}
+      {foundations.isOpen ? (
+        <LevelZeroWorkspace onComplete={foundations.close} onExitReview={foundations.close} />
       ) : null}
     </div>
   );

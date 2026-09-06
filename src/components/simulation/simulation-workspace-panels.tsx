@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowUp, ClipboardList, RotateCcw, Square, Swords } from "lucide-react";
+import { AiQuotaDetails } from "@/components/ai-usage/quota-details";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { PatienceBar } from "@/components/simulation/patience-bar";
 import { SimulationBriefing } from "@/components/simulation/simulation-briefing";
@@ -39,6 +40,7 @@ export function SimulationSidebar({ model }: { model: SidebarModel }) {
       <PatienceBar value={model.patience} />
 
       <div className="mt-6 grid gap-3">
+        <JourneyLevelSelector model={model} />
         {model.canEditJourney ? (
           <EditableJourneyControls model={model} />
         ) : (
@@ -56,64 +58,59 @@ export function SimulationSidebar({ model }: { model: SidebarModel }) {
   );
 }
 
+function JourneyLevelSelector({ model }: { model: SidebarModel }) {
+  return (
+    <label className="grid gap-2 text-sm font-medium">
+      Nível
+      <select
+        className="h-10 rounded-md border bg-background px-3"
+        disabled={model.isBusy}
+        onChange={(event) => {
+          model.onLevelChange(Number(event.target.value) as GameLevelId);
+        }}
+        value={model.levelId}
+      >
+        {Object.values(LEVELS)
+          .filter((item) => model.canEditJourney || item.id === 0 || item.id === model.levelId)
+          .map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.title}
+            </option>
+          ))}
+      </select>
+    </label>
+  );
+}
+
 function EditableJourneyControls({ model }: { model: SidebarModel }) {
   return (
-    <>
-      <label className="grid gap-2 text-sm font-medium">
-        Nível
-        <select
-          className="h-10 rounded-md border bg-background px-3"
-          disabled={model.isBusy}
-          onChange={(event) => {
-            model.onLevelChange(Number(event.target.value) as GameLevelId);
-          }}
-          value={model.levelId}
-        >
-          {Object.values(LEVELS)
-            .filter((item) => item.id > 0)
-            .map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.title}
-              </option>
-            ))}
-        </select>
-      </label>
-      <label className="grid gap-2 text-sm font-medium">
-        Fase
-        <select
-          className="h-10 rounded-md border bg-background px-3"
-          disabled={model.isBusy}
-          onChange={(event) => {
-            model.onPhaseChange(event.target.value as GamePhase);
-          }}
-          value={model.phase}
-        >
-          <option value="briefing">Briefing</option>
-          <option value="warmup">Aquecimento</option>
-          <option value="simulation">Simulação</option>
-          <option value="boss">Boss fight</option>
-        </select>
-      </label>
-    </>
+    <label className="grid gap-2 text-sm font-medium">
+      Fase
+      <select
+        className="h-10 rounded-md border bg-background px-3"
+        disabled={model.isBusy}
+        onChange={(event) => {
+          model.onPhaseChange(event.target.value as GamePhase);
+        }}
+        value={model.phase}
+      >
+        <option value="briefing">Briefing</option>
+        <option value="warmup">Aquecimento</option>
+        <option value="simulation">Simulação</option>
+        <option value="boss">Boss fight</option>
+      </select>
+    </label>
   );
 }
 
 function ReadonlyJourneyControls({ model }: { model: SidebarModel }) {
   return (
-    <>
-      <div className="grid gap-2 text-sm font-medium">
-        <span>Nível</span>
-        <div className="min-h-10 rounded-md border bg-muted px-3 py-2 text-sm font-semibold">
-          {model.level.title}
-        </div>
+    <div className="grid gap-2 text-sm font-medium">
+      <span>Fase</span>
+      <div className="min-h-10 rounded-md border bg-muted px-3 py-2 text-sm font-semibold">
+        {getPhaseLabel(model.phase)}
       </div>
-      <div className="grid gap-2 text-sm font-medium">
-        <span>Fase</span>
-        <div className="min-h-10 rounded-md border bg-muted px-3 py-2 text-sm font-semibold">
-          {getPhaseLabel(model.phase)}
-        </div>
-      </div>
-    </>
+    </div>
   );
 }
 
@@ -133,13 +130,14 @@ type ChatModel = {
 };
 
 export function SimulationChat({ model }: { model: ChatModel }) {
-  const sendDisabled = (!model.isStreaming && !model.input.trim()) || model.bossLocked;
+  const sendDisabled =
+    (!model.isStreaming && (!model.input.trim() || model.isBusy)) || model.bossLocked;
 
   return (
     <section className="flex min-h-[680px] flex-col rounded-lg border bg-card">
       <div className="border-b p-5">
         <p className="text-sm text-muted-foreground">{model.level.focus}</p>
-        <h1 className="text-xl font-semibold">{model.level.title}</h1>
+        <h2 className="text-xl font-semibold">{model.level.title}</h2>
       </div>
       <div className="flex-1 space-y-4 overflow-y-auto p-5">
         {model.phase === "briefing" && model.level.briefing ? (
@@ -215,7 +213,12 @@ function StreamFeedback({ state }: { state: StreamState }) {
       ? "mb-3 rounded-md border bg-background p-3 text-sm text-muted-foreground"
       : "mb-3 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm";
 
-  return <div className={className}>{state.message}</div>;
+  return (
+    <div className={className} role={state.status === "streaming" ? "status" : "alert"}>
+      <p>{state.message}</p>
+      {state.aiUsage ? <AiQuotaDetails usage={state.aiUsage} /> : null}
+    </div>
+  );
 }
 
 type CrmModel = {

@@ -1,8 +1,13 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, ClipboardList } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { ArrowLeft, ArrowRight, ClipboardList, Pencil } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { MAX_CRM_FIELD_LENGTH, MIN_LEARNING_CRM_FIELD_LENGTH } from "@/constants/game";
+import { LEVEL_ZERO_LEAD_FIELDS } from "@/constants/level-zero";
+import { isLevelZeroCrmValueValid } from "@/helpers/game/level-zero";
 import type { LevelZeroProgress } from "@/hooks/use-level-zero-progress";
 
 export function CrmStep({ progress }: { progress: LevelZeroProgress }) {
@@ -16,15 +21,11 @@ export function CrmStep({ progress }: { progress: LevelZeroProgress }) {
 function CrmIntro({ progress }: { progress: LevelZeroProgress }) {
   return (
     <>
-      <DialogHeader>
-        <div className="mb-1 flex size-10 items-center justify-center rounded-lg border bg-primary/10 text-primary"><ClipboardList className="size-5" /></div>
-        <DialogTitle>CRM é memória da conversa</DialogTitle>
-        <DialogDescription>O CRM transforma uma boa conversa em passagem de bastão clara.</DialogDescription>
-      </DialogHeader>
-      <div className="space-y-3 rounded-lg border bg-background p-4">
-        <p className="text-sm font-semibold">Por que preencher o CRM?</p>
-        <p className="text-sm leading-6 text-muted-foreground">Durante as simulações, você vai conversar com leads virtuais e registrar sinais importantes ao mesmo tempo. Esse registro mostra se existe fit, qual dor foi confirmada e qual próximo passo faz sentido.</p>
-        <p className="text-sm leading-6 text-muted-foreground">Pense no CRM como cuidado com o próximo profissional do time. Quanto mais claro for o registro, melhor será a continuidade da venda.</p>
+      <CrmHeader title="O que é CRM?" />
+      <div className="space-y-4 text-sm leading-6 text-muted-foreground">
+        <DialogDescription className="leading-6"><strong>CRM</strong> é o sistema que organiza os <strong>contatos e o histórico das conversas</strong> com clientes. Nele, você registra <strong>com quem falou</strong>, <strong>qual problema encontrou</strong> e <strong>o que foi combinado</strong>.</DialogDescription>
+        <p>Esse registro ajuda você e quem continuar o atendimento a <strong>retomar a conversa sem começar do zero</strong>.</p>
+        <p>Na próxima etapa, leia o caso e preencha o formulário de treino com <strong>o que foi informado</strong>. Se faltar algum dado, registre <strong>o que ainda precisa confirmar</strong>.</p>
       </div>
       <StepActions back={() => progress.setStep("discCards")} next={() => progress.setStep("leadForm")} nextLabel="Ver formulário de lead" />
     </>
@@ -32,48 +33,117 @@ function CrmIntro({ progress }: { progress: LevelZeroProgress }) {
 }
 
 function LeadForm({ progress }: { progress: LevelZeroProgress }) {
+  const [position, setPosition] = useState(() => {
+    const firstPending = LEVEL_ZERO_LEAD_FIELDS.findIndex(({ field }) => !isLevelZeroCrmValueValid(progress.leadDraft[field]));
+    return { index: firstPending < 0 ? LEVEL_ZERO_LEAD_FIELDS.length : firstPending, editing: false };
+  });
+  const reviewIndex = LEVEL_ZERO_LEAD_FIELDS.length;
+
+  function goBack() {
+    if (position.editing) return setPosition({ index: reviewIndex, editing: false });
+    if (position.index === 0) return progress.setStep("crmIntro");
+    setPosition({ index: position.index - 1, editing: false });
+  }
+
+  if (position.index === reviewIndex) {
+    return <CrmReview progress={progress} onBack={goBack} onEdit={(index) => setPosition({ index, editing: true })} />;
+  }
+
   return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Cadastro simples de lead</DialogTitle>
-        <DialogDescription>Este é o tipo de informação que você vai preencher enquanto conversa.</DialogDescription>
-      </DialogHeader>
-      <div className="grid gap-3 rounded-lg border bg-background p-4 sm:grid-cols-2">
-        <LeadInput field="company" label="Empresa" placeholder="Nome da empresa" progress={progress} />
-        <LeadInput field="contactName" label="Nome do lead" placeholder="Pessoa de contato" progress={progress} />
-        <LeadInput field="role" label="Cargo ou função" placeholder="Ex.: Gerente comercial" progress={progress} />
-        <LeadInput field="pain" label="Dor principal" placeholder="Problema confirmado" progress={progress} />
-        <LeadInput field="nextStep" label="Próximo passo combinado" placeholder="Ex.: reunião com closer na terça-feira" progress={progress} wide />
-        <p className="rounded-md border border-primary/30 bg-primary/10 p-3 text-sm leading-6 text-muted-foreground sm:col-span-2">No treinamento, preencher o CRM faz parte da avaliação. A conversa só vira aprendizado quando você registra evidências, não apenas impressões.</p>
-      </div>
-      <StepActions back={() => progress.setStep("crmIntro")} next={() => progress.setStep("methodologyIntro")} nextLabel="Continuar para metodologia" />
-    </>
+    <LeadQuestion
+      key={position.index}
+      progress={progress}
+      position={position}
+      onBack={goBack}
+      onNext={() => setPosition({ index: position.editing ? reviewIndex : position.index + 1, editing: false })}
+    />
   );
 }
 
-function LeadInput({
-  field,
-  label,
-  placeholder,
-  progress,
-  wide,
-}: {
-  field: keyof LevelZeroProgress["leadDraft"];
-  label: string;
-  placeholder: string;
+function CrmHeader({ title, position }: { title: ReactNode; position?: number }) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    headingRef.current?.focus({ preventScroll: true });
+    const dialog = headingRef.current?.closest<HTMLElement>("[role='dialog']");
+    if (dialog) dialog.scrollTop = 0;
+  }, []);
+  return (
+    <DialogHeader>
+      <div className="flex items-center justify-between pr-8">
+        <div className="mb-1 flex size-10 items-center justify-center rounded-lg border bg-primary/10 text-primary"><ClipboardList className="size-5" /></div>
+        {position !== undefined ? <span className="text-xs text-muted-foreground">{position + 1} de {LEVEL_ZERO_LEAD_FIELDS.length}</span> : null}
+      </div>
+      <DialogTitle ref={headingRef} tabIndex={-1}>{title}</DialogTitle>
+    </DialogHeader>
+  );
+}
+
+function LeadQuestion({ progress, position, onBack, onNext }: {
   progress: LevelZeroProgress;
-  wide?: boolean;
+  position: { index: number; editing: boolean };
+  onBack: () => void;
+  onNext: () => void;
+}) {
+  const field = LEVEL_ZERO_LEAD_FIELDS[position.index];
+  const inputId = useId();
+  const hintId = `${inputId}-hint`;
+  const valid = isLevelZeroCrmValueValid(progress.leadDraft[field.field]);
+  const lastQuestion = position.editing || position.index === LEVEL_ZERO_LEAD_FIELDS.length - 1;
+  return (
+    <form className="grid gap-4" onSubmit={(event) => { event.preventDefault(); if (valid) onNext(); }}>
+      <CrmHeader title={<label htmlFor={inputId}>{field.question}</label>} position={position.index} />
+      <blockquote className="border-l-2 border-primary/20 pl-4" data-testid="crm-case-excerpt">
+        <DialogDescription className="leading-6 text-foreground">{progress.crmExcerpts?.[field.field]}</DialogDescription>
+      </blockquote>
+      <div className="grid gap-2">
+        <Textarea
+          aria-describedby={field.hint ? hintId : undefined}
+          className="max-h-36"
+          id={inputId}
+          maxLength={MAX_CRM_FIELD_LENGTH}
+          minLength={MIN_LEARNING_CRM_FIELD_LENGTH}
+          name={field.field}
+          onChange={(event) => progress.updateLeadDraft(field.field, event.target.value)}
+          placeholder="Escreva seu registro"
+          required
+          rows={2}
+          value={progress.leadDraft[field.field]}
+        />
+        {field.hint ? <p className="text-sm text-muted-foreground" id={hintId}>{field.hint}</p> : null}
+      </div>
+      <footer className="flex justify-end gap-2">
+        <Button onClick={onBack} type="button" variant="outline"><ArrowLeft className="size-4" />Voltar</Button>
+        <Button disabled={!valid} type="submit">{lastQuestion ? "Revisar registro" : "Próximo"}<ArrowRight className="size-4" /></Button>
+      </footer>
+    </form>
+  );
+}
+
+function CrmReview({ progress, onBack, onEdit }: {
+  progress: LevelZeroProgress;
+  onBack: () => void;
+  onEdit: (index: number) => void;
 }) {
   return (
-    <label className={`grid gap-2 text-sm font-medium ${wide ? "sm:col-span-2" : ""}`}>
-      {label}
-      <input
-        className="h-10 rounded-md border bg-card px-3 text-sm outline-none ring-ring/40 focus:ring-2"
-        onChange={(event) => progress.updateLeadDraft(field, event.target.value)}
-        placeholder={placeholder}
-        value={progress.leadDraft[field]}
-      />
-    </label>
+    <>
+      <CrmHeader title="Revise seu registro" />
+      <DialogDescription className="sr-only">Suas anotações do exercício de CRM. Use Editar para ajustar uma resposta.</DialogDescription>
+      <dl className="divide-y" data-testid="crm-review">
+        {LEVEL_ZERO_LEAD_FIELDS.map(({ field, label }, index) => (
+          <div className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 py-2 first:pt-0" key={field}>
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="col-start-1 row-start-2 whitespace-pre-wrap wrap-anywhere text-sm">{progress.leadDraft[field].trim() || "Pendente"}</dd>
+            <dd className="col-start-2 row-span-2 row-start-1 self-center">
+              <Button aria-label={`Editar ${label}`} onClick={() => onEdit(index)} size="icon-sm" type="button" variant="ghost"><Pencil className="size-4" /></Button>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <footer className="flex justify-end gap-2">
+        <Button onClick={onBack} type="button" variant="outline"><ArrowLeft className="size-4" />Voltar</Button>
+        <Button disabled={!progress.crmComplete} onClick={() => progress.setStep("methodologyIntro")} type="button">Continuar para metodologia<ArrowRight className="size-4" /></Button>
+      </footer>
+    </>
   );
 }
 

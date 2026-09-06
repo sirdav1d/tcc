@@ -1,22 +1,14 @@
-import { Output, streamText } from "ai";
-import { z } from "zod";
 import { evaluateSdrInput } from "@/helpers/game/pedagogy";
 import { buildSimulationPersonaContext } from "@/helpers/game/personas";
-import { getAiMaxOutputTokens, getLiveAiModels, hasLiveAiCredentials } from "@/lib/ai/model";
-import {
-  buildSimulationSystemPrompt,
-  buildSimulationUserPrompt,
-} from "@/helpers/ai/prompts";
-import { estimateAiCostUsd } from "@/helpers/ai/costs";
+import { getLiveAiModels, hasLiveAiCredentials } from "@/lib/ai/model";
+import { generateSimulationAttempt } from "@/lib/ai/simulation-attempt";
+import { AiUsageError } from "@/lib/ai/usage-error";
+import type { CurrentActor } from "@/lib/auth/current-user";
 import type { SimulationPersonaContext } from "@/helpers/game/personas";
 import type { SimulationEvaluation, SimulationInput } from "@/types/domain";
 
-const aiSimulationSchema = z.object({
-  leadReplyText: z.string().trim().min(1).max(4_000),
-  feedback: z.string().trim().min(1).max(2_000),
-});
-
 type SimulationStreamOptions = {
+  actor?: CurrentActor;
   onPartial?: (partial: { leadReplyText?: string }) => void | Promise<void>;
   personaContext?: SimulationPersonaContext;
   abortSignal?: AbortSignal;
@@ -46,58 +38,22 @@ export async function simulateLeadResponse(
 
   for (const candidate of getLiveAiModels()) {
     try {
-      const result = streamText({
-        model: candidate.model,
-        abortSignal: options.abortSignal,
-        maxOutputTokens: getAiMaxOutputTokens(),
-        output: Output.object({ schema: aiSimulationSchema }),
-        system: buildSimulationSystemPrompt({
-          tenantConfig: input.tenantConfig,
-          levelId: input.levelId,
-          phase: input.phase,
-          personaContext,
-        }),
-        prompt: buildSimulationUserPrompt({
-          message: input.message,
-          deterministicEvaluation: deterministic,
-        }),
-      });
-      let lastPartialLeadReplyText = "";
-
-      for await (const partial of result.partialOutputStream) {
-        const leadReplyText = partial.leadReplyText;
-
-        if (
-          typeof leadReplyText === "string" &&
-          leadReplyText.length > 0 &&
-          leadReplyText !== lastPartialLeadReplyText
-        ) {
-          lastPartialLeadReplyText = leadReplyText;
-          await options.onPartial?.({ leadReplyText });
-        }
-      }
-
-      const output = await result.output;
-      const usage = await result.totalUsage;
-      const promptTokens = usage.inputTokens ?? undefined;
-      const completionTokens = usage.outputTokens ?? undefined;
-      const totalTokens = usage.totalTokens ?? undefined;
+      const { output, usage } = await generateSimulationAttempt(candidate, { input, deterministic, personaContext, options });
 
       return {
         ...deterministic,
         modelUsed: candidate.name,
         leadReplyText: output.leadReplyText,
         feedback: normalizeFeedback(output.feedback),
-        promptTokens,
-        completionTokens,
-        totalTokens,
-        estimatedCostUsd: estimateAiCostUsd({
-          model: candidate.name,
-          promptTokens,
-          completionTokens,
-        }),
+        promptTokens: usage.promptTokens,
+        completionTokens: usage.completionTokens,
+        totalTokens: usage.promptTokens + usage.completionTokens,
+        estimatedCostUsd: usage.estimatedCostUsd ?? undefined,
+        ttfbMs: usage.ttfbMs ?? undefined,
+        usageAccounted: true,
       };
     } catch (error) {
+      if (error instanceof AiUsageError) throw error;
       if (options.abortSignal?.aborted) throw error;
       failedModels.push(candidate.name);
       logAiSimulationFailure(candidate.name, error);

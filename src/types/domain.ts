@@ -34,14 +34,6 @@ export type TenantConfig = {
   updatedAt: string;
 };
 
-export type TenantConfigAuditEntry = {
-  id: string;
-  tenantId: string;
-  userId: string | null;
-  changedFields: string[];
-  createdAt: string;
-};
-
 export type AppUser = {
   id: string;
   tenantId: string;
@@ -138,6 +130,7 @@ export type SimulationEvaluation = {
   ttfbMs?: number;
   modelLatencyMs?: number;
   modelUsed?: string;
+  usageAccounted?: boolean;
   promptTokens?: number;
   completionTokens?: number;
   totalTokens?: number;

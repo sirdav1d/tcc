@@ -58,15 +58,7 @@ async function loadTenantRows(
     range,
     limit
   );
-  const aiUsage = queryTenantRows<AiUsageSourceRow>(
-    supabase,
-    "ai_usage",
-    "session_id, provider, model, prompt_tokens, completion_tokens, estimated_cost_usd, ttfb_ms",
-    tenantId,
-    "created_at",
-    range,
-    limit
-  );
+  const aiUsage = queryAiUsage(supabase, { tenantId, range, limit });
   const sessions = queryTenantRows<SessionSourceRow>(
     supabase,
     "simulation_sessions",
@@ -103,6 +95,22 @@ async function loadTenantRows(
     telemetry: telemetryResult.data ?? [], aiUsage: aiUsageResult.data ?? [],
     journeys: journeys.data ?? [], sessions: sessionsResult.data ?? [], tamResponses: tamResult.data ?? [],
   };
+}
+
+async function queryAiUsage(
+  supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>,
+  input: { tenantId: string; range: AnalyticsDateRange | undefined; limit: number }
+) {
+  const legacyColumns = "session_id, provider, model, prompt_tokens, completion_tokens, estimated_cost_usd, ttfb_ms";
+  const query = (columns: string) => queryTenantRows<AiUsageSourceRow>(
+    supabase, "ai_usage", columns, input.tenantId, "created_at", input.range, input.limit
+  );
+  const result = await query(`${legacyColumns}, related_session_id`);
+  // Only the pending additive column permits a legacy read. Auth/connection failures still fail.
+  if (result.error?.code === "42703" && /^column (?:ai_usage\.)?related_session_id does not exist$/i.test(result.error.message.replaceAll('"', ""))) {
+    return query(legacyColumns);
+  }
+  return result;
 }
 
 function queryTenantRows<T>(

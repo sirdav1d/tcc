@@ -12,11 +12,12 @@ export type TelemetrySourceRow = {
 
 export type AiUsageSourceRow = {
   session_id: string | null;
+  related_session_id?: string | null;
   provider: string;
   model: string;
   prompt_tokens: number;
   completion_tokens: number;
-  estimated_cost_usd: number | string;
+  estimated_cost_usd: number | string | null;
   ttfb_ms: number | null;
 };
 
@@ -70,7 +71,7 @@ export type AnalyticsSourceRows = {
 export function mapAnalyticsSourceRows(rows: AnalyticsSourceRows): AnalyticsSources {
   return {
     telemetry: rows.telemetry.map(mapTelemetryRow),
-    aiUsage: rows.aiUsage.map(mapAiUsageRow),
+    aiUsage: rows.aiUsage.filter((row) => row.provider !== "accounting-marker").map(mapAiUsageRow),
     journeys: rows.journeys.map(mapJourneyRow),
     sessions: rows.sessions.map(mapSessionRow),
   };
@@ -102,12 +103,12 @@ function mapTelemetryRow(row: TelemetrySourceRow): TelemetryRecord {
 
 function mapAiUsageRow(row: AiUsageSourceRow) {
   return {
-    sessionId: row.session_id,
+    sessionId: row.related_session_id ?? row.session_id,
     provider: row.provider,
     model: row.model,
     promptTokens: row.prompt_tokens,
     completionTokens: row.completion_tokens,
-    estimatedCostUsd: Number(row.estimated_cost_usd),
+    estimatedCostUsd: row.estimated_cost_usd === null ? null : Number(row.estimated_cost_usd),
     ttfbMs: row.ttfb_ms,
   };
 }

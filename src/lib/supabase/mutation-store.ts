@@ -130,54 +130,6 @@ export async function ensureSimulationSession(
   return error ? { mode: "failed", error: error.message } : { mode: "persisted" };
 }
 
-export async function persistTamResponse(
-  actor: CurrentActor,
-  input: {
-    perceivedUsefulness: number;
-    perceivedEaseOfUse: number;
-    behavioralIntention: number;
-    comments?: string;
-  }
-) {
-  if (actor.demoMode || !hasSupabasePublicEnv()) {
-    return {
-      mode: "demo" as const,
-      response: {
-        id: crypto.randomUUID(),
-        tenantId: actor.tenant.id,
-        userId: actor.user.id,
-        ...input,
-        createdAt: new Date().toISOString(),
-      },
-    };
-  }
-
-  const { data, error } = await createAdminSupabaseClient()
-    .from("tam_responses")
-    .insert({
-      tenant_id: actor.tenant.id,
-      user_id: actor.user.id,
-      perceived_usefulness: input.perceivedUsefulness,
-      perceived_ease_of_use: input.perceivedEaseOfUse,
-      behavioral_intention: input.behavioralIntention,
-      comments: input.comments,
-    })
-    .select("id, created_at")
-    .single<{ id: string; created_at: string }>();
-
-  if (error) throw new Error(error.message);
-  return {
-    mode: "persisted" as const,
-    response: {
-      id: data.id,
-      tenantId: actor.tenant.id,
-      userId: actor.user.id,
-      ...input,
-      createdAt: data.created_at,
-    },
-  };
-}
-
 export async function completeLevelZero(input: {
   tenantId: string;
   userId: string;

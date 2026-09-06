@@ -1,152 +1,247 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { extractTenantConfigAction } from "@/actions/onboarding";
-import { saveTenantConfigAction } from "@/actions/tenant-config";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TenantConfigForm } from "@/components/admin/tenant-config-form";
-import type { TenantConfig } from "@/types/domain";
+import { EMPTY_TENANT_CONFIG_DRAFT } from "@/constants/tenant-config";
+import { tenantConfigPayload } from "./support/tenant-config";
+import { demoTenantConfig } from "@/constants/demo";
 
-const { refreshMock } = vi.hoisted(() => ({ refreshMock: vi.fn() }));
-
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: refreshMock }),
-}));
-
+const mocks = vi.hoisted(() => ({ turn: vi.fn(), save: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 vi.mock("@/actions/onboarding", () => ({
-  extractTenantConfigAction: vi.fn(),
+  continueTenantConfigAction: mocks.turn, saveTenantConfigDraftAction: mocks.save,
 }));
 
-vi.mock("@/actions/tenant-config", () => ({
-  saveTenantConfigAction: vi.fn(),
-}));
+const { salesFramework: _framework, ...draft } = tenantConfigPayload;
+void _framework;
+const turn = { ok: true as const, draft, deferredFields: [], reply: "Confira o resumo antes de salvar." };
 
-vi.mock("@/components/admin/tenant-config-editor", () => ({
-  TenantConfigEditor: ({ config, isPending, onChange, onSave }: {
-    config: TenantConfig;
-    isPending: boolean;
-    onChange: (config: TenantConfig) => void;
-    onSave: () => void;
-  }) => (
-    <section>
-      <output data-config={JSON.stringify(config)} />
-      <button
-        disabled={isPending}
-        onClick={() => onChange({ ...config, market: "edited-market" })}
-        type="button"
-      />
-      <button disabled={isPending} onClick={onSave} type="button" />
-    </section>
-  ),
-}));
-
-const extractTenantConfigActionMock = vi.mocked(extractTenantConfigAction);
-const saveTenantConfigActionMock = vi.mocked(saveTenantConfigAction);
-
-const initialConfig: TenantConfig = {
-  id: "config-1",
-  tenantId: "tenant-1",
-  salesFramework: "SPIN Selling",
-  idealCustomerProfile: "Empresas B2B com SDRs",
-  productPainPoints: ["Rampagem lenta"],
-  commonObjections: ["Sem orçamento"],
-  averageTicket: 50000,
-  market: "SaaS",
-  decisionCriteria: ["ROI"],
-  updatedAt: "2026-01-01T00:00:00.000Z",
-};
-
-function renderedConfig() {
-  return JSON.parse(screen.getByRole("status").getAttribute("data-config") ?? "{}") as TenantConfig;
-}
+beforeEach(() => {
+  mocks.turn.mockReset();
+  mocks.save.mockReset();
+  mocks.refresh.mockReset();
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  mocks.turn.mockResolvedValue(turn);
+  mocks.save.mockResolvedValue({ ok: true, config: { ...demoTenantConfig, ...tenantConfigPayload }, mode: "persisted", auditId: "audit-1" });
+});
 
 function controls() {
-  const [extract, edit, save] = screen.getAllByRole("button");
   return {
-    extract: extract as HTMLButtonElement,
-    edit: edit as HTMLButtonElement,
-    save: save as HTMLButtonElement,
+    input: screen.getByRole("textbox", { name: "Sua resposta" }) as HTMLTextAreaElement,
+    send: screen.getByRole("button", { name: "Enviar resposta" }) as HTMLButtonElement,
+    save: screen.getByRole("button", { name: "Salvar" }) as HTMLButtonElement,
   };
 }
 
-afterEach(() => {
-  extractTenantConfigActionMock.mockReset();
-  saveTenantConfigActionMock.mockReset();
-  refreshMock.mockReset();
-});
+function renderForm(initialDraft = EMPTY_TENANT_CONFIG_DRAFT) {
+  render(<TenantConfigForm initialDraft={initialDraft} />);
+  fireEvent.click(screen.getByRole("button", { name: "Resumo da empresa" }));
+  return controls();
+}
 
-describe("TenantConfigForm", () => {
-  it("enables extraction only after a brief reaches the minimum meaningful length", () => {
-    render(<TenantConfigForm initialConfig={initialConfig} />);
-    const brief = screen.getByRole("textbox");
-    const { extract } = controls();
+async function waitForComposerReady(input: HTMLTextAreaElement) {
+  await waitFor(() => expect(input.disabled).toBe(false));
+}
 
-    fireEvent.change(brief, { target: { value: "a".repeat(19) } });
-    expect(extract.disabled).toBe(true);
-
-    fireEvent.change(brief, { target: { value: "a".repeat(20) } });
-    expect(extract.disabled).toBe(false);
+describe("conversational configuration", () => {
+  it("preserves the answer and summary when quota denies generation and exposes personal usage", async () => {
+    mocks.turn.mockResolvedValue({
+      ok: false,
+      error: "Cota bloqueada",
+      aiUsage: {
+        href: "/perfil",
+        code: "ai-limit-reached",
+        error: "Cota bloqueada",
+        limit: 0,
+        used: 321,
+        renewsAt: "2026-10-01T03:00:00Z",
+      },
+    });
+    const { input, send } = renderForm(draft);
+    fireEvent.change(input, { target: { value: "Corrigir o valor médio." } });
+    fireEvent.click(send);
+    const link = await screen.findByRole("link", { name: /consumo/ });
+    expect(link.getAttribute("href")).toBe("/perfil");
+    expect(screen.getByTestId("ai-quota-used").textContent).toBe("321");
+    expect(screen.getByTestId("ai-quota-limit").textContent).toBe("0");
+    expect(screen.getByTestId("ai-quota-renews-at").textContent).toMatch(/01\/10\/2026.*00:00/);
+    expect(input.value).toBe("Corrigir o valor médio.");
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+  it("updates the summary without saving and persists only the approved displayed draft", async () => {
+    const { input, send, save } = renderForm();
+    expect(save.disabled).toBe(true);
+    fireEvent.change(input, { target: { value: "Vendemos software para transportadoras." } });
+    fireEvent.click(send);
+    await waitFor(() => expect(save.disabled).toBe(false));
+    expect(mocks.save).not.toHaveBeenCalled();
+    expect(mocks.turn).toHaveBeenCalledWith({
+      confirmedDraft: EMPTY_TENANT_CONFIG_DRAFT,
+      confirmedDeferredFields: [],
+      messages: [{ role: "user", content: "Vendemos software para transportadoras." }],
+    });
+    expect(screen.getByRole("region", { name: "Resumo da empresa" }).textContent).toContain(draft.idealCustomerProfile);
+    fireEvent.click(save);
+    await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
+    expect(mocks.save).toHaveBeenCalledWith(draft);
+    expect(mocks.turn).toHaveBeenCalledTimes(1);
+    expect(save.disabled).toBe(true);
   });
 
-  it("merges an extracted configuration and refreshes the route once", async () => {
-    const extractedConfig = {
-      salesFramework: "MEDDICC",
-      market: "Enterprise SaaS",
-    } satisfies Partial<TenantConfig>;
-    extractTenantConfigActionMock.mockResolvedValue({
-      ok: true,
-      config: extractedConfig as TenantConfig,
-      persistence: { config: initialConfig, mode: "persisted", auditId: "audit-1" },
-    });
-    render(<TenantConfigForm initialConfig={initialConfig} />);
-
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "a".repeat(20) } });
-    fireEvent.click(controls().extract);
-
-    await waitFor(() => {
-      expect(refreshMock).toHaveBeenCalledTimes(1);
-    });
-    expect(renderedConfig()).toEqual({ ...initialConfig, ...extractedConfig });
+  it("prevents saving missing data, unchanged context and unsent corrections", async () => {
+    const { input, send, save } = renderForm(draft);
+    expect(save.disabled).toBe(true);
+    mocks.turn.mockResolvedValue({ ...turn, draft: { ...draft, averageTicket: null } });
+    fireEvent.change(input, { target: { value: "Ainda não sei o valor médio." } });
+    fireEvent.click(send);
+    await waitFor(() => expect(input.value).toBe(""));
+    await waitForComposerReady(input);
+    expect(save.disabled).toBe(true);
+    mocks.turn.mockResolvedValue({ ...turn, draft: { ...draft, averageTicket: 12000 } });
+    fireEvent.change(input, { target: { value: "O valor médio é 12000 reais." } });
+    fireEvent.click(send);
+    await waitFor(() => expect(save.disabled).toBe(false));
+    fireEvent.change(input, { target: { value: "Na verdade, preciso corrigir." } });
+    expect(save.disabled).toBe(true);
+    expect(mocks.save).not.toHaveBeenCalled();
   });
 
-  it("preserves configuration and avoids a refresh when extraction fails", async () => {
-    extractTenantConfigActionMock.mockResolvedValue({ ok: false, error: "failed" });
-    render(<TenantConfigForm initialConfig={initialConfig} />);
-
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "a".repeat(20) } });
-    fireEvent.click(controls().extract);
-
-    await waitFor(() => {
-      expect(extractTenantConfigActionMock).toHaveBeenCalledTimes(1);
-    });
-    expect(renderedConfig()).toEqual(initialConfig);
-    expect(refreshMock).not.toHaveBeenCalled();
+  it("keeps failed answers for retry without duplicating successful conversation messages", async () => {
+    const updatedDraft = { ...draft, averageTicket: 18000 };
+    mocks.turn
+      .mockResolvedValueOnce({ ...turn, draft: updatedDraft })
+      .mockResolvedValueOnce({ ok: false, error: "Falha temporária." })
+      .mockResolvedValueOnce({ ...turn, draft: updatedDraft });
+    const { input, send } = renderForm();
+    fireEvent.change(input, { target: { value: "Software de logística." } });
+    fireEvent.click(send);
+    await waitFor(() => expect(input.value).toBe(""));
+    await waitForComposerReady(input);
+    fireEvent.change(input, { target: { value: "Uma correção importante." } });
+    fireEvent.click(send);
+    await screen.findByRole("alert");
+    expect(input.value).toBe("Uma correção importante.");
+    expect(screen.getByRole("region", { name: "Resumo da empresa" }).textContent).toContain("18.000");
+    await waitForComposerReady(input);
+    await waitFor(() => expect(send.disabled).toBe(false));
+    fireEvent.click(send);
+    await waitFor(() => expect(input.value).toBe(""));
+    await waitForComposerReady(input);
+    expect(mocks.turn.mock.calls[1][0]).toEqual(mocks.turn.mock.calls[2][0]);
+    expect(screen.getAllByText("Uma correção importante.")).toHaveLength(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(mocks.save).not.toHaveBeenCalled();
   });
 
-  it("saves the edited configuration and refreshes only after a successful save", async () => {
-    saveTenantConfigActionMock.mockResolvedValue({
-      ok: true,
-      config: initialConfig,
-      mode: "persisted",
-      auditId: "audit-1",
+  it("locks send and save while generation is pending", async () => {
+    let finish!: (value: typeof turn) => void;
+    mocks.turn.mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const { input, send, save } = renderForm();
+    fireEvent.change(input, { target: { value: "Software de logística." } });
+    fireEvent.click(send);
+    expect(send.disabled).toBe(true);
+    expect(input.disabled).toBe(true);
+    expect(save.disabled).toBe(true);
+    fireEvent.click(send);
+    expect(mocks.turn).toHaveBeenCalledTimes(1);
+    await act(async () => finish(turn));
+  });
+
+  it("does not send Enter while text composition is active, then submits the completed answer once", async () => {
+    const { input } = renderForm();
+    fireEvent.change(input, { target: { value: "Móveis para apartamentos." } });
+    fireEvent.compositionStart(input);
+    fireEvent.keyDown(input, { key: "Enter", isComposing: false });
+    expect(mocks.turn).not.toHaveBeenCalled();
+    expect(input.value).toBe("Móveis para apartamentos.");
+    fireEvent.compositionEnd(input);
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(input.value).toBe(""));
+    expect(mocks.turn).toHaveBeenCalledExactlyOnceWith({
+      confirmedDraft: EMPTY_TENANT_CONFIG_DRAFT,
+      confirmedDeferredFields: [],
+      messages: [{ role: "user", content: "Móveis para apartamentos." }],
     });
-    render(<TenantConfigForm initialConfig={initialConfig} />);
+  });
 
-    fireEvent.click(controls().edit);
-    fireEvent.click(controls().save);
+  it("leaves Shift+Enter available for a new line and ignores empty answers", () => {
+    const { input, send } = renderForm();
+    fireEvent.change(input, { target: { value: "Primeira linha" } });
+    expect(fireEvent.keyDown(input, { key: "Enter", shiftKey: true })).toBe(true);
+    expect(input.value).toBe("Primeira linha");
+    fireEvent.change(input, { target: { value: "   " } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(send.disabled).toBe(true);
+    expect(mocks.turn).not.toHaveBeenCalled();
+  });
 
-    await waitFor(() => {
-      expect(saveTenantConfigActionMock).toHaveBeenCalledWith({
-        ...initialConfig,
-        market: "edited-market",
-      });
-      expect(refreshMock).toHaveBeenCalledTimes(1);
+  it("focuses the answer when the empty area beside the send button is clicked", () => {
+    const { input, send } = renderForm();
+    fireEvent.click(send.parentElement!);
+    expect(document.activeElement).toBe(input);
+    expect(mocks.turn).not.toHaveBeenCalled();
+  });
+
+  it("retains a generated summary on save failure and retries without regenerating", async () => {
+    mocks.save.mockRejectedValueOnce(new Error("offline"));
+    const { input, send, save } = renderForm();
+    fireEvent.change(input, { target: { value: "Software de logística." } });
+    fireEvent.click(send);
+    await waitFor(() => expect(save.disabled).toBe(false));
+    fireEvent.click(save);
+    await screen.findByRole("alert");
+    expect(mocks.refresh).not.toHaveBeenCalled();
+    await waitFor(() => expect(save.disabled).toBe(false));
+    fireEvent.click(save);
+    await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
+    expect(mocks.turn).toHaveBeenCalledTimes(1);
+    expect(mocks.save.mock.calls).toEqual([[draft], [draft]]);
+  });
+
+  it("continues beyond the request limit with compact context while keeping the full visible history", async () => {
+    const incompleteDraft = { ...draft, commonObjections: null };
+    mocks.turn.mockResolvedValue({ ...turn, draft: incompleteDraft, deferredFields: ["commonObjections"] });
+    const { input, send, save } = renderForm();
+    for (let index = 0; index < 21; index += 1) {
+      fireEvent.change(input, { target: { value: `Informação ${index}` } });
+      fireEvent.click(send);
+      await waitFor(() => expect(input.value).toBe(""));
+      await waitForComposerReady(input);
+    }
+    fireEvent.change(input, { target: { value: "Agora o valor é 5000 reais." } });
+    expect(send.disabled).toBe(false);
+    expect(save.disabled).toBe(true);
+    fireEvent.click(send);
+    await waitFor(() => expect(input.value).toBe(""));
+    await waitForComposerReady(input);
+    expect(screen.getByText("Informação 0")).toBeTruthy();
+    expect(mocks.turn).toHaveBeenLastCalledWith({
+      confirmedDraft: incompleteDraft,
+      confirmedDeferredFields: ["commonObjections"],
+      messages: expect.arrayContaining([{ role: "user", content: "Agora o valor é 5000 reais." }]),
     });
+    const sentMessages = mocks.turn.mock.calls.at(-1)?.[0].messages;
+    expect(sentMessages).toHaveLength(41);
+    expect(sentMessages[0].role).toBe("user");
+    expect(sentMessages.at(-1).role).toBe("user");
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
 
-    saveTenantConfigActionMock.mockResolvedValue({ ok: false, error: "failed" });
-    fireEvent.click(controls().save);
-
-    await waitFor(() => {
-      expect(saveTenantConfigActionMock).toHaveBeenCalledTimes(2);
-    });
-    expect(refreshMock).toHaveBeenCalledTimes(1);
+  it("also compacts automatically when the total text budget is reached", async () => {
+    const { input, send } = renderForm();
+    for (let index = 0; index < 5; index += 1) {
+      fireEvent.change(input, { target: { value: "a".repeat(4000) } });
+      fireEvent.click(send);
+      await waitFor(() => expect(input.value).toBe(""));
+      await waitForComposerReady(input);
+    }
+    fireEvent.change(input, { target: { value: "b".repeat(4000) } });
+    expect(send.disabled).toBe(false);
+    fireEvent.click(send);
+    await waitFor(() => expect(input.value).toBe(""));
+    await waitForComposerReady(input);
+    const sentMessages = mocks.turn.mock.calls.at(-1)?.[0].messages;
+    expect(sentMessages.reduce((length: number, message: { content: string }) => length + message.content.length, 0)).toBeLessThanOrEqual(24000);
+    expect(sentMessages.at(-1)).toEqual({ role: "user", content: "b".repeat(4000) });
+    expect(mocks.save).not.toHaveBeenCalled();
   });
 });

@@ -78,17 +78,23 @@ aplicada:
 supabase/migrations/20260801003737_consolidated_baseline.sql
 supabase/migrations/20260801045440_remove_legacy_billing_and_align_ai_usage.sql
 supabase/migrations/20260811023337_harden_domain_mutations.sql
+supabase/migrations/20260906052559_personal_ai_usage_quota.sql
 ```
 
 A baseline cria dois enums e nove tabelas da aplicação, além de índices,
 triggers, políticas RLS e privilégios mínimos. O cadastro provisiona um tenant
-gratuito e o primeiro usuário como `admin`. O RPC `record_ai_usage` registra
-provider, modelo, tokens, TTFB e custo técnico estimado sem limitar simulações.
+gratuito e o primeiro usuário como `admin`. O consumo registra provider, modelo,
+tokens, TTFB e custo técnico estimado, respeitando o limite mensal pessoal quando definido.
 
 A migration incremental remove tabelas, colunas, enum e funções remanescentes
 de Stripe, assinatura e créditos, preservando tenants, usuários, configuração,
 jornada, sessões e telemetria. Ela também substitui a assinatura antiga de
 `record_ai_usage` pela versão gratuita usada pela aplicação.
+
+A migration de cota pessoal adiciona limite mensal por usuário, admissão
+transacional antes de chamadas de IA, conciliação idempotente do consumo real e
+o relatório pessoal exibido no Perfil. Ela deve ser aplicada depois das três
+migrations anteriores.
 
 RLS permanece habilitado e forçado em todas as tabelas públicas. Clientes
 autenticados leem suas evidências, mas não recebem escrita direta nas tabelas de
@@ -141,7 +147,7 @@ npm run build
 
 `test:e2e` valida a landing em desktop e mobile no modo demo isolado.
 `test:authenticated` usa a interface contra o Supabase real para validar
-autenticação, configuração do tenant, TAM, Nível 0 sem IA, CRM, loop anti-chute,
+autenticação, configuração do tenant, Perfil, Nível 0 sem IA, CRM, loop anti-chute,
 uso técnico de IA e export acadêmico. Ele observa apenas o SSE da simulação como
 contrato HTTP interno e força o fallback determinístico para não chamar
 provedores externos. `test:coverage` gera `coverage/coverage-final.json`, usado
@@ -154,5 +160,5 @@ como entrada da análise Fallow.
 - `/dashboard`: analytics gerencial
 - `/dashboard/configuracao`: configuração comercial do tenant
 - `/sdr`: simulador com chat, paciência, CRM e boss fights
-- `/validacao-tam`: questionário acadêmico TAM
+- `/perfil`: dados pessoais, senha e consumo individual de IA
 - `/api/admin/exports/academic?format=json|csv`: export acadêmico protegido

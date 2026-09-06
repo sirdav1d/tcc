@@ -1,4 +1,5 @@
 import { getLevel } from "@/helpers/game/levels";
+import { SALES_FRAMEWORK } from "@/constants/sales-framework";
 import type { SimulationPersonaContext } from "@/helpers/game/personas";
 import type {
   GameLevelId,
@@ -41,7 +42,8 @@ export function buildSimulationSystemPrompt(input: {
     `Fase atual: ${input.phase}`,
     `Habilidades avaliadas: ${level.evaluatedSkills.join(", ")}`,
     `CRM obrigatório nesta fase/nível: ${level.crmRequired ? "sim" : "não"}`,
-    `Framework comercial: ${input.tenantConfig.salesFramework}`,
+    `Framework comercial obrigatório: ${SALES_FRAMEWORK} — orçamento, autoridade, necessidade e prazo.`,
+    "BANT é um mapa de evidências, não uma ordem rígida de perguntas. Aprofunde a habilidade do nível sem exigir todos os critérios de uma vez. Orçamento desconhecido e cargo alto não comprovam qualificação; nunca invente evidências.",
     `ICP: ${input.tenantConfig.idealCustomerProfile}`,
     `Dores do produto: ${input.tenantConfig.productPainPoints.join(", ")}`,
     `Objeções comuns: ${input.tenantConfig.commonObjections.join(", ")}`,

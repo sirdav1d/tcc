@@ -19,6 +19,16 @@ describe("analytics source rows", () => {
       ],
       aiUsage: [
         {
+          session_id: "marker-row",
+          related_session_id: "session-1",
+          provider: "accounting-marker",
+          model: "simulation-commit",
+          prompt_tokens: 0,
+          completion_tokens: 0,
+          estimated_cost_usd: "0",
+          ttfb_ms: null,
+        },
+        {
           session_id: "session-1",
           provider: "groq",
           model: "model-1",

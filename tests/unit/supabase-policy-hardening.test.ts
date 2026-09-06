@@ -13,6 +13,9 @@ const migrations = migrationFiles.map((file) => ({
 const hardeningMigration =
   migrations.find(({ file }) => file.endsWith("_harden_domain_mutations.sql"))
     ?.sql ?? "";
+const personalUsageMigration =
+  migrations.find(({ file }) => file.endsWith("_personal_ai_usage_quota.sql"))
+    ?.sql ?? "";
 const allMigrations = migrations.map(({ sql }) => sql).join("\n");
 
 const protectedTables = [
@@ -26,7 +29,9 @@ const protectedTables = [
 ];
 
 const applicationTables = [
+  "ai_generation_attempts",
   "ai_usage",
+  "personal_ai_limits",
   "simulation_sessions",
   "tam_responses",
   "telemetry_xapi",
@@ -36,6 +41,15 @@ const applicationTables = [
   "user_journey",
   "users",
   "waitlist_signups",
+];
+
+const personalUsageFunctions = [
+  "update_personal_ai_limit",
+  "admit_ai_attempt",
+  "mark_ai_attempt_uncertain",
+  "cancel_uninvoked_ai_attempt",
+  "settle_ai_attempt",
+  "personal_ai_usage_report",
 ];
 
 function tablesWithRlsMode(mode: "enable" | "force") {
@@ -65,6 +79,27 @@ describe("hardening das policies Supabase", () => {
   it("mantém RLS habilitada e forçada para todas as tabelas públicas", () => {
     expect(tablesWithRlsMode("enable")).toEqual(applicationTables);
     expect(tablesWithRlsMode("force")).toEqual(applicationTables);
+  });
+
+  it("mantém tabelas e RPCs de consumo pessoal exclusivas da service_role", () => {
+    expect(personalUsageMigration).toMatch(
+      /revoke all on public\.personal_ai_limits, public\.ai_generation_attempts from public, anon, authenticated/i
+    );
+    expect(personalUsageMigration).toMatch(
+      /grant all on public\.personal_ai_limits, public\.ai_generation_attempts to service_role/i
+    );
+
+    for (const functionName of personalUsageFunctions) {
+      expect(personalUsageMigration).toMatch(
+        new RegExp(`revoke all on function public\\.${functionName}\\([\\s\\S]*?\\)\\s+from public, anon, authenticated`, "i")
+      );
+      expect(personalUsageMigration).toMatch(
+        new RegExp(`grant execute on function public\\.${functionName}\\([\\s\\S]*?\\)\\s+to service_role`, "i")
+      );
+    }
+
+    expect(personalUsageMigration).not.toMatch(/security definer/i);
+    expect(personalUsageMigration).toMatch(/security invoker set search_path = ''/i);
   });
 
   it("revoga mutações diretas authenticated nas tabelas de domínio e evidência", () => {

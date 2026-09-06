@@ -10,7 +10,7 @@ const actor: CurrentActor = {
 };
 
 const payload = {
-  salesFramework: "SPIN Selling",
+  salesFramework: "BANT" as const,
   idealCustomerProfile: "Empresas SaaS B2B com 10 a 50 SDRs",
   productPainPoints: ["Rampagem lenta", "Baixa padronização"],
   commonObjections: ["Sem budget", "Ja treinamos internamente"],

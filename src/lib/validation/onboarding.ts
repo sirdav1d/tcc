@@ -1,6 +1,41 @@
 import { z } from "zod";
+import {
+  TENANT_CONFIG_MAX_CONVERSATION_LENGTH, TENANT_CONFIG_MAX_MESSAGES,
+  TENANT_CONFIG_MAX_MESSAGE_LENGTH, TENANT_CONFIG_SUMMARY_FIELDS,
+} from "@/constants/tenant-config";
 
-export const onboardingExtractionPayloadSchema = z.object({
-  description: z.string().trim().min(20).max(8_000),
-  persist: z.boolean().default(true),
+const contextText = z.string().trim().min(2).max(1200);
+const contextList = z.array(contextText).min(1).max(12).nullable();
+
+export const tenantConfigDraftSchema = z.strictObject({
+  market: contextText.nullable(),
+  idealCustomerProfile: z.string().trim().min(10).max(1200).nullable(),
+  productPainPoints: contextList.describe("Problemas que o cliente tem e que o produto ou serviço resolve. Não incluir dificuldades para comprar esta oferta, como preço do produto acima do orçamento; essas pertencem a commonObjections."),
+  commonObjections: contextList.describe("Motivos para o cliente adiar ou desistir da compra, como preço acima do orçamento. Uma resposta sobre o que dificulta a compra preenche este campo, nunca productPainPoints."),
+  averageTicket: z.number().finite().min(0).max(9_999_999_999.99).multipleOf(0.01).nullable(),
+  decisionCriteria: contextList.describe("Aspectos que o cliente compara ou leva em conta para escolher o produto ou fornecedor, não os problemas resolvidos pelo produto."),
 });
+
+const deferredFieldsSchema = z.array(tenantConfigDraftSchema.keyof()).max(TENANT_CONFIG_SUMMARY_FIELDS.length)
+  .describe("Somente campos que o usuário pediu explicitamente para deixar para depois ou pular. Não saber, ter dúvida ou ainda não ter informado NÃO adia um campo. Use [] quando não houver pedido explícito de adiamento.");
+const replySchema = z.string().trim().min(1).max(TENANT_CONFIG_MAX_MESSAGE_LENGTH)
+  .refine((reply) => (reply.match(/\?/g) ?? []).length <= 1, "A resposta deve conter no máximo uma pergunta.");
+
+export const tenantConfigExtractionSchema = z.strictObject({
+  draft: tenantConfigDraftSchema,
+  deferredFields: deferredFieldsSchema,
+  reply: replySchema,
+});
+
+export const tenantConfigConversationSchema = z.strictObject({
+  confirmedDraft: tenantConfigDraftSchema.optional(),
+  confirmedDeferredFields: deferredFieldsSchema.optional(),
+  messages: z.array(z.strictObject({
+    role: z.enum(["user", "assistant"]),
+    content: z.string().trim().min(1).max(TENANT_CONFIG_MAX_MESSAGE_LENGTH),
+  })).min(1).max(TENANT_CONFIG_MAX_MESSAGES),
+}).refine(({ messages }) =>
+  messages.every((message, index) => message.role === (index % 2 === 0 ? "user" : "assistant"))
+  && messages.at(-1)?.role === "user"
+  && messages.reduce((length, message) => length + message.content.length, 0) <= TENANT_CONFIG_MAX_CONVERSATION_LENGTH
+);

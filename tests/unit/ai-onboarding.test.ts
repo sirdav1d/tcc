@@ -1,9 +1,16 @@
+import "./support/ai-quota-mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { tenantConfigPayload } from "./support/tenant-config";
+import { TENANT_CONFIG_MAX_MESSAGE_LENGTH } from "@/constants/tenant-config";
+import { tenantConfigExtractionSchema } from "@/lib/validation/onboarding";
 
-const liveConfig = {
-  ...tenantConfigPayload,
-  idealCustomerProfile: "Empresas B2B com uma operação comercial madura",
+const { salesFramework: _framework, ...draft } = tenantConfigPayload;
+void _framework;
+const messages = [{ role: "user" as const, content: "Vendemos software para transportadoras." }];
+const turn = {
+  draft: { ...draft, averageTicket: null },
+  deferredFields: [],
+  reply: "Posso esclarecer essa dúvida antes de avançarmos?",
 };
 
 afterEach(() => {
@@ -14,95 +21,79 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("extractTenantConfigFromText", () => {
-  it("uses the deterministic heuristic when live AI is disabled", async () => {
-    vi.stubEnv("AI_LIVE_MODE", "false");
-    const mocks = mockOnboardingAi({ credentials: false });
-    const { extractTenantConfigFromText } = await import("@/lib/ai/onboarding");
-
-    await expect(
-      extractTenantConfigFromText("SaaS com SPIN e contrato médio de 42000 para times de SDR")
-    ).resolves.toMatchObject({
-      salesFramework: "SPIN Selling",
-      averageTicket: 42000,
-      market: "SaaS B2B",
-    });
-    expect(mocks.generateText).not.toHaveBeenCalled();
-  });
-
-  it("uses the heuristic when live mode has no credentials", async () => {
-    vi.stubEnv("AI_LIVE_MODE", "true");
-    const mocks = mockOnboardingAi({ credentials: false });
-    const { extractTenantConfigFromText } = await import("@/lib/ai/onboarding");
-
-    await expect(extractTenantConfigFromText("Vendas consultivas")).resolves.toMatchObject({
-      salesFramework: "BANT consultivo",
-      averageTicket: 25000,
-      market: "Vendas consultivas B2B",
-    });
-    expect(mocks.generateText).not.toHaveBeenCalled();
-  });
-
-  it("returns the first successful structured live extraction", async () => {
-    vi.stubEnv("AI_LIVE_MODE", "true");
-    const mocks = mockOnboardingAi({
-      credentials: true,
-      candidates: [{ name: "groq/test", model: "groq-model" }],
-      results: [{ output: liveConfig }],
-    });
-    const { extractTenantConfigFromText } = await import("@/lib/ai/onboarding");
-
-    await expect(extractTenantConfigFromText("Descrição comercial")).resolves.toEqual(liveConfig);
-    expect(mocks.generateText).toHaveBeenCalledWith(
-      expect.objectContaining({ model: "groq-model", maxOutputTokens: 777 })
-    );
-    expect(mocks.outputObject).toHaveBeenCalledTimes(1);
-  });
-
-  it("tries later providers and falls back only after every live extraction fails", async () => {
-    vi.stubEnv("AI_LIVE_MODE", "true");
-    const mocks = mockOnboardingAi({
-      credentials: true,
-      candidates: [
-        { name: "groq/test", model: "groq-model" },
-        { name: "openrouter/test", model: "openrouter-model" },
-      ],
-      results: [new Error("Groq unavailable"), { output: liveConfig }],
-    });
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const { extractTenantConfigFromText } = await import("@/lib/ai/onboarding");
-
-    await expect(extractTenantConfigFromText("Descrição SaaS")).resolves.toEqual(liveConfig);
-    expect(mocks.generateText).toHaveBeenCalledTimes(2);
-    expect(errorSpy).toHaveBeenCalledWith(
-      "AI onboarding extraction failed with groq/test; trying fallback.",
-      expect.any(Error)
-    );
-  });
-});
-
-function mockOnboardingAi({
-  credentials,
-  candidates = [],
-  results = [],
-}: {
-  credentials: boolean;
-  candidates?: Array<{ name: string; model: string }>;
-  results?: Array<Error | { output: typeof liveConfig }>;
-}) {
-  const outputObject = vi.fn(() => "schema");
+function mockAi(results: Array<unknown | Error> = [], candidates = ["openrouter/test"]) {
   const generateText = vi.fn(async () => {
     const result = results.shift();
     if (result instanceof Error) throw result;
-    return result;
+    return { output: result, usage: { inputTokens: 120, outputTokens: 80 } };
+  });
+  vi.doMock("ai", async (importOriginal) => ({
+    ...await importOriginal<typeof import("ai")>(), generateText,
+  }));
+  vi.doMock("@/lib/ai/model", () => ({
+    getLiveAiModels: () => candidates.map((name) => ({ name, model: name })),
+  }));
+  return generateText;
+}
+
+describe("configuration conversation AI", () => {
+  it("requires a bounded reply with no more than one question", () => {
+    expect(tenantConfigExtractionSchema.safeParse(turn).success).toBe(true);
+    expect(tenantConfigExtractionSchema.safeParse({ ...turn, reply: undefined }).success).toBe(false);
+    expect(tenantConfigExtractionSchema.safeParse({ ...turn, reply: "Uma dúvida? E outra?" }).success).toBe(false);
+    expect(tenantConfigExtractionSchema.safeParse({ ...turn, reply: "x".repeat(TENANT_CONFIG_MAX_MESSAGE_LENGTH + 1) }).success).toBe(false);
   });
 
-  vi.doMock("ai", () => ({ generateText, Output: { object: outputObject } }));
-  vi.doMock("@/lib/ai/model", () => ({
-    getAiMaxOutputTokens: vi.fn(() => 777),
-    getLiveAiModels: vi.fn(() => candidates),
-    hasLiveAiCredentials: vi.fn(() => credentials),
-  }));
+  it("returns the validated generated reply without replacing a doubt with a fixed server question", async () => {
+    vi.stubEnv("AI_LIVE_MODE", "true");
+    const generate = mockAi([turn]);
+    const { generateTenantConfigTurn } = await import("@/lib/ai/onboarding");
+    const result = await generateTenantConfigTurn({ baseline: draft, messages });
+    expect(result).toMatchObject({ ok: true, draft: turn.draft, reply: turn.reply });
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(result.usage).toHaveLength(1);
+  });
 
-  return { generateText, outputObject };
-}
+  it.each(["disabled", "missing-credentials"])("does not fabricate a configuration when %s", async (mode) => {
+    vi.stubEnv("AI_LIVE_MODE", mode === "disabled" ? "false" : "true");
+    const generate = mockAi([], mode === "disabled" ? ["openrouter/test"] : []);
+    const { generateTenantConfigTurn } = await import("@/lib/ai/onboarding");
+    const result = await generateTenantConfigTurn({ baseline: draft, messages });
+    expect(result).toMatchObject({ ok: false, usage: [] });
+    expect(result).not.toHaveProperty("draft");
+    expect(generate).not.toHaveBeenCalled();
+  });
+
+  it("preserves unknown fields and returns a validated conversational draft without a methodology choice", async () => {
+    vi.stubEnv("AI_LIVE_MODE", "true");
+    const generate = mockAi([turn]);
+    const { generateTenantConfigTurn } = await import("@/lib/ai/onboarding");
+    const result = await generateTenantConfigTurn({ baseline: draft, messages });
+    expect(result).toMatchObject({ ok: true, draft: turn.draft, reply: expect.any(String) });
+    expect(result).toHaveProperty("deferredFields", []);
+    expect(result).not.toHaveProperty("draft.salesFramework");
+    expect(generate).toHaveBeenCalledWith(expect.objectContaining({
+      prompt: JSON.stringify({ baseline: draft, messages }), system: expect.any(String),
+      maxRetries: 0, abortSignal: expect.any(AbortSignal),
+    }));
+    expect(result.usage).toEqual([expect.objectContaining({ model: "openrouter/test", promptTokens: 120, completionTokens: 80 })]);
+  });
+
+  it("tries the existing next provider after invalid output without leaking raw provider errors", async () => {
+    vi.stubEnv("AI_LIVE_MODE", "true");
+    const generate = mockAi([{ ...turn, draft: { ...draft, salesFramework: "SPIN" } }, turn], ["provider/one", "provider/two"]);
+    const { generateTenantConfigTurn } = await import("@/lib/ai/onboarding");
+    expect(await generateTenantConfigTurn({ baseline: draft, messages })).toMatchObject({ ok: true, draft: turn.draft });
+    expect(generate).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops on unknown usage without substituting a profile or invoking fallback", async () => {
+    vi.stubEnv("AI_LIVE_MODE", "true");
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const generate = mockAi([new Error("secret-key-and-company-data"), { ...turn, deferredFields: ["unknown-field"] }], ["provider/one", "provider/two"]);
+    const { generateTenantConfigTurn } = await import("@/lib/ai/onboarding");
+    await expect(generateTenantConfigTurn({ baseline: draft, messages })).rejects.toMatchObject({ code: "ai-usage-pending" });
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(errorLog).not.toHaveBeenCalled();
+  });
+});

@@ -1,6 +1,7 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import SdrPage from "@/app/(private)/sdr/page";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
 import { createInitialJourney } from "@/helpers/game/pedagogy";
 import type { UserJourney } from "@/types/domain";
@@ -37,6 +38,7 @@ const levelZeroCompletionCases: Array<{
 describe("SDR page level zero shell", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubGlobal("matchMedia", vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
     mocks.requirePageActor.mockResolvedValue({
       user: demoUsers[1],
       tenant: demoTenant,
@@ -48,6 +50,7 @@ describe("SDR page level zero shell", () => {
 
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   it.each(levelZeroCompletionCases)(
@@ -61,7 +64,7 @@ describe("SDR page level zero shell", () => {
       });
 
       expect(
-        screen.getByRole("dialog", { name: "Boas-vindas ao treino SDR" })
+        screen.getByRole("dialog", { name: "Qual é o papel de um SDR?" })
       ).toBeTruthy();
       expect(document.body.textContent).not.toContain("Serious Game SDR");
       expect(document.body.textContent).not.toContain("Arena de treino SDR");
@@ -83,10 +86,12 @@ describe("SDR page level zero shell", () => {
     expect(document.body.textContent).toContain("Arena de treino SDR");
     expect(document.body.textContent).toContain("Lead virtual");
     expect(document.body.textContent).toContain("Nível 1: Triagem");
+    expect(within(screen.getByRole("banner")).getByRole("heading", { level: 1 })).toBeTruthy();
+    expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
   });
 });
 
 async function renderSdrPage(journey: UserJourney) {
   mocks.getOrCreateUserJourney.mockResolvedValueOnce(journey);
-  render(await SdrPage());
+  render(<TooltipProvider>{await SdrPage()}</TooltipProvider>);
 }

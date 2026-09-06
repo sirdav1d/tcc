@@ -18,6 +18,7 @@ const allowedXapiVerbIds = [
   "cleared-crm-field",
   "scheduled-closer-meeting",
   "answered-flashcard",
+  "reviewed-flashcard",
   "completed-level-zero",
 ] as const;
 
@@ -77,7 +78,7 @@ export type XapiStatement = z.infer<typeof xapiStatementSchema>;
 export function createXapiStatement(input: {
   tenantId: string;
   userId: string;
-  sessionId: string;
+  sessionId?: string;
   actorName: string;
   verbId: string;
   verbDisplay: string;

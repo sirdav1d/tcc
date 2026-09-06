@@ -2,8 +2,10 @@
 
 import { revalidatePath } from "next/cache";
 import { INITIAL_LEAD_PATIENCE } from "@/constants/game";
+import { SALES_FRAMEWORK } from "@/constants/sales-framework";
 import { LEVELS } from "@/helpers/game/levels";
-import { LEVEL_ZERO_FLASHCARDS, LEVEL_ZERO_MATCHES } from "@/helpers/game/level-zero";
+import { LEVEL_ZERO_FLASHCARDS, LEVEL_ZERO_MATCHES, LEVEL_ZERO_METHODOLOGY_CARDS } from "@/constants/level-zero";
+import { hasReviewedLearningCards, scoreLevelZeroMatches } from "@/helpers/game/level-zero";
 import { completeLevelZeroJourney } from "@/helpers/game/pedagogy";
 import {
   actionErrorResult,
@@ -24,7 +26,7 @@ export async function completeLevelZeroAction(input: unknown) {
   if (!parsed.success) return actionValidationError(parsed.error);
 
   if (!isLevelZeroComplete(parsed.data)) {
-    return { ok: false as const, error: "Nível 0 exige revisar todos os fundamentos e acertar o matching." };
+    return { ok: false as const, error: "Revise os fundamentos e resolva as situações da prática para concluir o Nível 0." };
   }
 
   try {
@@ -36,7 +38,7 @@ export async function completeLevelZeroAction(input: unknown) {
     }
 
     const nextJourney = completeLevelZeroJourney(journey);
-    const telemetry = buildLevelZeroTelemetry(actor, parsed.data.sessionId, parsed.data.matchScore);
+    const telemetry = buildLevelZeroTelemetry(actor, parsed.data.sessionId, scoreLevelZeroMatches(parsed.data.answers));
     const persistence = await completeLevelZero({
       tenantId: actor.tenant.id,
       userId: actor.user.id,
@@ -92,12 +94,14 @@ export async function setPhaseAction(input: unknown) {
 }
 
 function isLevelZeroComplete(input: {
-  flashcardsReviewed: number;
-  matchScore: number;
+  reviewedDiscCards: string[];
+  reviewedMethodologyCards: string[];
+  answers: Record<string, string>;
 }) {
   return (
-    input.flashcardsReviewed === LEVEL_ZERO_FLASHCARDS.length &&
-    input.matchScore === LEVEL_ZERO_MATCHES.length
+    hasReviewedLearningCards(input.reviewedDiscCards, LEVEL_ZERO_FLASHCARDS) &&
+    hasReviewedLearningCards(input.reviewedMethodologyCards, LEVEL_ZERO_METHODOLOGY_CARDS) &&
+    scoreLevelZeroMatches(input.answers) === LEVEL_ZERO_MATCHES.length
   );
 }
 
@@ -129,15 +133,13 @@ function buildLevelZeroTelemetry(
       userId: actor.user.id,
       sessionId,
       actorName: actor.user.fullName,
-      verbId: "answered-flashcard",
-      verbDisplay: "respondeu flashcard",
+      verbId: "reviewed-flashcard",
+      verbDisplay: "revisou flashcard",
       objectId: `level-0-flashcard-${flashcard.id}`,
       objectName: `Flashcard Nível 0: ${flashcard.title}`,
       levelId: 0,
       phase: "warmup",
-      success: true,
-      score: 1,
-      extensions: { flashcardId: flashcard.id, aiUsed: false },
+      extensions: { flashcardId: flashcard.id, assessmentAiUsed: false },
     })
   );
   const completion = createXapiStatement({
@@ -157,8 +159,11 @@ function buildLevelZeroTelemetry(
       flashcardsReviewed: LEVEL_ZERO_FLASHCARDS.length,
       matchScore,
       matchTotal: LEVEL_ZERO_MATCHES.length,
+      methodology: SALES_FRAMEWORK,
+      evidenceVersion: "level-zero-bant-v1",
+      crmPracticed: true,
       initialPatience: INITIAL_LEAD_PATIENCE,
-      aiUsed: false,
+      assessmentAiUsed: false,
     },
   });
 

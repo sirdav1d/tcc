@@ -1,182 +1,79 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { LevelZeroWorkspace } from "@/components/simulation/level-zero-workspace";
+import { levelZeroEvidence } from "./support/level-zero";
+import { logisticsExample } from "./support/level-zero-examples";
 
-const { confettiCreateMock, confettiInstanceMock } = vi.hoisted(() => ({
-  confettiCreateMock: vi.fn(),
-  confettiInstanceMock: Object.assign(vi.fn(() => Promise.resolve()), {
-    reset: vi.fn(),
-  }),
+vi.mock("@/actions/onboarding", () => ({ prepareLevelZeroExamplesAction: vi.fn(async () => ({ ok: true, example: logisticsExample })) }));
+
+vi.mock("canvas-confetti", () => ({
+  default: Object.assign(vi.fn(), { create: () => Object.assign(vi.fn(), { reset: vi.fn() }) }),
 }));
 
-vi.mock("canvas-confetti", () => {
-  const confettiMock = Object.assign(vi.fn(() => Promise.resolve()), {
-    create: confettiCreateMock,
-  });
-  confettiCreateMock.mockReturnValue(confettiInstanceMock);
-
-  return {
-    default: confettiMock,
-  };
-});
-
-describe("LevelZeroWorkspace onboarding dialog", () => {
-  beforeEach(() => {
-    confettiCreateMock.mockClear();
-    confettiInstanceMock.mockClear();
-    confettiInstanceMock.reset.mockClear();
-  });
-
-  it("guides level zero through SDR, DiSC, CRM, lead form and tenant methodology", async () => {
-    render(
-      <LevelZeroWorkspace
-        onComplete={vi.fn()}
-        salesFramework="SPIN + BANT adaptado"
-      />
-    );
-
-    const sdrDialog = screen.getByRole("dialog", {
-      name: "Boas-vindas ao treino SDR",
-    });
-    expect(within(sdrDialog).getByText("Qual é o papel de um SDR?")).toBeTruthy();
-    expect(
-      within(sdrDialog).getByText(/avance no seu ritmo/i)
-    ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /DiSC D/ })).toBeNull();
-    expect(document.body.textContent).not.toContain("Fundamentos do SDR");
-    expect(document.body.textContent).not.toContain("CRM de passagem");
-
-    fireEvent.click(within(sdrDialog).getByRole("button", { name: "Avançar" }));
-
-    const discDialog = screen.getByRole("dialog", {
-      name: "Leia o jeito do lead",
-    });
-    expect(within(discDialog).getByText("O que é DiSC?")).toBeTruthy();
-    expect(within(discDialog).getByRole("button", { name: "Voltar" })).toBeTruthy();
-
-    fireEvent.click(within(discDialog).getByRole("button", { name: "Voltar" }));
-    expect(
-      screen.getByRole("dialog", { name: "Boas-vindas ao treino SDR" })
-    ).toBeTruthy();
-
+describe("LevelZeroWorkspace onboarding", () => {
+  it("requires CRM practice and corrected answers before offering level one", async () => {
+    render(<LevelZeroWorkspace onComplete={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Preparar meu treino" }));
+    await screen.findByRole("button", { name: "Avançar" });
     fireEvent.click(screen.getByRole("button", { name: "Avançar" }));
-
+    fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Avançar" }));
     fireEvent.click(screen.getByRole("button", { name: "Ver perfis DiSC" }));
 
-    const cardsDialog = screen.getByRole("dialog", {
-      name: "Quatro perfis para orientar sua abordagem",
-    });
-    expect(within(cardsDialog).getByRole("button", { name: "Voltar" })).toBeTruthy();
-
-    fireEvent.click(within(cardsDialog).getByRole("button", { name: "Voltar" }));
-    expect(screen.getByRole("dialog", { name: "Leia o jeito do lead" })).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: "Ver perfis DiSC" }));
-
-    const reviewedCardsDialog = screen.getByRole("dialog", {
-      name: "Quatro perfis para orientar sua abordagem",
-    });
-    const crmButton = within(reviewedCardsDialog).getByRole("button", {
-      name: "Continuar para o CRM",
-    });
-
-    const flipCards = within(reviewedCardsDialog).getAllByTestId("disc-flip-card");
-    expect(flipCards).toHaveLength(4);
-    for (const flipCard of flipCards) {
-      expect(flipCard.className).toContain("min-h-72");
-      expect(flipCard.className).toContain("overflow-hidden");
-    }
+    const crmButton = screen.getByRole("button", { name: /CRM/ });
     expect(crmButton).toHaveProperty("disabled", true);
-
-    const firstDiscCard = within(reviewedCardsDialog).getByRole("button", {
-      name: "DiSC D",
-    });
-    expect(firstDiscCard.getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(firstDiscCard);
-    expect(firstDiscCard.getAttribute("aria-pressed")).toBe("true");
-    fireEvent.click(firstDiscCard);
-    expect(firstDiscCard.getAttribute("aria-pressed")).toBe("false");
-    fireEvent.click(firstDiscCard);
-
-    for (const profile of ["DiSC I", "DiSC S", "DiSC C"]) {
-      fireEvent.click(
-        within(reviewedCardsDialog).getByRole("button", { name: profile })
-      );
-    }
-
+    const firstCard = screen.getByRole("button", { name: "DiSC D" });
+    fireEvent.click(firstCard);
+    expect(firstCard.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(firstCard);
+    expect(firstCard.getAttribute("aria-pressed")).toBe("false");
+    for (const card of screen.getAllByTestId("disc-flip-card").slice(1)) fireEvent.click(card);
     expect(crmButton).toHaveProperty("disabled", false);
     fireEvent.click(crmButton);
+    fireEvent.click(screen.getByRole("button", { name: "Ver formulário de lead" }));
 
-    const crmDialog = screen.getByRole("dialog", {
-      name: "CRM é memória da conversa",
-    });
-    expect(within(crmDialog).getByText("Por que preencher o CRM?")).toBeTruthy();
-    fireEvent.click(
-      within(crmDialog).getByRole("button", { name: "Ver formulário de lead" })
-    );
-
-    const leadFormDialog = screen.getByRole("dialog", {
-      name: "Cadastro simples de lead",
-    });
-    fireEvent.change(within(leadFormDialog).getByLabelText("Empresa"), {
-      target: { value: "Acme B2B" },
-    });
-    fireEvent.change(within(leadFormDialog).getByLabelText("Nome do lead"), {
-      target: { value: "Marina Alves" },
-    });
-    expect(within(leadFormDialog).getByDisplayValue("Acme B2B")).toBeTruthy();
-    fireEvent.click(
-      within(leadFormDialog).getByRole("button", {
-        name: "Continuar para metodologia",
-      })
-    );
-
-    const methodologyIntroDialog = screen.getByRole("dialog", {
-      name: "A Metodologia de vendas",
-    });
-    expect(
-      within(methodologyIntroDialog).getByText(/SPIN \+ BANT adaptado/)
-    ).toBeTruthy();
-    fireEvent.click(
-      within(methodologyIntroDialog).getByRole("button", {
-        name: "Ver mais",
-      })
-    );
-
-    const methodologyCardsDialog = screen.getByRole("dialog", {
-      name: "Aplicações do método",
-    });
-    const methodologyCards = within(methodologyCardsDialog).getAllByTestId(
-      "methodology-flip-card"
-    );
-    expect(methodologyCards).toHaveLength(6);
-    const reviewButton = within(methodologyCardsDialog).getByRole("button", {
-      name: "Concluir",
-    });
-    expect(reviewButton).toHaveProperty("disabled", true);
-
-    for (const card of methodologyCards) {
-      fireEvent.click(card);
+    expect(screen.getByRole("button", { name: "Próximo" })).toHaveProperty("disabled", true);
+    const values = Object.values(levelZeroEvidence.leadDraft);
+    for (const value of values) {
+      fireEvent.change(screen.getByRole("textbox"), { target: { value } });
+      fireEvent.click(screen.getByRole("button", { name: /Próximo|Revisar registro/ }));
     }
+    const methodologyButton = screen.getByRole("button", { name: "Continuar para metodologia" });
+    expect(methodologyButton).toHaveProperty("disabled", false);
+    fireEvent.click(methodologyButton);
+    fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    expect(screen.getByTestId("crm-review").textContent).toContain("Acme B2B");
+    fireEvent.click(screen.getByRole("button", { name: "Continuar para metodologia" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ver mais" }));
 
-    expect(reviewButton).toHaveProperty("disabled", false);
-    fireEvent.click(reviewButton);
+    const practiceButton = screen.getByRole("button", { name: "Praticar BANT" });
+    expect(practiceButton).toHaveProperty("disabled", true);
+    screen.getAllByTestId("methodology-flip-card").forEach((card) => fireEvent.click(card));
+    fireEvent.click(practiceButton);
 
-    const completionDialog = screen.getByRole("dialog", {
-      name: "Obrigado por concluir o Nível 0",
+    const finish = screen.getByRole("button", { name: "Concluir" });
+    expect(finish).toHaveProperty("disabled", true);
+    const questions = screen.getAllByRole("combobox");
+    Object.values(levelZeroEvidence.answers).forEach((answer, i) => {
+      fireEvent.change(questions[i], { target: { value: i === 0 ? "authority" : answer } });
     });
-    expect(
-      within(completionDialog).getByRole("button", { name: "Seguir para o Nível 1" })
-    ).toBeTruthy();
-    expect(confettiCreateMock).toHaveBeenCalledWith(
-      expect.any(HTMLCanvasElement),
-      expect.objectContaining({ resize: true, useWorker: false })
-    );
-    await waitFor(() => expect(confettiInstanceMock).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole("button", { name: "Conferir respostas" }));
+    expect(questions[0].getAttribute("aria-invalid")).toBe("true");
+    expect(questions[0].getAttribute("aria-describedby")).toBeTruthy();
+    expect(screen.getByRole("status")).toBeTruthy();
+    expect(finish).toHaveProperty("disabled", true);
 
-    fireEvent.click(within(completionDialog).getByRole("button", { name: "Voltar" }));
-    fireEvent.click(screen.getByRole("button", { name: "Concluir" }));
-    expect(confettiInstanceMock).toHaveBeenCalledTimes(1);
+    fireEvent.change(questions[0], { target: { value: "budget" } });
+    expect(finish).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: "Conferir respostas" }));
+    expect(questions[0].getAttribute("aria-invalid")).toBe("false");
+    expect(finish).toHaveProperty("disabled", false);
+    fireEvent.click(finish);
+
+    const completion = screen.getByRole("dialog");
+    expect(within(completion).getByRole("button", { name: "Seguir para o Nível 1" })).toHaveProperty("disabled", false);
+    fireEvent.click(within(completion).getByRole("button", { name: "Voltar" }));
+    fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "authority" } });
+    expect(screen.getByRole("button", { name: "Concluir" })).toHaveProperty("disabled", true);
   });
-
 });

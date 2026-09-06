@@ -54,6 +54,7 @@
 }
 
 :root {
+  --app-header-height: 3.5rem;
   --background: oklch(0.9945 0.0017 67.8);
   --foreground: oklch(0.1912 0.0637 261.76);
   --card: oklch(0.9858 0.0045 78.3);

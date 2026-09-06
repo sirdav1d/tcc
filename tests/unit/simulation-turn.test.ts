@@ -7,12 +7,20 @@ import {
 } from "@/lib/simulation/run-turn";
 import { buildSdrActor } from "./support/actors";
 import { buildJourney, buildSimulationEvaluation } from "./support/simulation";
+import { AiUsageError } from "@/lib/ai/usage-error";
 
 const sessionId = "11111111-1111-4111-8111-111111111111";
 const actor = buildSdrActor();
 
 describe("simulation turn", () => {
-  it("prepares independent reads together and commits every outcome in one RPC", async () => {
+  it("does not commit progress or patience when AI admission is denied", async () => {
+    const dependencies = createDependencies({ simulateLeadResponse: vi.fn().mockRejectedValue(new AiUsageError("ai-limit-reached")) });
+    const prepared = await prepareSimulationTurn({ actor, input: turnInput() }, dependencies);
+    if (prepared.kind !== "ready") throw new Error("Expected prepared input");
+    await expect(runSimulationTurn(prepared, dependencies)).rejects.toMatchObject({ code: "ai-limit-reached" });
+    expect(dependencies.commitSimulationOutcome).not.toHaveBeenCalled();
+  });
+  it("commits a deterministic outcome with session telemetry but no numerical AI usage", async () => {
     const dependencies = createDependencies();
     const prepared = await prepareSimulationTurn({ actor, input: turnInput() }, dependencies);
 
@@ -26,6 +34,9 @@ describe("simulation turn", () => {
     const result = await runSimulationTurn(prepared, dependencies);
 
     expect(result.kind).toBe("committed");
+    if (result.kind !== "committed") return;
+    expect(result.evaluation.modelUsed).toBe("deterministic-fallback");
+    expect(result.telemetry.length).toBeGreaterThan(0);
     expect(dependencies.commitSimulationOutcome).toHaveBeenCalledTimes(1);
     expect(dependencies.commitSimulationOutcome).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -34,7 +45,12 @@ describe("simulation turn", () => {
         sessionId,
         journey: expect.objectContaining({ currentLevel: 1 }),
         session: expect.objectContaining({ status: "active" }),
-        usage: expect.objectContaining({ model: "deterministic-fallback" }),
+        usage: expect.objectContaining({
+          provider: "accounting-marker",
+          prompt_tokens: 0,
+          completion_tokens: 0,
+          estimated_cost_usd: 0,
+        }),
         telemetry: expect.any(Array),
       })
     );

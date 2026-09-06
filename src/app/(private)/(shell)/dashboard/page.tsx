@@ -1,15 +1,9 @@
-import {
-  Activity,
-  Bot,
-  Download,
-  Gauge,
-  Timer,
-  Trophy,
-  type LucideIcon,
-} from "lucide-react";
+import { Activity, Download, Gauge, Trophy, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { AnalyticsCharts } from "@/components/admin/analytics-charts";
-import { parseAnalyticsDateRange } from "@/helpers/analytics/filters";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { parseAnalyticsDateRange, type AnalyticsDateRange } from "@/helpers/analytics/filters";
 import { requirePageActor } from "@/lib/auth/page-guard";
 import { getAnalyticsForActor } from "@/lib/supabase/store";
 
@@ -21,100 +15,22 @@ export default async function DashboardPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const actor = await requirePageActor("admin", "/dashboard");
-  const range = parseAnalyticsDateRange(await searchParams);
+  const params = await searchParams;
+  const range = parseAnalyticsDateRange(params);
   const analytics = await getAnalyticsForActor(actor, range);
-  const exportQuery = range.query ? `&${range.query}` : "";
-
-  const metrics: Array<{
-    label: string;
-    value: string | number;
-    icon: LucideIcon;
-  }> = [
+  const currentPeriod = typeof params.period === "string" ? params.period : !params.from && !params.to ? "7d" : undefined;
+  const learningMetrics: Array<{ label: string; value: string | number; icon: LucideIcon }> = [
     { label: "SDRs ativos", value: analytics.activeSdrs, icon: Activity },
-    {
-      label: "Retenção de paciência",
-      value: `${analytics.averagePatienceRetention}%`,
-      icon: Gauge,
-    },
+    { label: "Retenção de paciência", value: `${analytics.averagePatienceRetention}%`, icon: Gauge },
     { label: "Boss vencidos", value: `${analytics.bossWinRate}%`, icon: Trophy },
-    { label: "Tokens de IA", value: analytics.aiTokensUsed, icon: Bot },
-    {
-      label: "Custo por sessão",
-      value: formatUsd(analytics.averageCostPerSession),
-      icon: Bot,
-    },
-    { label: "TTFB p95", value: `${analytics.ttfbP95Ms} ms`, icon: Timer },
   ];
 
   return (
-      <main className="mx-auto w-full max-w-7xl px-4 py-8">
-        <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-sm text-muted-foreground">{actor.tenant.name}</p>
-            <h1 className="text-3xl font-semibold tracking-normal">
-              Learning analytics
-            </h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {range.label} de progresso, gaps e custo por sessão.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <PeriodLink href="/dashboard?period=7d" label="7d" />
-            <PeriodLink href="/dashboard?period=30d" label="30d" />
-            <PeriodLink href="/dashboard?period=90d" label="90d" />
-            {actor.demoMode ? (
-              <span className="rounded-md border bg-secondary px-3 py-1.5 text-sm">
-                Modo demo
-              </span>
-            ) : null}
-            <a
-              className="inline-flex h-9 items-center gap-2 rounded-md border bg-card px-3 text-sm"
-              href={`/api/admin/exports/academic?format=json${exportQuery}`}
-            >
-              <Download className="size-4" />
-              JSON
-            </a>
-            <a
-              className="inline-flex h-9 items-center gap-2 rounded-md border bg-card px-3 text-sm"
-              href={`/api/admin/exports/academic?format=csv${exportQuery}`}
-            >
-              <Download className="size-4" />
-              CSV
-            </a>
-          </div>
-        </div>
-
-        <form className="mb-6 flex flex-wrap items-end gap-3" method="get">
-          <label className="grid gap-1 text-sm font-medium">
-            De
-            <input
-              className="h-9 rounded-md border bg-background px-3 text-sm outline-none ring-ring/40 focus:ring-2"
-              defaultValue={range.from?.slice(0, 10)}
-              name="from"
-              type="date"
-            />
-          </label>
-          <label className="grid gap-1 text-sm font-medium">
-            Até
-            <input
-              className="h-9 rounded-md border bg-background px-3 text-sm outline-none ring-ring/40 focus:ring-2"
-              defaultValue={range.to?.slice(0, 10)}
-              name="to"
-              type="date"
-            />
-          </label>
-          <button
-            className="inline-flex h-9 items-center rounded-md border bg-card px-3 text-sm"
-            type="submit"
-          >
-            Aplicar período
-          </button>
-        </form>
-
-        <section className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-          {metrics.map((metric) => {
+      <main className="mx-auto w-full max-w-7xl px-4 py-6 lg:px-6">
+        <DashboardFilters range={range} currentPeriod={currentPeriod} />
+        <section className="mb-6 grid gap-3 sm:grid-cols-3">
+          {learningMetrics.map((metric) => {
             const Icon = metric.icon;
-
             return (
               <article className="rounded-lg border bg-card p-4" key={metric.label}>
                 <Icon className="mb-3 size-4 text-primary" />
@@ -124,45 +40,38 @@ export default async function DashboardPage({
             );
           })}
         </section>
-
         <AnalyticsCharts analytics={analytics} />
-
-        <section className="mt-6 rounded-lg border bg-card p-5">
-          <h2 className="mb-4 font-semibold">Gaps de competência</h2>
-          <div className="grid gap-3 md:grid-cols-4">
-            {analytics.gaps.map((gap) => (
-              <div className="rounded-md border bg-background p-4" key={gap.label}>
-                <p className="text-sm text-muted-foreground">{gap.label}</p>
-                <div className="mt-3 h-2 rounded bg-muted">
-                  <div
-                    className="h-2 rounded bg-primary"
-                    style={{ width: `${gap.value}%` }}
-                  />
-                </div>
-                <p className="mt-2 text-sm font-medium">{gap.value}% dos eventos</p>
-              </div>
-            ))}
-          </div>
-        </section>
       </main>
   );
 }
 
-function formatUsd(value: number) {
-  if (value <= 0) {
-    return "US$ 0";
-  }
-
-  return `US$ ${value.toFixed(value < 0.01 ? 4 : 2)}`;
-}
-
-function PeriodLink({ href, label }: { href: string; label: string }) {
+function DashboardFilters({ range, currentPeriod }: { range: AnalyticsDateRange; currentPeriod?: string }) {
+  const exportQuery = range.query ? `&${range.query}` : "";
   return (
-    <Link
-      className="inline-flex h-9 items-center rounded-md border bg-card px-3 text-sm"
-      href={href}
-    >
-      {label}
-    </Link>
+    <section aria-label="Filtros de analytics" className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b pb-5">
+      <form className="flex min-w-0 flex-wrap items-end gap-2" method="get" key={range.query}>
+        <label className="grid gap-1 text-xs font-medium text-muted-foreground">
+          De
+          <Input className="w-36 text-foreground" defaultValue={range.from?.slice(0, 10)} name="from" type="date" />
+        </label>
+        <label className="grid gap-1 text-xs font-medium text-muted-foreground">
+          Até
+          <Input className="w-36 text-foreground" defaultValue={range.to?.slice(0, 10)} name="to" type="date" />
+        </label>
+        <Button type="submit" variant="outline">Aplicar período</Button>
+      </form>
+      <div className="flex flex-wrap items-center gap-3">
+        <div aria-label="Períodos rápidos" className="flex items-center gap-1" role="group">
+          {["7d", "30d", "90d"].map((period) => (
+            <Button asChild key={period} variant={currentPeriod === period ? "default" : "outline"}>
+              <Link aria-current={currentPeriod === period ? "page" : undefined} href={`/dashboard?period=${period}`}>{period}</Link>
+            </Button>
+          ))}
+        </div>
+        <Button asChild variant="outline">
+          <a href={`/api/admin/exports/academic?format=csv${exportQuery}`}><Download aria-hidden className="size-4" />CSV</a>
+        </Button>
+      </div>
+    </section>
   );
 }

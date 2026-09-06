@@ -9,7 +9,7 @@ export type AnalyticsSources = {
     model: string;
     promptTokens: number;
     completionTokens: number;
-    estimatedCostUsd: number;
+    estimatedCostUsd: number | null;
     ttfbMs: number | null;
   }>;
   journeys: Array<{
@@ -118,12 +118,13 @@ export function buildLiveAnalyticsSnapshot(
     (sum, row) => sum + row.promptTokens + row.completionTokens,
     0
   );
-  const totalCost = sources.aiUsage.reduce(
-    (sum, row) => sum + row.estimatedCostUsd,
+  const sessionUsage = sources.aiUsage.filter((row) => row.sessionId);
+  const totalCost = sessionUsage.reduce(
+    (sum, row) => sum + (row.estimatedCostUsd ?? 0),
     0
   );
   const sessionCount = new Set(
-    sources.aiUsage.map((row) => row.sessionId).filter(Boolean)
+    sessionUsage.map((row) => row.sessionId)
   ).size;
   const usageTtfb = sources.aiUsage
     .map((row) => row.ttfbMs)

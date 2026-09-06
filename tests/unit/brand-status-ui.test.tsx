@@ -15,7 +15,6 @@ describe("brand status UI", () => {
 
   it("does not retain removed dead-code modules", () => {
     expect(existsSync("src/components/admin/operational-readiness-panel.tsx")).toBe(false);
-    expect(existsSync("src/components/ai-elements/conversation.tsx")).toBe(false);
     expect(existsSync("src/lib/telemetry/store.ts")).toBe(false);
   });
 });

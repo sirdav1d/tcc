@@ -4,7 +4,7 @@ import {
   MAX_CRM_FIELD_LENGTH,
   MAX_SIMULATION_MESSAGE_LENGTH,
 } from "@/constants/game";
-import { LEVEL_ZERO_FLASHCARDS, LEVEL_ZERO_MATCHES } from "@/helpers/game/level-zero";
+import { levelZeroEvidence } from "./support/level-zero";
 import {
   completeLevelZeroPayloadSchema,
   crmStateSchema,
@@ -72,8 +72,7 @@ describe("simulation validation", () => {
     const valid = completeLevelZeroPayloadSchema.safeParse({
       action: "complete-level-zero",
       sessionId,
-      flashcardsReviewed: LEVEL_ZERO_FLASHCARDS.length,
-      matchScore: LEVEL_ZERO_MATCHES.length,
+      ...levelZeroEvidence,
     });
 
     expect(valid.success).toBe(true);
@@ -84,8 +83,8 @@ describe("simulation validation", () => {
       completeLevelZeroPayloadSchema.safeParse({
         action: "complete-level-zero",
         sessionId,
-        flashcardsReviewed: LEVEL_ZERO_FLASHCARDS.length + 1,
-        matchScore: LEVEL_ZERO_MATCHES.length,
+        ...levelZeroEvidence,
+        reviewedDiscCards: [...levelZeroEvidence.reviewedDiscCards, "extra"],
       }).success
     ).toBe(false);
   });

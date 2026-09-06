@@ -2,12 +2,14 @@
 
 import { useRef, useState } from "react";
 import { parseSseBlock } from "@/helpers/sse";
+import { aiUsageErrorPayloadSchema } from "@/lib/validation/ai-usage";
+import type { AiUsageErrorPayload } from "@/types/ai-usage";
 import type { StreamState } from "@/types/simulation-ui";
 
 type StreamTerminal = "final" | "error" | null;
 
 type SimulationStreamHandlers<FinalPayload> = {
-  onError: (message: string, status: Extract<StreamState["status"], "error" | "interrupted">) => void;
+  onError: (message: string, status: Extract<StreamState["status"], "error" | "interrupted">, aiUsage?: AiUsageErrorPayload) => void;
   onFinal: (payload: FinalPayload) => void;
   onReplace: (text: string) => void;
   onToken: (text: string) => void;
@@ -30,10 +32,11 @@ export function useSimulationStream<FinalPayload>(
 
   function failStream(
     message: string,
-    status: Extract<StreamState["status"], "error" | "interrupted"> = "error"
+    status: Extract<StreamState["status"], "error" | "interrupted"> = "error",
+    aiUsage?: AiUsageErrorPayload
   ) {
-    setStreamState({ status, message });
-    handlers.onError(message, status);
+    setStreamState({ status, message, aiUsage });
+    handlers.onError(message, status, aiUsage);
   }
 
   function handleSseEvent(raw: string): StreamTerminal {
@@ -66,10 +69,12 @@ export function useSimulationStream<FinalPayload>(
     }
 
     if (parsed.event === "error") {
+      const aiUsage = aiUsageErrorPayloadSchema.safeParse(data.aiUsage);
       failStream(
         typeof data.error === "string"
           ? data.error
-          : "Falha ao persistir consumo da simulação."
+          : "Falha ao persistir consumo da simulação.", "error",
+        aiUsage.success ? aiUsage.data : undefined
       );
       return "error";
     }

@@ -1,3 +1,4 @@
+import "./support/ai-quota-mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
 import { INITIAL_LEAD_PATIENCE } from "@/constants/game";
@@ -10,14 +11,13 @@ import {
   evaluateSdrInput,
   resolveSimulationJourneyState,
 } from "@/helpers/game/pedagogy";
-import {
-  LEVEL_ZERO_MATCHES,
-  scoreLevelZeroMatches,
-} from "@/helpers/game/level-zero";
+import { LEVEL_ZERO_MATCHES } from "@/constants/level-zero";
+import { scoreLevelZeroMatches } from "@/helpers/game/level-zero";
 import { getCrmCompletenessPenalty } from "@/helpers/game/crm";
 import type { GameLevelId, SimulationInput } from "@/types/domain";
 
-vi.mock("ai", () => ({
+vi.mock("ai", async (original) => ({
+  ...await original<typeof import("ai")>(),
   generateText: vi.fn(async () => {
     throw new Error("generateText should not be called by simulator");
   }),
@@ -232,7 +232,7 @@ describe("pedagogical engine", () => {
     expect(evaluation.promptTokens).toBe(120);
     expect(evaluation.completionTokens).toBe(48);
     expect(evaluation.totalTokens).toBe(168);
-    expect(evaluation.estimatedCostUsd).toBe(0);
+    expect(evaluation.estimatedCostUsd).toBeUndefined();
     expect(evaluation.feedback).toBe(
       "investigue o impacto antes de sugerir solucao."
     );
@@ -300,7 +300,11 @@ describe("pedagogical engine", () => {
       .mockReturnValueOnce({
         partialOutputStream: emptyPartialOutputStream(),
         output: Promise.reject({ code: "invalid-structured-output" }),
-        totalUsage: Promise.resolve({}),
+        totalUsage: Promise.resolve({
+          inputTokens: 18,
+          outputTokens: 3,
+          totalTokens: 21,
+        }),
       } as never)
       .mockReturnValueOnce({
         partialOutputStream: repeatedPartialOutputStream(),
@@ -309,9 +313,9 @@ describe("pedagogical engine", () => {
           feedback: "Avaliação estruturada",
         }),
         totalUsage: Promise.resolve({
-          inputTokens: undefined,
-          outputTokens: undefined,
-          totalTokens: undefined,
+          inputTokens: 14,
+          outputTokens: 6,
+          totalTokens: 20,
         }),
       } as never);
 
@@ -322,9 +326,9 @@ describe("pedagogical engine", () => {
     expect(streamText).toHaveBeenCalledTimes(2);
     expect(evaluation).toMatchObject({
       modelUsed: "openrouter/openai/gpt-oss-20b:free",
-      promptTokens: undefined,
-      completionTokens: undefined,
-      totalTokens: undefined,
+      promptTokens: 14,
+      completionTokens: 6,
+      totalTokens: 20,
       estimatedCostUsd: 0,
     });
     expect(consoleError).toHaveBeenCalledWith(
@@ -419,7 +423,7 @@ describe("pedagogical engine", () => {
     }
   });
 
-  it("propagates provider cancellation instead of treating it as a model fallback", async () => {
+  it("propagates pending usage after provider cancellation instead of treating it as a model fallback", async () => {
     const { streamText } = await import("ai");
     const controller = new AbortController();
     const abortError = new DOMException("cancelled", "AbortError");
@@ -438,7 +442,7 @@ describe("pedagogical engine", () => {
       simulateLeadResponse(baseInput("Qual impacto essa dor causa hoje?"), {
         abortSignal: controller.signal,
       })
-    ).rejects.toBe(abortError);
+    ).rejects.toMatchObject({ code: "ai-usage-pending" });
     expect(streamText).toHaveBeenCalledOnce();
   });
 
