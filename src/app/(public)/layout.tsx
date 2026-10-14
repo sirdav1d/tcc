@@ -3,9 +3,9 @@ import { PublicHeader } from "@/components/layout/public-header";
 
 export default function PublicLayout({ children }: { children: ReactNode }) {
   return (
-    <>
+    <div className="header-offset">
       <PublicHeader />
       {children}
-    </>
+    </div>
   );
 }

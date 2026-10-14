@@ -18,7 +18,7 @@ export function PatienceBar({ value }: { value: number }) {
         <span className="rounded border bg-background px-2 py-0.5 text-xs text-muted-foreground">
           {state.label}
         </span>
-        <span className="font-mono">{clampedValue}%</span>
+        <span className="tabular-nums">{clampedValue}%</span>
       </div>
       <div
         aria-label="Paciência do lead"

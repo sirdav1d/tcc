@@ -56,7 +56,7 @@ export default function CardFlip({
                 </span>
                 <span className="mt-3 block font-medium">Clique para virar.</span>
               </span>
-              <span className="inline-flex items-center gap-1 text-brass">
+              <span className="inline-flex items-center gap-1 text-muted-foreground">
                 <RotateCw className="size-4" />
                 Virar card
               </span>

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import CardFlip from "@/components/ui/flip-card";
 import { LEVEL_ZERO_FLASHCARDS } from "@/helpers/game/level-zero";
+import { TrainingIllustration } from "@/components/brand/training-illustration";
 import type { LevelZeroProgress } from "@/hooks/use-level-zero-progress";
 
 export function DiscCardsStep({ progress }: { progress: LevelZeroProgress }) {
@@ -18,12 +19,12 @@ function SdrStep({ progress }: { progress: LevelZeroProgress }) {
   return (
     <>
       <StepHeader icon={<Target className="size-5" />} title="Boas-vindas ao treino SDR">
-        Antes de iniciar o seu treinamento, vamos começar entendendo o papel do SDR.
+        Boas conversas começam com escuta e boas perguntas.
       </StepHeader>
+      <TrainingIllustration className="mx-auto w-full max-w-60" kind="practice" sizes="240px" />
       <InformationBox title="Qual é o papel de um SDR?">
-        O SDR abre boas conversas. Ele escuta, entende o contexto, confirma se existe fit e registra o que o closer precisa saber para continuar com cuidado.
-        <br /><br />
-        Aqui você vai praticar perguntas melhores, leitura do lead e registro no CRM. Não precisa decorar. Leia, vire os cards e avance no seu ritmo.
+        Escutar, entender o contexto e registrar o que o closer precisa saber.
+        Aqui você pratica perguntas, leitura do lead e CRM, no seu&nbsp;ritmo.
       </InformationBox>
       <DialogActions onNext={() => progress.setStep("disc")} />
     </>
@@ -85,7 +86,7 @@ function DiscCards({ progress }: { progress: LevelZeroProgress }) {
 function StepHeader({ children, icon, title }: { children: ReactNode; icon?: ReactNode; title: string }) {
   return (
     <DialogHeader>
-      {icon ? <div className="mb-1 flex size-10 items-center justify-center rounded-lg border bg-primary/10 text-brass">{icon}</div> : null}
+      {icon ? <div className="mb-1 flex size-10 items-center justify-center rounded-lg border bg-primary/10 text-muted-foreground">{icon}</div> : null}
       <DialogTitle>{title}</DialogTitle>
       <DialogDescription>{children}</DialogDescription>
     </DialogHeader>
@@ -94,7 +95,7 @@ function StepHeader({ children, icon, title }: { children: ReactNode; icon?: Rea
 
 function InformationBox({ children, title }: { children: ReactNode; title: string }) {
   return (
-    <div className="space-y-3 rounded-lg border bg-background p-4">
+    <div className="flex flex-col gap-3 rounded-lg border bg-background p-4">
       <p className="text-sm font-semibold">{title}</p>
       <p className="text-sm leading-6 text-muted-foreground">{children}</p>
     </div>
@@ -123,9 +124,9 @@ function DialogActions({
 }
 
 function CardFront({ prompt, title }: { prompt: string; title: string }) {
-  return <span className="grid h-full content-between gap-3 overflow-hidden"><span><span className="block text-xs font-semibold uppercase text-muted-foreground">{title}</span><span className="mt-3 block font-medium leading-5">{prompt}</span></span><span className="text-sm text-brass">Clique para virar</span></span>;
+  return <span className="grid h-full content-between gap-3 overflow-hidden"><span><span className="block text-xs font-semibold uppercase text-muted-foreground">{title}</span><span className="mt-3 block font-medium leading-5">{prompt}</span></span><span className="text-sm text-muted-foreground">Clique para virar</span></span>;
 }
 
 function CardBack({ answer, title }: { answer: string; title: string }) {
-  return <span className="grid h-full content-between gap-3 overflow-hidden"><span><span className="block text-xs font-semibold uppercase text-muted-foreground">{title}</span><span className="mt-3 block font-medium leading-5">Como conduzir</span><span className="mt-3 block text-sm leading-5 text-muted-foreground">{answer}</span></span><span className="text-xs font-medium text-brass">Clique para voltar</span></span>;
+  return <span className="grid h-full content-between gap-3 overflow-hidden"><span><span className="block text-xs font-semibold uppercase text-muted-foreground">{title}</span><span className="mt-3 block font-medium leading-5">Como conduzir</span><span className="mt-3 block text-sm leading-5 text-muted-foreground">{answer}</span></span><span className="text-xs font-medium text-muted-foreground">Clique para voltar</span></span>;
 }

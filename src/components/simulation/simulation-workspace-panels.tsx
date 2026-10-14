@@ -232,7 +232,7 @@ export function SimulationCrm({ model }: { model: CrmModel }) {
   return (
     <aside className="rounded-lg border bg-card p-5">
       <div className="mb-4 flex items-center gap-2">
-        <ClipboardList className="size-5 text-brass" />
+        <ClipboardList className="size-5 text-muted-foreground" />
         <h2 className="font-semibold">CRM simulado</h2>
       </div>
       <div className="grid gap-3">

@@ -1,5 +1,5 @@
-const headlineOpening = "Prepare novos vendedores";
-const headlineEmphasis = "em menos tempo.";
+const headlineOpening = "Prepare seu time.";
+const headlineEmphasis = "Venda com confiança.";
 
 export const BRAND_CONTENT = {
   name: "",
@@ -9,7 +9,7 @@ export const BRAND_CONTENT = {
   headlineOpening,
   headlineEmphasis,
   supportingCopy:
-    "Treine com simulações de vendas, acompanhe o progresso e saiba quem está pronto para começar.",
+    "Simule conversas, pratique o CRM e acompanhe a evolução do seu\u00a0time.",
   buyer: "Diretor ou líder de Vendas B2B",
   archetype: "Sábio",
   personality: ["Clara", "Estratégica", "Confiável", "Prática"],

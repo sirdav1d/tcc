@@ -18,7 +18,7 @@ function MethodologyIntro({ progress, salesFramework }: { progress: LevelZeroPro
   return (
     <>
       <DialogHeader>
-        <div className="mb-1 flex size-10 items-center justify-center rounded-lg border bg-primary/10 text-brass"><ListChecks className="size-5" /></div>
+        <div className="mb-1 flex size-10 items-center justify-center rounded-lg border bg-primary/10 text-muted-foreground"><ListChecks className="size-5" /></div>
         <DialogTitle>A Metodologia de vendas</DialogTitle>
         <DialogDescription>Seu método de vendas é {salesFramework}.</DialogDescription>
       </DialogHeader>
@@ -68,9 +68,9 @@ function StepActions({ back, disabled, next, nextLabel }: { back: () => void; di
 }
 
 function MethodologyCardFront({ prompt }: { prompt: string }) {
-  return <span className="grid h-full content-between gap-3 overflow-hidden"><span><span className="mt-3 block font-medium leading-5 text-balance">{prompt}</span></span><span className="text-sm text-brass">Clique para virar</span></span>;
+  return <span className="grid h-full content-between gap-3 overflow-hidden"><span><span className="mt-3 block font-medium leading-5 text-balance">{prompt}</span></span><span className="text-sm text-muted-foreground">Clique para virar</span></span>;
 }
 
 function MethodologyCardBack({ answer, title }: { answer: string; title: string }) {
-  return <span className="grid h-full content-between gap-3 overflow-hidden"><span><span className="block text-xs font-semibold uppercase text-muted-foreground">{title}</span><span className="mt-3 block font-medium leading-5">Como aplicar</span><span className="mt-3 block text-sm leading-5 text-muted-foreground text-balance">{answer}</span></span><span className="text-xs font-medium text-brass">Clique para voltar</span></span>;
+  return <span className="grid h-full content-between gap-3 overflow-hidden"><span><span className="block text-xs font-semibold uppercase text-muted-foreground">{title}</span><span className="mt-3 block font-medium leading-5">Como aplicar</span><span className="mt-3 block text-sm leading-5 text-muted-foreground text-balance">{answer}</span></span><span className="text-xs font-medium text-muted-foreground">Clique para voltar</span></span>;
 }

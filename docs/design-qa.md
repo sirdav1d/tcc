@@ -2,7 +2,68 @@
 
 **final result: passed**
 
-## Escopo e evidência
+## Refinamento de 14/10/2026
+
+O refinamento atual aplica header fixo, menos texto, ilustrações originais,
+raios menores, ícones neutros e remoção da fonte mono e de tokens sem uso.
+Os registros a partir de “Aplicação inicial da referência” são históricos;
+esta seção descreve a implementação atual.
+
+- Header público: 80px no desktop e 112px no mobile; interno: 80px e 128px.
+  Conteúdo começa após a altura reservada. No desktop, a âncora de evidências
+  ficou a 104px do topo, abaixo do header de 80px. Navegação pública mobile
+  permaneceu contida em duas linhas mesmo em 320px.
+- Cards: 16px; campos e popovers: 12px; destaques e base do header: 20px.
+- Ilustrações transparentes de conversa, CRM e evolução aplicadas à landing;
+  conversa também aparece no acesso e no onboarding. Os três WebPs somam
+  271 KiB. Imagens responsivas carregaram corretamente por `next/image`;
+  no desktop de 1440px/DPR 1, o browser selecionou versões de 640px.
+- Fonte computada: Inter no corpo, Inter Tight nos títulos, pesos preservados.
+  Token mono ausente; números, código e dados usam sans.
+- Ícones computados: `#646463` em claro/amarelo e `#c6c6c1` em carvão.
+  Ícones do link atual e de CTAs amarelos usam o cinza escuro.
+- Landing e acesso têm copy reduzida; instruções, formulários e avaliação
+  acadêmica permanecem funcionais. O texto das perguntas TAM só recebeu
+  espaços inquebráveis para preservar as palavras finais na mesma linha.
+
+### Quebras e responsividade
+
+Inspeção das linhas renderizadas de títulos, parágrafos, labels, legendas,
+descrições e listas de dados, combinada com capturas do navegador:
+
+| Tela | Larguras CSS conferidas | Resultado |
+| --- | --- | --- |
+| Landing | 320, 390, 768, 1024, 1440px | Sem palavra órfã final ou overflow da página |
+| Acesso | 320, 390, 768, 1024, 1440px | Sem palavra órfã final ou overflow da página |
+| Dashboard | 320, 390, 768, 1024, 1440px | Sem palavra órfã final ou overflow da página |
+| Configuração | 320, 390, 768, 1024, 1440px | Sem palavra órfã final ou overflow da página |
+| TAM | 320, 390, 768, 1024, 1440px | Sem palavra órfã final ou overflow da página |
+| Onboarding inicial | 320px | Ilustração e controles visíveis; sem palavra órfã final |
+
+Correções motivadas pela inspeção: escala do hero em 320px, duas linhas
+estáveis no header público, reserva maior para navegação interna mobile,
+grade do dashboard com menos colunas em tablet e união das palavras finais
+nas perguntas TAM. Conteúdo dinâmico mantém `text-wrap: pretty`; textos de
+usuários e payloads não são modificados para fins de layout.
+
+### Capturas e validação
+
+Capturas atuais em `.codex/design-qa/`, ignoradas pelo Git:
+`refinement-desktop.png`, `refinement-desktop-full.png`,
+`refinement-mobile.png`, `refinement-evidence-desktop.png`,
+`refinement-config-mobile.png`, `refinement-tam-mobile.png` e
+`refinement-auth-mobile.png`.
+
+- Lint, TypeScript e build passaram após os ajustes finais.
+- 363 testes unitários passaram; 6 cenários E2E passaram em desktop e mobile.
+- O teste do onboarding cobre navegação, disponibilidade de controles,
+  revisão dos cards e preenchimento; assertions antigas de copy e CSS
+  foram removidas conforme `AGENTS.md`.
+- Prompts, caminhos e proveniência: [`illustrations.md`](illustrations.md).
+- Fallow e integrações reais não foram executados nesta tarefa visual.
+- `.env` preservado, nenhuma publicação ou commit.
+
+## Aplicação inicial da referência
 
 Aplicação da linguagem visual de Aelixa ao produto SDR existente, conforme
 `design.md`, preservando os fluxos do briefing e mantendo o nome indefinido.

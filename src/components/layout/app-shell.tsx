@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/button";
 
 export function AppShell({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <header className="page-container sticky top-0 z-30">
-        <div className="surface-inverted flex min-h-20 flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-b-[28px] px-5 py-4 md:flex-nowrap md:px-8">
+    <div className="header-offset min-h-screen bg-background text-foreground [--header-height:128px] md:[--header-height:80px]">
+      <header className="site-header page-container">
+        <div className="surface-inverted flex h-(--header-height) flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-b-xl px-5 py-4 md:flex-nowrap md:px-8">
           <Link aria-label="Página inicial" className="shrink-0" href="/">
             <BrandMark />
           </Link>
@@ -18,7 +18,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               Sair
             </Button>
           </form>
-          <div className="order-3 w-full overflow-x-auto md:order-2 md:w-auto md:flex-1 md:overflow-visible">
+          <div className="order-3 w-full min-w-0 overflow-x-auto md:order-2 md:w-auto md:flex-1">
             <AppNav />
           </div>
         </div>

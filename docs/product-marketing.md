@@ -38,7 +38,7 @@ sem evidência e não trocar os fatos técnicos do produto por linguagem de RH.
 
 ## Direção visual
 
-O sistema segue a referência Aelixa de `docs/design.md`: fundo claro quente,
+O sistema segue a referência [Aelixa](https://aelixa.webflow.io/): fundo claro quente,
 painéis em carvão, amarelo nas ações principais, tipografia Inter e Inter Tight.
 Aelixa é somente a referência visual. Os tokens e as adaptações para o produto
 estão documentados em `docs/design-system.md`.
@@ -46,7 +46,10 @@ estão documentados em `docs/design-system.md`.
 - Carvão: navegação, painéis de destaque e leitura principal.
 - Amarelo: ação principal e acentos em superfícies escuras.
 - Fundo claro: páginas e áreas de trabalho.
-- Raios: controles de 12px, superfícies de 24px e botões em formato de pílula.
+- Raios: controles de 12px, superfícies de 16px, destaques de 20px e botões em pílula.
+- Ilustrações de conversa, CRM e evolução substituem explicações longas,
+  sem personagens, avatares, textos embutidos ou métricas inventadas.
+- Ícones usam `muted-foreground`, com contraste ajustado à superfície.
 - Movimento: 300–400ms, respeitando redução de movimento.
 - Success, info, warning e destructive comunicam estado sem criar uma segunda
   identidade visual.

@@ -38,20 +38,17 @@ describe("LevelZeroWorkspace onboarding dialog", () => {
     const sdrDialog = screen.getByRole("dialog", {
       name: "Boas-vindas ao treino SDR",
     });
-    expect(within(sdrDialog).getByText("Qual é o papel de um SDR?")).toBeTruthy();
     expect(
-      within(sdrDialog).getByText(/avance no seu ritmo/i)
-    ).toBeTruthy();
+      within(sdrDialog).getByRole("button", { name: "Avançar" })
+    ).toHaveProperty("disabled", false);
     expect(screen.queryByRole("button", { name: /DiSC D/ })).toBeNull();
-    expect(document.body.textContent).not.toContain("Fundamentos do SDR");
-    expect(document.body.textContent).not.toContain("CRM de passagem");
+    expect(within(sdrDialog).queryByRole("textbox")).toBeNull();
 
     fireEvent.click(within(sdrDialog).getByRole("button", { name: "Avançar" }));
 
     const discDialog = screen.getByRole("dialog", {
       name: "Leia o jeito do lead",
     });
-    expect(within(discDialog).getByText("O que é DiSC?")).toBeTruthy();
     expect(within(discDialog).getByRole("button", { name: "Voltar" })).toBeTruthy();
 
     fireEvent.click(within(discDialog).getByRole("button", { name: "Voltar" }));
@@ -82,10 +79,6 @@ describe("LevelZeroWorkspace onboarding dialog", () => {
 
     const flipCards = within(reviewedCardsDialog).getAllByTestId("disc-flip-card");
     expect(flipCards).toHaveLength(4);
-    for (const flipCard of flipCards) {
-      expect(flipCard.className).toContain("min-h-72");
-      expect(flipCard.className).toContain("overflow-hidden");
-    }
     expect(crmButton).toHaveProperty("disabled", true);
 
     const firstDiscCard = within(reviewedCardsDialog).getByRole("button", {
@@ -110,7 +103,6 @@ describe("LevelZeroWorkspace onboarding dialog", () => {
     const crmDialog = screen.getByRole("dialog", {
       name: "CRM é memória da conversa",
     });
-    expect(within(crmDialog).getByText("Por que preencher o CRM?")).toBeTruthy();
     fireEvent.click(
       within(crmDialog).getByRole("button", { name: "Ver formulário de lead" })
     );

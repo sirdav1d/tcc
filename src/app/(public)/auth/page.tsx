@@ -1,6 +1,6 @@
 import { ArrowUpRight, LockKeyhole, ShieldCheck } from "lucide-react";
 import { AuthForm } from "@/components/auth/auth-form";
-import { BRAND_CONTENT } from "@/constants/brand";
+import { TrainingIllustration } from "@/components/brand/training-illustration";
 import { sanitizeNextPath } from "@/helpers/auth/paths";
 import { Card, CardContent } from "@/components/ui/card";
 
@@ -17,15 +17,16 @@ export default async function AuthPage({
     <main className="page-container py-10 md:py-16">
       <div className="grid w-full gap-4 lg:grid-cols-2">
         <Card className="py-0" tone="inverse">
-          <CardContent className="flex h-full flex-col justify-between gap-12 p-7 md:p-10">
-            <div className="flex flex-col gap-6">
-              <p className="section-eyebrow"><ArrowUpRight aria-hidden="true" className="size-4 text-brass" />Seu próximo passo</p>
-              <h1 className="section-title">{BRAND_CONTENT.headline}</h1>
-              <p className="max-w-md leading-7 text-muted-foreground">Gestores configuram o método de vendas e acompanham a evolução do time. SDRs treinam simulações avaliadas, CRM e boss fights no ambiente da empresa.</p>
+          <CardContent className="flex h-full flex-col justify-between gap-6 p-6 md:p-8">
+            <div className="flex flex-col gap-4">
+              <p className="section-eyebrow"><ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />Seu próximo passo</p>
+              <h1 className="section-title">Seu próximo treino<br />começa&nbsp;aqui.</h1>
+              <p className="max-w-md leading-7 text-muted-foreground">Pratique conversas e acompanhe sua&nbsp;evolução.</p>
             </div>
-            <div className="flex flex-col gap-5 border-t pt-6 text-sm text-muted-foreground">
-              <p className="flex gap-3"><ShieldCheck aria-hidden="true" className="size-5 shrink-0 text-brass" />Papel, empresa e jornada vinculados ao usuário autenticado.</p>
-              <p className="flex gap-3"><LockKeyhole aria-hidden="true" className="size-5 shrink-0 text-brass" />Dados comerciais e telemetria separados por empresa.</p>
+            <TrainingIllustration className="mx-auto w-full max-w-sm" kind="practice" sizes="(min-width: 1024px) 30vw, 80vw" />
+            <div className="flex flex-col gap-3 border-t pt-5 text-sm text-muted-foreground">
+              <p className="flex gap-3"><ShieldCheck aria-hidden="true" className="size-5 shrink-0" /><span>Uma jornada para cada&nbsp;SDR.</span></p>
+              <p className="flex gap-3"><LockKeyhole aria-hidden="true" className="size-5 shrink-0" /><span>Dados separados por&nbsp;empresa.</span></p>
             </div>
           </CardContent>
         </Card>

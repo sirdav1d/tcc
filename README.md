@@ -12,7 +12,7 @@ atual é gratuito e irrestrito nesta fase.
 - Vercel AI SDK v7, NVIDIA Nemotron 550B principal e fallbacks OpenRouter gratuito e Groq
 - Vitest e Playwright
 
-O design system segue a referência visual de `docs/design.md`; os tokens e
+O design system segue a referência visual [Aelixa](https://aelixa.webflow.io/); os tokens e
 as regras de aplicação estão em [docs/design-system.md](docs/design-system.md).
 O nome do produto ainda não foi definido.
 

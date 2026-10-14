@@ -9,7 +9,7 @@ export function TenantConfigAuditPanel({
   return (
     <section className="mt-6 rounded-lg border bg-card p-5">
       <div className="mb-4 flex items-center gap-2">
-        <Clock3 className="size-5 text-brass" />
+        <Clock3 className="size-5 text-muted-foreground" />
         <h2 className="font-semibold">Histórico de configuração</h2>
       </div>
 

@@ -19,8 +19,8 @@ export default async function TenantConfigPage() {
       <main className="mx-auto w-full max-w-7xl px-4 py-8">
         <div className="mb-8">
           <p className="text-sm text-muted-foreground">Método de vendas</p>
-          <h1 className="text-3xl font-semibold tracking-normal">
-            Configuração comercial
+          <h1 className="font-heading text-3xl font-semibold tracking-tight">
+            Método de vendas
           </h1>
         </div>
         <TenantConfigForm initialConfig={config} />

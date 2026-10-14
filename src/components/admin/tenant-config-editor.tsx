@@ -24,7 +24,7 @@ export function TenantConfigEditor({
     <section className="rounded-lg border bg-card p-5">
       <div className="mb-5 flex items-center justify-between gap-3">
         <div>
-          <h2 className="font-semibold">Contexto comercial do tenant</h2>
+          <h2 className="font-semibold">Contexto da venda</h2>
           <p className="text-sm text-muted-foreground">{status}</p>
         </div>
         <Button disabled={isPending} onClick={onSave} type="button">

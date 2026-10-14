@@ -9,12 +9,12 @@ import { Button } from "@/components/ui/button";
 const questions = [
   [
     "perceivedUsefulness",
-    "A plataforma melhora minha capacidade de treinar vendas.",
+    "A plataforma melhora minha capacidade de treinar\u00a0vendas.",
   ],
-  ["perceivedEaseOfUse", "A plataforma é fácil de usar durante as simulações."],
+  ["perceivedEaseOfUse", "A plataforma é fácil de usar durante as\u00a0simulações."],
   [
     "behavioralIntention",
-    "Eu usaria a plataforma como parte recorrente do treinamento.",
+    "Eu usaria a plataforma como parte recorrente do\u00a0treinamento.",
   ],
 ] as const;
 

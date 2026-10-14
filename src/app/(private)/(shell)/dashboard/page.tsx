@@ -110,13 +110,13 @@ export default async function DashboardPage({
           </Button>
         </form>
 
-        <section className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+        <section className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           {metrics.map((metric) => {
             const Icon = metric.icon;
 
             return (
               <article className="rounded-lg border bg-card p-4" key={metric.label}>
-                <Icon aria-hidden="true" className="mb-3 size-4 text-brass" />
+                <Icon aria-hidden="true" className="mb-3 size-4 text-muted-foreground" />
                 <p className="text-sm text-muted-foreground">{metric.label}</p>
                 <p className="mt-1 text-2xl font-semibold">{metric.value}</p>
               </article>
@@ -128,7 +128,7 @@ export default async function DashboardPage({
 
         <section className="mt-6 rounded-lg border bg-card p-5">
           <h2 className="mb-4 font-semibold">Gaps de competência</h2>
-          <div className="grid gap-3 md:grid-cols-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {analytics.gaps.map((gap) => (
               <div className="rounded-md border bg-background p-4" key={gap.label}>
                 <p className="text-sm text-muted-foreground">{gap.label}</p>
