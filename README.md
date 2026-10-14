@@ -9,8 +9,12 @@ atual é gratuito e irrestrito nesta fase.
 - Next.js App Router + React 19
 - Tailwind CSS v4 + shadcn/ui + AI Elements
 - Supabase Auth, PostgreSQL e RLS
-- Vercel AI SDK v7, Groq e OpenRouter gratuito como fallback
+- Vercel AI SDK v7, NVIDIA Nemotron 550B principal e fallbacks OpenRouter gratuito e Groq
 - Vitest e Playwright
+
+O design system segue a referência visual de `docs/design.md`; os tokens e
+as regras de aplicação estão em [docs/design-system.md](docs/design-system.md).
+O nome do produto ainda não foi definido.
 
 ## Rodar localmente
 
@@ -50,9 +54,19 @@ npm ls --all
 npm audit
 ```
 
+O override de `katex` corrige a versão usada por Streamdown e Mermaid.
+Como `braces` ainda não tem release oficial corrigido para
+[CVE-2026-93687](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm), o projeto
+fixa o fork `@dieub/braces-depth-guard@3.0.3-pn.3` sob o nome `braces` e usa
+`$braces` para aplicar a mesma versão em toda a árvore. O fork limita o
+aninhamento a 100 níveis e rejeita entradas acima desse limite. Os testes em
+`tests/unit/braces-security.test.ts` verificam a rejeição de entradas profundas
+e a compatibilidade de expansão dos padrões comuns. Revisar esse override
+quando houver correção oficial.
+
 ## Variáveis de ambiente
 
-Copie `.env.example` para `.env.local` e configure:
+Copie `.env.example` para `.env` e configure:
 
 ```env
 NEXT_PUBLIC_APP_URL=http://localhost:3000
@@ -62,11 +76,22 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
 AI_LIVE_MODE=false
 AI_MAX_OUTPUT_TOKENS=900
+NVIDIA_API_KEY=
+NVIDIA_MODEL=nvidia/nemotron-3-ultra-550b-a55b
+OPENROUTER_API_KEY=
+OPENROUTER_MODEL=nvidia/nemotron-3-super-120b-a12b:free
 GROQ_API_KEY=
 GROQ_MODEL=openai/gpt-oss-20b
-OPENROUTER_API_KEY=
-OPENROUTER_MODEL=openai/gpt-oss-20b:free
 ```
+
+Com `AI_LIVE_MODE=true`, onboarding e simulador tentam NVIDIA → OpenRouter →
+Groq, usando somente os provedores que possuem chave. Se todos falharem, o
+fallback determinístico continua disponível. O Nível 0 permanece determinístico.
+O Nemotron usa saída estruturada com raciocínio interno desativado para reservar
+o limite de tokens à resposta. As chaves dos provedores são usadas apenas no servidor.
+O fallback OpenRouter usa `nvidia/nemotron-3-super-120b-a12b:free`, com raciocínio
+desativado. O Groq usa `openai/gpt-oss-20b` sem streaming na API, pois sua saída
+estruturada exige resposta completa; o SDK adapta essa resposta ao fluxo do simulador.
 
 ## Supabase
 
@@ -124,16 +149,32 @@ GET /api/admin/readiness
 ```
 
 O check retorna apenas nomes de variáveis pendentes. Ele valida Supabase,
-Groq/OpenRouter direto pelo AI SDK e a ausência de configuração do AI Gateway
+NVIDIA/OpenRouter/Groq direto pelo AI SDK e a ausência de configuração do AI Gateway
 da Vercel.
 
 ## Verificação
+
+Para executar npm audit, lint, typecheck, testes unitários com cobertura e
+Fallow audit em sequência, interrompendo na primeira falha:
+
+```bash
+nvm use
+npm run check
+```
+
+O Fallow usa a cobertura gerada pelos testes para calcular o CRAP. O audit
+avalia as alterações em relação à base Git detectada e bloqueia novos
+findings; findings herdados são reportados separadamente. Para escolher
+outra base, use `npm run fallow -- --base <ref>`.
+
+As verificações também podem ser executadas separadamente:
 
 ```bash
 npm run typecheck
 npm run lint
 npm test
 npm run test:coverage
+npm run fallow
 npm run test:e2e
 npm run test:authenticated
 npm run build

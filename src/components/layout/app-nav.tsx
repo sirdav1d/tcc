@@ -24,9 +24,9 @@ export function AppNav() {
           <Link
             aria-current={isCurrent ? "page" : undefined}
             className={cn(
-              "brand-content-motion inline-flex h-8 items-center gap-1.5 rounded-sm px-2.5 text-sm font-medium transition-colors duration-200",
+              "brand-content-motion inline-flex h-10 items-center gap-2 rounded-full px-4 text-sm font-medium transition-colors duration-(--motion-fast)",
               isCurrent
-                ? "bg-secondary text-secondary-foreground"
+                ? "bg-primary text-primary-foreground"
                 : "text-muted-foreground hover:bg-muted hover:text-foreground",
             )}
             href={href}

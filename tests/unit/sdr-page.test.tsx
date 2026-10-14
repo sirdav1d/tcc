@@ -63,11 +63,8 @@ describe("SDR page level zero shell", () => {
       expect(
         screen.getByRole("dialog", { name: "Boas-vindas ao treino SDR" })
       ).toBeTruthy();
-      expect(document.body.textContent).not.toContain("Serious Game SDR");
-      expect(document.body.textContent).not.toContain("Arena de treino SDR");
-      expect(document.body.textContent).not.toContain("Lead virtual");
-      expect(document.body.textContent).not.toContain("CRM simulado");
-      expect(document.body.textContent).not.toContain("Nível 0: Fundamentos");
+      expect(screen.queryByRole("navigation", { name: "Navegação da aplicação" })).toBeNull();
+      expect(screen.queryByRole("progressbar")).toBeNull();
     }
   );
 
@@ -79,10 +76,10 @@ describe("SDR page level zero shell", () => {
       completedLevels: [0],
     });
 
-    expect(document.body.textContent).toContain("Serious Game SDR");
-    expect(document.body.textContent).toContain("Arena de treino SDR");
-    expect(document.body.textContent).toContain("Lead virtual");
-    expect(document.body.textContent).toContain("Nível 1: Triagem");
+    expect(screen.getByRole("link", { name: "Página inicial" }).getAttribute("href")).toBe("/");
+    expect(screen.getByRole("navigation", { name: "Navegação da aplicação" })).toBeTruthy();
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("70");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
 

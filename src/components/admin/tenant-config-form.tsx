@@ -56,7 +56,7 @@ export function TenantConfigForm({ initialConfig }: { initialConfig: TenantConfi
     <div className="grid gap-5 lg:grid-cols-[0.8fr_1.2fr]">
       <section className="rounded-lg border bg-card p-5">
         <div className="mb-4 flex items-center gap-2">
-          <Bot className="size-5 text-primary" />
+          <Bot className="size-5 text-brass" />
           <div>
             <h2 className="font-semibold">Onboarding expresso</h2>
             <p className="text-sm text-muted-foreground">

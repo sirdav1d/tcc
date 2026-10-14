@@ -15,11 +15,11 @@ export function PageHeading({
 }: PageHeadingProps) {
   return (
     <header className="flex flex-col justify-between gap-4 border-b border-border/80 pb-6 sm:flex-row sm:items-end">
-      <div className="max-w-2xl space-y-2">
+      <div className="flex max-w-2xl flex-col gap-3">
         <p className="text-xs font-semibold tracking-[0.12em] text-brass uppercase">
           {eyebrow}
         </p>
-        <h1 className="font-heading text-3xl font-semibold tracking-tight text-foreground">
+        <h1 className="font-heading text-3xl font-semibold tracking-tight text-foreground md:text-4xl">
           {title}
         </h1>
         {description ? (

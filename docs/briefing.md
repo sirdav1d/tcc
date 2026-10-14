@@ -330,8 +330,8 @@ e aceitação tecnológica por questionário TAM.
 - Framer Motion para microinterações funcionais
 - Supabase/PostgreSQL, RLS e Auth
 - Vercel AI SDK e SSE
-- Groq como provider principal
-- OpenRouter somente com modelo gratuito como fallback
+- NVIDIA Nemotron 3 Ultra 550B (`nvidia/nemotron-3-ultra-550b-a55b`) como provider principal
+- OpenRouter somente com modelo gratuito como primeiro fallback e Groq como segundo fallback
 - Vercel para deploy
 
 ## Orientação para agentes futuros

@@ -2,7 +2,8 @@
 
 ## Produto
 
-Serious Game SDR é um SaaS B2B para treinar e validar SDRs por meio de
+O projeto ainda não tem nome definido. “Treinamento SDR” é uma descrição
+provisória da interface, não uma marca. O produto é um SaaS B2B para treinar e validar SDRs por meio de
 simulações de serious game com IA generativa. Ele transforma método comercial
 em prática observável: simulações avaliadas, CRM simulado, progressão, barra de
 paciência, analytics gerencial e export acadêmico xAPI-SG.
@@ -37,13 +38,16 @@ sem evidência e não trocar os fatos técnicos do produto por linguagem de RH.
 
 ## Direção visual
 
-O sistema é claro e usa marfim para fundo, azul-marinho para decisões e latão
-para ênfase estrutural. Superfícies usam bordas discretas, raios de 4 a 8px e
-movimento curto de 200 a 300ms com redução de movimento respeitada.
+O sistema segue a referência Aelixa de `docs/design.md`: fundo claro quente,
+painéis em carvão, amarelo nas ações principais, tipografia Inter e Inter Tight.
+Aelixa é somente a referência visual. Os tokens e as adaptações para o produto
+estão documentados em `docs/design-system.md`.
 
-- Azul-marinho: ação principal, leitura e confiança.
-- Latão: linhas, índices e estados editoriais; não é CTA principal.
-- Marfim: páginas, superfícies e contraste calmo.
+- Carvão: navegação, painéis de destaque e leitura principal.
+- Amarelo: ação principal e acentos em superfícies escuras.
+- Fundo claro: páginas e áreas de trabalho.
+- Raios: controles de 12px, superfícies de 24px e botões em formato de pílula.
+- Movimento: 300–400ms, respeitando redução de movimento.
 - Success, info, warning e destructive comunicam estado sem criar uma segunda
   identidade visual.
 

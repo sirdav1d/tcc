@@ -2,10 +2,12 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
-  --font-sans: var(--font-geist-sans), system-ui, sans-serif;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  --font-heading: var(--font-geist-sans), system-ui, sans-serif;
+  --font-heading: var(--font-inter-tight), system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -54,57 +56,58 @@
 }
 
 :root {
-  --background: oklch(0.9945 0.0017 67.8);
-  --foreground: oklch(0.1912 0.0637 261.76);
-  --card: oklch(0.9858 0.0045 78.3);
-  --card-foreground: oklch(0.1912 0.0637 261.76);
-  --popover: oklch(0.9858 0.0045 78.3);
-  --popover-foreground: oklch(0.1912 0.0637 261.76);
-  --primary: oklch(0.2338 0.0609 259.52);
-  --primary-foreground: oklch(0.9945 0.0017 67.8);
-  --secondary: oklch(0.9653 0.0102 81.8);
-  --secondary-foreground: oklch(0.2338 0.0609 259.52);
-  --muted: oklch(0.9653 0.0102 81.8);
-  --muted-foreground: oklch(0.4862 0.041 260.28);
-  --accent: oklch(0.8771 0.0486 81.47);
-  --accent-foreground: oklch(0.36 0.075 69.24);
-  --destructive: oklch(0.5089 0.1248 25.56);
-  --destructive-foreground: oklch(0.9945 0.0017 67.8);
-  --border: oklch(0.8812 0.0151 80.7);
-  --input: oklch(0.8812 0.0151 80.7);
-  --ring: oklch(0.6103 0.0974 69.24);
-  --brass: oklch(0.6103 0.0974 69.24);
-  --brass-soft: oklch(0.8771 0.0486 81.47);
-  --success: oklch(0.4947 0.0715 173.27);
-  --success-soft: oklch(0.9465 0.0119 170.26);
-  --info: oklch(0.4603 0.0761 245.74);
-  --info-soft: oklch(0.9453 0.0101 238.51);
-  --warning: oklch(0.5527 0.1082 73.23);
-  --warning-soft: oklch(0.9514 0.0297 85.56);
-  --chart-1: oklch(0.2338 0.0609 259.52);
-  --chart-2: oklch(0.6103 0.0974 69.24);
-  --chart-3: oklch(0.4947 0.0715 173.27);
-  --chart-4: oklch(0.4603 0.0761 245.74);
-  --chart-5: oklch(0.5527 0.1082 73.23);
-  --sidebar: oklch(0.9858 0.0045 78.3);
-  --sidebar-foreground: oklch(0.1912 0.0637 261.76);
-  --sidebar-primary: oklch(0.2338 0.0609 259.52);
-  --sidebar-primary-foreground: oklch(0.9945 0.0017 67.8);
-  --sidebar-accent: oklch(0.9653 0.0102 81.8);
-  --sidebar-accent-foreground: oklch(0.2338 0.0609 259.52);
-  --sidebar-border: oklch(0.8812 0.0151 80.7);
-  --sidebar-ring: oklch(0.6103 0.0974 69.24);
-  --radius: 4px;
-  --radius-control: 4px;
-  --radius-floating: 6px;
-  --radius-surface: 8px;
-  --focus-width: 1px;
+  --background: #faf9f6;
+  --foreground: #242424;
+  --card: #ffffff;
+  --card-foreground: #242424;
+  --popover: #ffffff;
+  --popover-foreground: #242424;
+  --primary: #f1ba35;
+  --primary-foreground: #242424;
+  --secondary: #f0efeb;
+  --secondary-foreground: #242424;
+  --muted: #f0efeb;
+  --muted-foreground: #646463;
+  --accent: #faedc8;
+  --accent-foreground: #242424;
+  --destructive: #b13d35;
+  --destructive-foreground: #ffffff;
+  --border: #e4e3df;
+  --input: #8c8c86;
+  --ring: #916700;
+  --brass: #85620e;
+  --brass-soft: #faedc8;
+  --success: #26745a;
+  --success-soft: #e8f3ed;
+  --info: #376792;
+  --info-soft: #eaf0f7;
+  --warning: #855d0a;
+  --warning-soft: #faedc8;
+  --chart-1: #242424;
+  --chart-2: #956a15;
+  --chart-3: #26745a;
+  --chart-4: #376792;
+  --chart-5: #b13d35;
+  --surface-strong: #242424;
+  --sidebar: #242424;
+  --sidebar-foreground: #ffffff;
+  --sidebar-primary: #f1ba35;
+  --sidebar-primary-foreground: #242424;
+  --sidebar-accent: #343434;
+  --sidebar-accent-foreground: #ffffff;
+  --sidebar-border: #484848;
+  --sidebar-ring: #f1ba35;
+  --radius: 24px;
+  --radius-control: 12px;
+  --radius-floating: 16px;
+  --radius-surface: 24px;
+  --focus-width: 2px;
   --focus-color: var(--ring);
-  --shadow-surface: 0 16px 40px rgb(4 18 48 / 8%);
-  --motion-fast: 200ms;
-  --motion-base: 250ms;
-  --motion-slow: 300ms;
-  --motion-blur: 8px;
+  --shadow-surface: 0 8px 24px rgb(0 0 0 / 3%);
+  --motion-fast: 300ms;
+  --motion-base: 350ms;
+  --motion-slow: 400ms;
+  --motion-blur: 4px;
   --ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -125,7 +128,7 @@
     min-width: 320px;
     min-height: 100svh;
     font-size: 16px;
-    line-height: 1.625;
+    line-height: 1.5;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
   }
@@ -173,7 +176,32 @@
   .text-balance { text-wrap: balance; }
   .text-pretty { text-wrap: pretty; }
   .shadow-surface { box-shadow: var(--shadow-surface); }
-  .surface-inverted { background: var(--primary); color: var(--primary-foreground); }
+  .page-container { width: min(100% - 3rem, 1280px); margin-inline: auto; }
+  .surface-inverted {
+    color-scheme: dark;
+    scrollbar-color: #646463 #242424;
+    --background: #242424;
+    --foreground: #ffffff;
+    --card: #242424;
+    --card-foreground: #ffffff;
+    --secondary: #343434;
+    --secondary-foreground: #ffffff;
+    --muted: #343434;
+    --muted-foreground: #c6c6c1;
+    --accent: #343434;
+    --accent-foreground: #ffffff;
+    --border: #484848;
+    --input: #8c8c86;
+    --ring: #f1ba35;
+    --brass: #f1ba35;
+    --warning: #f1ba35;
+    --warning-soft: #43391f;
+    background: var(--surface-strong);
+    color: var(--foreground);
+  }
+  .section-eyebrow { display: flex; align-items: center; gap: 0.5rem; font-size: 0.75rem; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; }
+  .section-title { font-family: var(--font-heading); font-size: clamp(2rem, 4vw, 3.5rem); font-weight: 600; line-height: 1.1; letter-spacing: -0.03em; text-wrap: balance; }
+  .hero-title { font-family: var(--font-heading); font-size: clamp(2.5rem, 5.2vw, 4rem); font-weight: 600; line-height: 1.1; letter-spacing: -0.04em; text-wrap: balance; }
   .motion-enter { animation: content-enter var(--motion-base) var(--ease-standard) both; }
   .motion-panel { animation: panel-enter var(--motion-slow) var(--ease-standard) both; }
 
@@ -242,4 +270,8 @@
     translate: none;
     filter: none;
   }
+}
+
+@media (max-width: 639px) {
+  .page-container { width: calc(100% - 2rem); }
 }

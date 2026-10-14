@@ -8,8 +8,9 @@ const updates = {
   NEXT_PUBLIC_APP_URL: "http://localhost:3000",
   AI_LIVE_MODE: "false",
   AI_MAX_OUTPUT_TOKENS: "900",
+  NVIDIA_MODEL: "nvidia/nemotron-3-ultra-550b-a55b",
   GROQ_MODEL: "openai/gpt-oss-20b",
-  OPENROUTER_MODEL: "openai/gpt-oss-20b:free",
+  OPENROUTER_MODEL: "nvidia/nemotron-3-super-120b-a12b:free",
 };
 
 const supabaseAnon = values.get("NEXT_PUBLIC_SUPABASE_ANON_KEY")?.trim();

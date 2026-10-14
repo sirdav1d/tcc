@@ -20,8 +20,8 @@ export function AuthForm({ nextPath }: { nextPath: string }) {
   const state = mode === "signin" ? signInState : signUpState;
 
   return (
-    <Card className="shadow-surface">
-      <CardContent className="p-6">
+    <Card className="order-first lg:order-none">
+      <CardContent className="p-2 md:p-4">
         <AuthModeTabs mode={mode} onModeChange={setMode} />
         <AuthFields
           action={mode === "signin" ? signInFormAction : signUpFormAction}

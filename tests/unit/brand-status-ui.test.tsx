@@ -4,13 +4,13 @@ import { describe, expect, it } from "vitest";
 import { PatienceBar } from "@/components/simulation/patience-bar";
 
 describe("brand status UI", () => {
-  it("uses yellow warning for patience alert state", () => {
+  it("exposes patience through an accessible progress value", () => {
     render(<PatienceBar value={45} />);
 
-    const fill = screen.getByRole("progressbar").querySelector("div");
-
-    expect(screen.getByText("Alerta")).toBeTruthy();
-    expect(fill?.className).toContain("bg-warning");
+    const progress = screen.getByRole("progressbar");
+    expect(progress.getAttribute("aria-valuenow")).toBe("45");
+    expect(progress.getAttribute("aria-valuemin")).toBe("0");
+    expect(progress.getAttribute("aria-valuemax")).toBe("100");
   });
 
   it("does not retain removed dead-code modules", () => {

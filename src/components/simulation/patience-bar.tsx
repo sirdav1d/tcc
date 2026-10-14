@@ -9,7 +9,7 @@ export function PatienceBar({ value }: { value: number }) {
         ? { label: "Crítico", color: "bg-destructive" }
         : clampedValue < 60
           ? { label: "Alerta", color: "bg-warning" }
-          : { label: "Normal", color: "bg-primary" };
+          : { label: "Normal", color: "bg-success" };
 
   return (
     <div className="grid gap-2" data-state={state.label.toLowerCase()}>

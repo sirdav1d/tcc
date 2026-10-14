@@ -9,7 +9,7 @@ export function CompletionStep({ progress, salesFramework }: { progress: LevelZe
   return (
     <>
       <DialogHeader>
-        <div className="mb-1 flex size-10 items-center justify-center rounded-lg border bg-primary/10 text-primary"><Check className="size-5" /></div>
+        <div className="mb-1 flex size-10 items-center justify-center rounded-lg border bg-primary/10 text-brass"><Check className="size-5" /></div>
         <DialogTitle>Obrigado por concluir o Nível 0</DialogTitle>
         <DialogDescription>Você entendeu o papel do SDR, DiSC, CRM e o {salesFramework}.</DialogDescription>
       </DialogHeader>

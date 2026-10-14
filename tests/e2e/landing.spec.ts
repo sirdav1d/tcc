@@ -1,67 +1,46 @@
 import { expect, test } from "@playwright/test";
 
-test.describe("Landing B2B", () => {
-  test("renders acquisition, simulator, free access, analytics and security proof points", async ({
-    page,
-  }, testInfo) => {
+test.describe("public navigation and demo workspace", () => {
+  test("opens signup and switches the authentication form without submitting data", async ({ page }) => {
     await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveCount(1);
+    await page.getByRole("link", { name: "Criar conta grátis", exact: true }).first().click();
+    await expect(page).toHaveURL(/\/auth$/);
 
-    await expect(page).toHaveTitle("Serious Game SDR | Prepare novos vendedores em menos tempo");
-    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
-      "content",
-      /Treine com simulações de vendas/
-    );
-    await expect(page.locator('meta[property="og:title"]')).toHaveAttribute(
-      "content",
-      "Serious Game SDR | Prepare novos vendedores em menos tempo"
-    );
-    await expect(page.locator('meta[property="og:description"]')).toHaveAttribute(
-      "content",
-      /Treine com simulações de vendas/
-    );
+    await page.getByRole("tab", { name: "Criar conta", exact: true }).click();
+    await expect(page.getByLabel("Nome completo")).toBeVisible();
+    const email = page.getByLabel("Email", { exact: true });
+    await email.fill("invalid-email");
+    expect(await email.evaluate((input: HTMLInputElement) => input.validity.typeMismatch)).toBe(true);
 
-    await expect(
-      page.getByRole("heading", {
-        name: "Prepare novos vendedores em menos tempo.",
-      })
-    ).toBeVisible();
-    await expect(page.getByText("Treinar").first()).toBeVisible();
-    await expect(page.getByText("gaps de competência").first()).toBeVisible();
-    await expect(page.getByRole("link", { name: /Criar conta grátis/ }).first()).toHaveAttribute(
-      "href",
-      "/auth"
-    );
-    await expect(page.getByRole("link", { name: /Ver simulador/ })).toHaveAttribute(
-      "href",
-      "/sdr"
-    );
+    await page.getByRole("tab", { name: "Entrar", exact: true }).click();
+    await expect(page.getByLabel("Nome completo")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Entrar", exact: true })).toBeEnabled();
+  });
 
-    await expect(page.getByText("Nível 4").first()).toBeVisible();
-    await expect(page.getByRole("heading", { name: "O Labirinto" }).first()).toBeVisible();
-    await expect(page.getByText("Paciência 72%")).toBeVisible();
-    await expect(page.getByText("CRM simulado")).toBeVisible();
-    await expect(page.getByText("Dor").first()).toBeVisible();
-    await expect(page.getByText("Autoridade").first()).toBeVisible();
-    await expect(page.getByText("Budget").first()).toBeVisible();
-    await expect(page.getByText("Próximo passo").first()).toBeVisible();
+  test("follows landing section links and opens the demo dashboard", async ({ page }, testInfo) => {
+    await page.goto("/");
+    await page.getByRole("navigation", { name: "Navegação pública" }).getByRole("link", { name: "Evidências" }).click();
+    await expect(page).toHaveURL(/#evidencias$/);
+    await page.getByRole("link", { name: "Conhecer o dashboard" }).click();
+    await expect(page).toHaveURL(/\/dashboard$/);
+    const navigation = page.getByRole("navigation", { name: "Navegação da aplicação" });
+    await expect(navigation.getByRole("link", { name: "Performance" })).toHaveAttribute("aria-current", "page");
 
-    await expect(page.getByRole("heading", { name: /O gestor descreve a venda/ })).toBeVisible();
-    await expect(page.getByText("JSON validado")).toBeVisible();
-    await expect(page.getByText("Acesso gratuito", { exact: true })).toBeVisible();
-    await expect(page.getByText("Nesta fase do projeto", { exact: false })).toBeVisible();
-    await expect(page.getByText("Analytics reais de aprendizagem")).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Telemetria xAPI-SG" })).toBeVisible();
-    await expect(page.getByText("Isolamento multi-tenant")).toBeVisible();
-    await expect(page.getByText("Do treinamento ao dashboard")).toBeVisible();
+    await page.getByLabel("De", { exact: true }).fill("2026-10-01");
+    await page.getByLabel("Até", { exact: true }).fill("2026-10-14");
+    await page.getByRole("button", { name: "Aplicar período" }).click();
+    await expect(page).toHaveURL(/from=2026-10-01&to=2026-10-14/);
+    await page.screenshot({ caret: "initial", fullPage: true, path: testInfo.outputPath("dashboard.png") });
+  });
 
-    const hasHorizontalOverflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > window.innerWidth
-    );
-    expect(hasHorizontalOverflow).toBe(false);
-
-    await page.screenshot({
-      fullPage: true,
-      path: testInfo.outputPath(`landing-${testInfo.project.name}.png`),
-    });
+  test("opens the simulator from the landing and retains its accessible controls", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("link", { name: "Ver simulador", exact: true }).click();
+    await expect(page).toHaveURL(/\/sdr$/);
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Avançar" }).click();
+    await expect(dialog.getByRole("button", { name: "Voltar" })).toBeVisible();
   });
 });

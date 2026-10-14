@@ -4,7 +4,8 @@ import { createInitialJourney, evaluateSdrInput } from "@/helpers/game/pedagogy"
 import { simulateLeadResponse } from "@/lib/ai/simulator";
 import type { SimulationInput } from "@/types/domain";
 
-vi.mock("ai", () => ({
+vi.mock("ai", async (importOriginal) => ({
+  ...await importOriginal<typeof import("ai")>(),
   Output: {
     object: vi.fn((value) => value),
   },

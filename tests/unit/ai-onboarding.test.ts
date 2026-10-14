@@ -64,18 +64,20 @@ describe("extractTenantConfigFromText", () => {
     const mocks = mockOnboardingAi({
       credentials: true,
       candidates: [
-        { name: "groq/test", model: "groq-model" },
+        { name: "nvidia/test", model: "nvidia-model" },
         { name: "openrouter/test", model: "openrouter-model" },
+        { name: "groq/test", model: "groq-model" },
       ],
-      results: [new Error("Groq unavailable"), { output: liveConfig }],
+      results: [new Error("NVIDIA unavailable"), new Error("OpenRouter unavailable"), { output: liveConfig }],
     });
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { extractTenantConfigFromText } = await import("@/lib/ai/onboarding");
 
     await expect(extractTenantConfigFromText("Descrição SaaS")).resolves.toEqual(liveConfig);
-    expect(mocks.generateText).toHaveBeenCalledTimes(2);
+    expect(mocks.generateText.mock.calls).toHaveLength(3);
+    expect(mocks.generateText).toHaveBeenNthCalledWith(3, expect.objectContaining({ model: "groq-model" }));
     expect(errorSpy).toHaveBeenCalledWith(
-      "AI onboarding extraction failed with groq/test; trying fallback.",
+      "AI onboarding extraction failed with nvidia/test; trying fallback.",
       expect.any(Error)
     );
   });

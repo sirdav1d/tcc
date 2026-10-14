@@ -8,14 +8,18 @@
   },
   "packageManager": "npm@11.16.0",
   "overrides": {
+    "braces": "$braces",
+    "katex": "0.18.2",
     "postcss": "8.5.26",
-    "sharp": "0.35.3"
+    "sharp": "0.35.5"
   },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "fallow": "fallow audit --coverage coverage/coverage-final.json",
+    "check": "npm audit && npm run lint && npm run typecheck && npm run test:coverage && npm run fallow",
     "setup:local": "node scripts/setup-local-env.mjs",
     "supabase:seed-admin": "node scripts/supabase-seed-local-admin.mjs",
     "test": "vitest run",
@@ -26,6 +30,7 @@
   },
   "dependencies": {
     "@ai-sdk/groq": "4.0.19",
+    "@ai-sdk/openai-compatible": "3.0.20",
     "@openrouter/ai-sdk-provider": "3.0.0",
     "@streamdown/cjk": "1.0.3",
     "@streamdown/code": "1.1.1",
@@ -39,7 +44,7 @@
     "clsx": "2.1.1",
     "lucide-react": "1.28.0",
     "nanoid": "6.0.0",
-    "next": "16.2.12",
+    "next": "16.3.8",
     "radix-ui": "1.6.7",
     "react": "19.2.8",
     "react-dom": "19.2.8",
@@ -61,14 +66,16 @@
     "@types/react": "19.2.18",
     "@types/react-dom": "19.2.4",
     "@types/ws": "8.18.1",
-    "@vitest/coverage-v8": "4.1.10",
+    "@vitest/coverage-v8": "4.1.11",
+    "braces": "npm:@dieub/braces-depth-guard@3.0.3-pn.3",
     "eslint": "9.39.5",
-    "eslint-config-next": "16.2.12",
+    "eslint-config-next": "16.3.8",
+    "fallow": "2.102.0",
     "jsdom": "30.0.1",
     "shadcn": "4.16.2",
     "tailwindcss": "4.3.3",
     "typescript": "6.0.3",
-    "vitest": "4.1.10",
+    "vitest": "4.1.11",
     "ws": "8.21.1"
   }
 }

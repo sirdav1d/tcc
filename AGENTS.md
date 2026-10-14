@@ -6,6 +6,10 @@ O contexto funcional, acadêmico e de produto está consolidado em
 `docs/briefing.md`. Este arquivo define os padrões de organização e as
 responsabilidades arquiteturais do código.
 
+A referência visual atual está em `docs/design.md`; tokens, componentes e
+adaptações do produto estão em `docs/design-system.md`. O nome do projeto
+continua sem definição. Aelixa é somente a referência visual, não a marca.
+
 ## Runtime e dependências
 
 - Usar Node.js `24.18.1`, definido em `.nvmrc`, com npm `11.16.0`.
@@ -20,6 +24,11 @@ responsabilidades arquiteturais do código.
   suportar TypeScript 7.
 - Preservar os overrides de `postcss` e `sharp` enquanto a versão atual do
   Next.js não resolver versões transitivas seguras desses pacotes.
+- Preservar o override de `katex` enquanto Streamdown e Mermaid não resolverem
+  uma versão transitiva segura desse pacote.
+- Preservar o alias fixado de `braces` e o override `$braces` enquanto não
+  houver correção oficial para CVE-2026-93687. A substituição deve continuar
+  passando pelos testes de segurança e compatibilidade em `tests/unit/`.
 - Não usar Node.js 20 neste projeto.
 
 ## Estrutura de pastas
@@ -200,9 +209,9 @@ projeto e não devem ser copiados ou versionados.
 
 ## Gates de qualidade do Fallow
 
-O Fallow CLI está instalado globalmente na versão `2.102.0`. Não existe
-configuração Fallow local neste projeto; portanto, os gates abaixo refletem os
-defaults zero-config dessa versão.
+O Fallow CLI está instalado como dependência de desenvolvimento na versão
+`2.102.0`. Não existe configuração Fallow local neste projeto; portanto, os
+gates abaixo refletem os defaults zero-config dessa versão.
 
 Esses gates são critérios permanentes de implementação e revisão. Não é
 necessário executar o Fallow a cada tarefa: devemos escrever o código mirando
@@ -421,7 +430,7 @@ Como regra de desenvolvimento, toda mudança deve:
 
 ## Boas práticas obrigatórias de Next.js
 
-O projeto usa Next.js `16.2.12` com App Router. Toda implementação deve seguir
+O projeto usa Next.js `16.3.8` com App Router. Toda implementação deve seguir
 estes gates arquiteturais:
 
 ### Server e Client Components

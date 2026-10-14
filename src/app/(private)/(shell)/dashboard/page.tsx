@@ -8,6 +8,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { AnalyticsCharts } from "@/components/admin/analytics-charts";
 import { parseAnalyticsDateRange } from "@/helpers/analytics/filters";
 import { requirePageActor } from "@/lib/auth/page-guard";
@@ -51,7 +54,7 @@ export default async function DashboardPage({
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
           <div>
             <p className="text-sm text-muted-foreground">{actor.tenant.name}</p>
-            <h1 className="text-3xl font-semibold tracking-normal">
+            <h1 className="font-heading text-3xl font-semibold tracking-tight md:text-4xl">
               Learning analytics
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
@@ -63,32 +66,29 @@ export default async function DashboardPage({
             <PeriodLink href="/dashboard?period=30d" label="30d" />
             <PeriodLink href="/dashboard?period=90d" label="90d" />
             {actor.demoMode ? (
-              <span className="rounded-md border bg-secondary px-3 py-1.5 text-sm">
+              <Badge variant="secondary">
                 Modo demo
-              </span>
+              </Badge>
             ) : null}
-            <a
-              className="inline-flex h-9 items-center gap-2 rounded-md border bg-card px-3 text-sm"
+            <Button asChild size="sm" variant="outline"><a
               href={`/api/admin/exports/academic?format=json${exportQuery}`}
             >
-              <Download className="size-4" />
+              <Download data-icon="inline-start" />
               JSON
-            </a>
-            <a
-              className="inline-flex h-9 items-center gap-2 rounded-md border bg-card px-3 text-sm"
+            </a></Button>
+            <Button asChild size="sm" variant="outline"><a
               href={`/api/admin/exports/academic?format=csv${exportQuery}`}
             >
-              <Download className="size-4" />
+              <Download data-icon="inline-start" />
               CSV
-            </a>
+            </a></Button>
           </div>
         </div>
 
         <form className="mb-6 flex flex-wrap items-end gap-3" method="get">
           <label className="grid gap-1 text-sm font-medium">
             De
-            <input
-              className="h-9 rounded-md border bg-background px-3 text-sm outline-none ring-ring/40 focus:ring-2"
+            <Input
               defaultValue={range.from?.slice(0, 10)}
               name="from"
               type="date"
@@ -96,19 +96,18 @@ export default async function DashboardPage({
           </label>
           <label className="grid gap-1 text-sm font-medium">
             Até
-            <input
-              className="h-9 rounded-md border bg-background px-3 text-sm outline-none ring-ring/40 focus:ring-2"
+            <Input
               defaultValue={range.to?.slice(0, 10)}
               name="to"
               type="date"
             />
           </label>
-          <button
-            className="inline-flex h-9 items-center rounded-md border bg-card px-3 text-sm"
+          <Button
+            variant="outline"
             type="submit"
           >
             Aplicar período
-          </button>
+          </Button>
         </form>
 
         <section className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
@@ -117,7 +116,7 @@ export default async function DashboardPage({
 
             return (
               <article className="rounded-lg border bg-card p-4" key={metric.label}>
-                <Icon className="mb-3 size-4 text-primary" />
+                <Icon aria-hidden="true" className="mb-3 size-4 text-brass" />
                 <p className="text-sm text-muted-foreground">{metric.label}</p>
                 <p className="mt-1 text-2xl font-semibold">{metric.value}</p>
               </article>
@@ -135,7 +134,7 @@ export default async function DashboardPage({
                 <p className="text-sm text-muted-foreground">{gap.label}</p>
                 <div className="mt-3 h-2 rounded bg-muted">
                   <div
-                    className="h-2 rounded bg-primary"
+                    className="h-2 rounded bg-foreground"
                     style={{ width: `${gap.value}%` }}
                   />
                 </div>
@@ -158,11 +157,10 @@ function formatUsd(value: number) {
 
 function PeriodLink({ href, label }: { href: string; label: string }) {
   return (
-    <Link
-      className="inline-flex h-9 items-center rounded-md border bg-card px-3 text-sm"
+    <Button asChild size="sm" variant="outline"><Link
       href={href}
     >
       {label}
-    </Link>
+    </Link></Button>
   );
 }

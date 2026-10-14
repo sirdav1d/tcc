@@ -17,7 +17,7 @@ function CrmIntro({ progress }: { progress: LevelZeroProgress }) {
   return (
     <>
       <DialogHeader>
-        <div className="mb-1 flex size-10 items-center justify-center rounded-lg border bg-primary/10 text-primary"><ClipboardList className="size-5" /></div>
+        <div className="mb-1 flex size-10 items-center justify-center rounded-lg border bg-primary/10 text-brass"><ClipboardList className="size-5" /></div>
         <DialogTitle>CRM é memória da conversa</DialogTitle>
         <DialogDescription>O CRM transforma uma boa conversa em passagem de bastão clara.</DialogDescription>
       </DialogHeader>

@@ -1,86 +1,223 @@
-import Image from "next/image";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import {
-  ArrowRight,
-  BarChart3,
-  Bot,
-  CheckCircle2,
-  DatabaseZap,
-  FileJson2,
-  Gamepad2,
-  LockKeyhole,
-  MessageSquareText,
-  ShieldCheck,
-  Sparkles,
-  type LucideIcon,
+  ArrowRight, ArrowUpRight, BarChart3, Bot, CheckCircle2, DatabaseZap,
+  FileJson2, Gamepad2, LockKeyhole, MessageSquareText, ShieldCheck, type LucideIcon,
 } from "lucide-react";
 import { BRAND_CONTENT } from "@/constants/brand";
 import { LEVELS } from "@/helpers/game/levels";
+import { BrandMark } from "@/components/brand/brand-mark";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 
 const features: Array<{ title: string; icon: LucideIcon; text: string }> = [
   { title: "Simulações comportamentais", icon: Bot, text: "Leads virtuais reagem ao método do SDR, ao nível da trilha e ao contexto comercial da empresa." },
-  { title: "Contexto protegido por empresa", icon: DatabaseZap, text: "Cada empresa treina com seu próprio contexto, dados isolados e telemetria separada." },
+  { title: "Contexto da sua empresa", icon: DatabaseZap, text: "Cada empresa treina com seu próprio contexto, dados isolados e telemetria separada." },
   { title: "Gaps de competência", icon: BarChart3, text: "Veja onde o time perde paciência, deixa o CRM incompleto ou trava em boss fights." },
-  { title: "Retomada com orientação", icon: CheckCircle2, text: "Quem perde um boss volta ao treino, reforça o método e só avança quando mostra consistência." },
+  { title: "Retomada com orientação", icon: CheckCircle2, text: "Quem perde um boss volta ao treino, reforça o método e avança quando mostra consistência." },
 ];
 
 const crmFields = [
-  ["Dor", "Rampagem lenta"],
-  ["Autoridade", "VP de Vendas"],
-  ["Budget", "Validar com Finanças"],
-  ["Próximo passo", "Agenda com closer"],
+  ["Dor", "Rampagem lenta"], ["Autoridade", "VP de Vendas"],
+  ["Budget", "Validar com Finanças"], ["Próximo passo", "Agenda com closer"],
 ];
 
-export function LandingPage() {
-  const levels = Object.values(LEVELS);
+function Eyebrow({ children }: { children: ReactNode }) {
+  return <p className="section-eyebrow"><ArrowUpRight aria-hidden="true" className="size-4 text-brass" />{children}</p>;
+}
 
+function LandingHero() {
   return (
-    <main className="bg-background text-foreground">
-      <section className="structural-grid border-b px-6 py-14 md:py-20">
-        <div className="mx-auto grid max-w-7xl items-center gap-10 lg:grid-cols-[0.9fr_1.1fr]">
-          <div className="motion-enter max-w-2xl space-y-7">
-            <Badge variant="outline"><ShieldCheck className="size-3.5" /> Arena de performance SDR para times B2B</Badge>
-            <div className="space-y-5">
-              <p className="text-xs font-semibold tracking-[0.14em] text-brass uppercase">Serious Game SDR</p>
-              <h1 className="text-balance font-heading text-4xl font-semibold tracking-tight md:text-6xl">{BRAND_CONTENT.headline}</h1>
-              <p className="max-w-xl text-pretty text-lg leading-8 text-muted-foreground">{BRAND_CONTENT.supportingCopy}</p>
-            </div>
-            <div className="flex flex-wrap gap-3">
-              <Button asChild size="lg"><Link href="/auth">Criar conta grátis <ArrowRight className="size-4" /></Link></Button>
-              <Button asChild size="lg" variant="outline"><Link href="/sdr">Ver simulador <Gamepad2 className="size-4" /></Link></Button>
-            </div>
-            <div className="grid grid-cols-2 gap-3 pt-2 sm:grid-cols-4">
-              {BRAND_CONTENT.sequence.map((item, index) => <div className="border-l border-brass pl-3 text-sm font-medium" key={item}><span className="block text-xs text-muted-foreground">0{index + 1}</span>{item}</div>)}
-            </div>
-          </div>
-
-          <Card className="motion-panel overflow-hidden bg-card/95 shadow-surface">
-            <CardContent className="grid gap-4 p-3 md:grid-cols-[1fr_210px] md:p-4">
-              <div className="rounded-md border border-border/80 bg-background p-4">
-                <div className="mb-5 flex items-start justify-between gap-4"><div><p className="text-sm text-muted-foreground">Nível 4</p><h2 className="font-heading font-semibold">O Labirinto</h2></div><Badge className="bg-warning-soft text-warning">Paciência 72%</Badge></div>
-                <div className="space-y-3 text-sm"><div className="max-w-[78%] rounded-md bg-muted p-3">Antes de envolver o diretor, preciso entender se vocês lidam com decisão compartilhada.</div><div className="ml-auto max-w-[84%] rounded-md bg-primary p-3 text-primary-foreground">Quem além de você validaria impacto, budget e timing para priorizar esse projeto?</div><div className="max-w-[80%] rounded-md bg-muted p-3">Finanças valida budget, mas o VP de Vendas decide se vira prioridade ainda neste trimestre.</div></div>
-              </div>
-              <div className="rounded-md border border-border/80 bg-card p-4"><p className="mb-3 text-sm font-medium">CRM simulado</p><div className="grid gap-2">{crmFields.map(([label, value]) => <div className="border-b border-border/70 pb-2 last:border-0" key={label}><p className="text-xs text-muted-foreground">{label}</p><p className="text-sm font-medium">{value}</p></div>)}</div></div>
-            </CardContent>
-          </Card>
+    <section className="page-container pb-10 pt-14 text-center md:pb-16 md:pt-20">
+      <div className="motion-enter mx-auto flex max-w-4xl flex-col items-center gap-7">
+        <Eyebrow>Vendas se aprendem na prática</Eyebrow>
+        <h1 className="hero-title max-w-[19ch]">{BRAND_CONTENT.headlineOpening}{" "}<span className="block text-muted-foreground">{BRAND_CONTENT.headlineEmphasis}</span></h1>
+        <p className="max-w-2xl text-pretty text-base leading-7 text-muted-foreground md:text-lg md:leading-8">{BRAND_CONTENT.supportingCopy}</p>
+        <div className="flex flex-wrap justify-center gap-3">
+          <Button asChild size="lg"><Link href="/auth">Criar conta grátis <ArrowUpRight data-icon="inline-end" /></Link></Button>
+          <Button asChild size="lg" variant="outline"><Link href="/sdr">Ver simulador <Gamepad2 data-icon="inline-end" /></Link></Button>
         </div>
-      </section>
+      </div>
+    </section>
+  );
+}
 
-      <section className="px-6 py-16"><div className="mx-auto grid max-w-7xl gap-4 md:grid-cols-4">{features.map(({ icon: Icon, text, title }) => <Card key={title}><CardHeader><Icon className="size-5 text-brass" /><CardTitle>{title}</CardTitle><CardDescription>{text}</CardDescription></CardHeader></Card>)}</div></section>
+function SimulatorPreview() {
+  return (
+    <Card className="motion-panel py-0" aria-label="Demonstração do simulador e CRM">
+      <CardHeader className="border-b py-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Badge variant="secondary">Exemplo de simulação</Badge>
+          <span className="text-xs text-muted-foreground">Nível 4 · Decisão compartilhada</span>
+        </div>
+      </CardHeader>
+      <CardContent className="grid flex-1 gap-6 pb-6 sm:grid-cols-[1fr_160px] xl:grid-cols-[1fr_180px]">
+        <div className="min-w-0">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <h3 className="font-heading text-xl font-semibold">O Labirinto</h3>
+            <Badge variant="outline">Paciência 72%</Badge>
+          </div>
+          <ol aria-label="Conversa de exemplo" className="flex flex-col gap-3 text-sm leading-6">
+            <li className="mr-5 rounded-md bg-muted p-4">Antes de envolver o diretor, preciso entender se vocês lidam com decisão compartilhada.</li>
+            <li className="ml-5 rounded-md bg-primary p-4 text-primary-foreground">Quem além de você validaria impacto, budget e timing para priorizar esse projeto?</li>
+            <li className="mr-5 rounded-md bg-muted p-4">Finanças valida budget, mas o VP de Vendas decide se vira prioridade ainda neste trimestre.</li>
+          </ol>
+        </div>
+        <aside className="min-w-0 rounded-md bg-muted p-4">
+          <h3 className="mb-4 font-medium">CRM simulado</h3>
+          <dl className="flex flex-col gap-4">
+            {crmFields.map(([label, value]) => (
+              <div className="border-b pb-3 last:border-0 last:pb-0" key={label}>
+                <dt className="text-xs text-muted-foreground">{label}</dt>
+                <dd className="mt-1 text-sm font-medium">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </aside>
+      </CardContent>
+    </Card>
+  );
+}
 
-      <section className="border-y bg-secondary/40 px-6 py-16"><div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[0.9fr_1.1fr]"><div className="space-y-4"><p className="text-xs font-semibold tracking-[0.14em] text-brass uppercase">Método de vendas</p><h2 className="text-balance font-heading text-3xl font-semibold tracking-tight">O gestor descreve a venda; o sistema transforma em treino</h2><p className="leading-7 text-muted-foreground">A configuração inicial transforma linguagem natural em JSON validado para ICP, dores, objeções, ticket médio e critérios de decisão. Esse contexto guia leads, fases, CRM e avaliação dos SDRs.</p></div><div className="grid gap-3 sm:grid-cols-3">{[["ICP", "Quem deve avançar, quem deve ser desqualificado e por quê."], ["Dores", "O que o SDR precisa investigar antes de apresentar solução."], ["Objeções", "Como acolher, isolar e contornar resistência sem atrito."]].map(([title, text]) => <Card key={title}><CardHeader><FileJson2 className="size-5 text-brass" /><CardTitle>{title}</CardTitle><CardDescription>{text}</CardDescription></CardHeader></Card>)}</div></div></section>
+function PracticeSection() {
+  return (
+    <section className="page-container grid gap-4 lg:grid-cols-[0.85fr_1.15fr]">
+      <Card className="py-0" tone="inverse">
+        <CardContent className="flex h-full flex-col justify-between gap-12 p-7 md:p-10">
+          <div className="flex flex-col gap-6">
+            <Eyebrow>Do método à conversa</Eyebrow>
+            <h2 className="section-title max-w-[12ch]">Prática primeiro.<br /><span className="text-muted-foreground">Evolução sempre.</span></h2>
+            <p className="max-w-sm text-base leading-7 text-muted-foreground">Um ambiente seguro para testar abordagens, aprender com cada resposta e chegar mais preparado à próxima venda.</p>
+          </div>
+          <div className="grid grid-cols-2 gap-5 border-t pt-6 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4">
+            {BRAND_CONTENT.sequence.map((item, index) => (
+              <div key={item}><span className="mb-2 block font-mono text-xs text-brass">0{index + 1}</span><p className="text-sm font-medium">{item}</p></div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+      <SimulatorPreview />
+    </section>
+  );
+}
 
-      <section className="px-6 py-16"><div className="mx-auto max-w-7xl"><div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-xs font-semibold tracking-[0.14em] text-brass uppercase">Trilha de performance</p><h2 className="mt-2 text-balance font-heading text-3xl font-semibold tracking-tight">SDRs evoluem por domínio, não por tentativa solta</h2></div><Button asChild variant="outline"><Link href="/sdr">Ver experiência SDR</Link></Button></div><div className="grid gap-3 md:grid-cols-3">{levels.map((level) => <Card key={level.id}><CardHeader><p className="text-xs font-semibold text-muted-foreground uppercase">Nível {level.id}</p><CardTitle>{level.title.replace(/^Nível \d: /, "")}</CardTitle><CardDescription>{level.focus}</CardDescription></CardHeader>{level.boss ? <CardContent><Badge variant="secondary">Boss: {level.boss.title}</Badge></CardContent> : null}</Card>)}</div></div></section>
+function FeaturesSection() {
+  return (
+    <section className="page-container grid gap-8 py-16 md:grid-cols-2 md:py-24 xl:grid-cols-4">
+      {features.map(({ icon: Icon, text, title }) => (
+        <article className="flex flex-col items-start gap-4" key={title}>
+          <Icon aria-hidden="true" className="size-6 text-brass" />
+          <h2 className="font-heading text-xl font-semibold tracking-tight">{title}</h2>
+          <p className="text-sm leading-7 text-muted-foreground">{text}</p>
+        </article>
+      ))}
+    </section>
+  );
+}
 
-      <section className="border-y bg-secondary/40 px-6 py-16"><div className="mx-auto grid max-w-7xl items-center gap-8 lg:grid-cols-2"><Image alt="Profissional se preparando para uma conversa comercial" className="rounded-lg border border-border/80 object-cover shadow-surface" height={1024} src="/brand/commercial-preparation.webp" width={1536} /><div className="space-y-5"><p className="text-xs font-semibold tracking-[0.14em] text-brass uppercase">Acesso gratuito</p><h2 className="text-balance font-heading text-3xl font-semibold tracking-tight">Treine e valide o método sem cobrança</h2><p className="leading-7 text-muted-foreground">Nesta fase do projeto, gestores e SDRs têm acesso gratuito à trilha, às simulações, ao CRM e aos analytics.</p><Button asChild><Link href="/auth">Criar conta grátis <ArrowRight className="size-4" /></Link></Button></div></div></section>
+function SalesMethodSection() {
+  return (
+    <section className="page-container scroll-mt-28 border-t py-16 md:py-24" id="metodo">
+      <div className="grid items-start gap-10 lg:grid-cols-2 lg:gap-20">
+        <div className="flex flex-col gap-5">
+          <Eyebrow>Método de vendas</Eyebrow>
+          <h2 className="section-title">O gestor descreve a venda; o sistema transforma em treino</h2>
+          <p className="leading-7 text-muted-foreground">A configuração inicial transforma linguagem natural em JSON validado para ICP, dores, objeções, ticket médio e critérios de decisão. Esse contexto guia leads, fases, CRM e avaliação dos SDRs.</p>
+          <Button asChild className="self-start" variant="outline"><Link href="/dashboard/configuracao">Configurar meu método <ArrowUpRight data-icon="inline-end" /></Link></Button>
+        </div>
+        <div className="flex flex-col gap-4">
+          {[
+            ["ICP", "Quem deve avançar, quem deve ser desqualificado e por quê."],
+            ["Dores", "O que o SDR precisa investigar antes de apresentar solução."],
+            ["Objeções", "Como acolher, isolar e contornar resistência sem atrito."],
+          ].map(([title, text]) => (
+            <Card key={title}>
+              <CardHeader>
+                <div className="mb-2 flex items-center justify-between"><CardTitle><h3>{title}</h3></CardTitle><FileJson2 aria-hidden="true" className="size-5 text-brass" /></div>
+                <CardDescription>{text}</CardDescription>
+              </CardHeader>
+            </Card>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
 
-      <section className="px-6 py-16"><div className="mx-auto grid max-w-7xl gap-8 lg:grid-cols-[1.1fr_0.9fr]"><div className="grid gap-4 sm:grid-cols-2"><Image alt="Progresso de treinamento visível" className="rounded-lg border border-border/80 object-cover shadow-surface" height={1024} src="/brand/visible-progress.webp" width={1536} /><Image alt="Vendedor em contexto comercial" className="rounded-lg border border-border/80 object-cover shadow-surface" height={1024} src="/brand/seller-portrait-man.webp" width={1536} /><Image alt="Vendedora em contexto comercial" className="rounded-lg border border-border/80 object-cover shadow-surface sm:col-span-2" height={1024} src="/brand/seller-portrait-woman.webp" width={1536} /></div><div className="space-y-4"><p className="text-xs font-semibold tracking-[0.14em] text-brass uppercase">Evidência para decidir</p><h2 className="text-balance font-heading text-3xl font-semibold tracking-tight">Analytics reais de aprendizagem</h2><p className="leading-7 text-muted-foreground">Acompanhe progresso por nível, boss fights, gaps de competência, retenção de paciência e custo médio por simulação.</p><Separator />{[[MessageSquareText, "Telemetria xAPI-SG", "Cada interação relevante sustenta dashboards, export acadêmico e validação do TCC."], [LockKeyhole, "Isolamento multi-tenant", "Autenticação, RLS forçado e tenant_id preservam contexto e telemetria de cada empresa."]].map(([Icon, title, text]) => { const IconComponent = Icon as LucideIcon; return <div className="flex gap-3" key={title as string}><IconComponent className="mt-1 size-5 shrink-0 text-brass" /><div><h3 className="font-medium">{title as string}</h3><p className="text-sm leading-6 text-muted-foreground">{text as string}</p></div></div> })}</div></div></section>
+function LearningTrail() {
+  return (
+    <section className="page-container scroll-mt-28 pb-16 md:pb-24" id="trilha">
+      <div className="mb-10 flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex max-w-2xl flex-col gap-5"><Eyebrow>Trilha de performance</Eyebrow><h2 className="section-title">SDRs evoluem por domínio, não por tentativa solta</h2></div>
+        <Button asChild variant="outline"><Link href="/sdr">Ver experiência SDR <ArrowUpRight data-icon="inline-end" /></Link></Button>
+      </div>
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        {Object.values(LEVELS).map((level) => (
+          <Card key={level.id}>
+            <CardHeader>
+              <p className="mb-4 font-mono text-sm text-brass">0{level.id} — Nível {level.id}</p>
+              <CardTitle><h3>{level.title.replace(/^Nível \d: /, "")}</h3></CardTitle>
+              <CardDescription>{level.focus}</CardDescription>
+            </CardHeader>
+            {level.boss ? <CardContent className="mt-auto"><Badge variant="secondary">Boss: {level.boss.title}</Badge></CardContent> : null}
+          </Card>
+        ))}
+      </div>
+    </section>
+  );
+}
 
-      <section className="px-6 pb-16"><Card className="mx-auto max-w-7xl bg-primary text-primary-foreground"><CardContent className="flex flex-col gap-5 p-7 md:flex-row md:items-center md:justify-between"><div><div className="mb-3 inline-flex items-center gap-2 text-sm text-primary-foreground/80"><Sparkles className="size-4" /> Do treinamento ao dashboard</div><h2 className="text-balance font-heading text-2xl font-semibold">Comece a transformar método em execução consistente</h2><p className="mt-2 max-w-2xl text-sm leading-6 text-primary-foreground/80">Configure o contexto comercial, rode simulações avaliadas e acompanhe os sinais que mostram se o time está pronto para conversas reais.</p></div><Button asChild className="bg-background text-foreground hover:bg-background/90" size="lg"><Link href="/auth">Criar conta grátis <ArrowRight className="size-4" /></Link></Button></CardContent></Card></section>
+function EvidenceSection() {
+  return (
+    <section className="page-container scroll-mt-28 pb-16 md:pb-24" id="evidencias">
+      <Card className="py-0" tone="inverse">
+        <CardContent className="grid gap-10 p-7 md:p-10 lg:grid-cols-[1.1fr_0.9fr] lg:gap-20 lg:p-12">
+          <div className="flex flex-col gap-6">
+            <Eyebrow>Evidência para decidir</Eyebrow>
+            <h2 className="section-title">Analytics reais de aprendizagem</h2>
+            <p className="text-base leading-7 text-muted-foreground">Acompanhe progresso por nível, boss fights, gaps de competência, retenção de paciência e custo médio por simulação.</p>
+            <Button asChild className="self-start"><Link href="/dashboard">Conhecer o dashboard <ArrowUpRight data-icon="inline-end" /></Link></Button>
+          </div>
+          <div className="flex flex-col justify-center gap-8">
+            {[
+              { icon: MessageSquareText, title: "Telemetria xAPI-SG", text: "Cada interação relevante sustenta dashboards, export acadêmico e validação do TCC." },
+              { icon: LockKeyhole, title: "Isolamento multi-tenant", text: "Autenticação e dados separados preservam o contexto e a telemetria de cada empresa." },
+              { icon: ShieldCheck, title: "Critérios consistentes", text: "Progressão, paciência e conclusão seguem as mesmas regras em todas as simulações." },
+            ].map(({ icon: Icon, title, text }) => (
+              <div className="flex gap-4" key={title}><Icon aria-hidden="true" className="mt-1 size-5 shrink-0 text-brass" /><div><h3 className="mb-2 font-medium">{title}</h3><p className="text-sm leading-7 text-muted-foreground">{text}</p></div></div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+    </section>
+  );
+}
+
+function AccessSection() {
+  return (
+    <section className="page-container pb-16">
+      <div className="rounded-[32px] bg-primary p-7 text-primary-foreground md:p-12">
+        <div className="grid items-end gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:gap-16">
+          <div className="flex flex-col gap-5"><p className="section-eyebrow"><CheckCircle2 aria-hidden="true" className="size-4" />Acesso gratuito</p><h2 className="section-title">Do treinamento ao dashboard.<br />Tudo começa com prática.</h2></div>
+          <div className="flex flex-col items-start gap-6"><p className="max-w-md leading-7">Nesta fase do projeto, gestores e SDRs têm acesso gratuito à trilha, às simulações, ao CRM e aos analytics.</p><Button asChild size="lg" variant="inverse"><Link href="/auth">Criar conta grátis <ArrowRight data-icon="inline-end" /></Link></Button></div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function LandingPage() {
+  return (
+    <main>
+      <LandingHero />
+      <PracticeSection />
+      <FeaturesSection />
+      <SalesMethodSection />
+      <LearningTrail />
+      <EvidenceSection />
+      <AccessSection />
+      <footer className="page-container flex flex-wrap items-center justify-between gap-4 border-t py-8 text-sm text-muted-foreground"><BrandMark /><p>Treinar. Acompanhar. Avaliar. Decidir.</p></footer>
     </main>
   );
 }

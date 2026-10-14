@@ -85,7 +85,7 @@ function DiscCards({ progress }: { progress: LevelZeroProgress }) {
 function StepHeader({ children, icon, title }: { children: ReactNode; icon?: ReactNode; title: string }) {
   return (
     <DialogHeader>
-      {icon ? <div className="mb-1 flex size-10 items-center justify-center rounded-lg border bg-primary/10 text-primary">{icon}</div> : null}
+      {icon ? <div className="mb-1 flex size-10 items-center justify-center rounded-lg border bg-primary/10 text-brass">{icon}</div> : null}
       <DialogTitle>{title}</DialogTitle>
       <DialogDescription>{children}</DialogDescription>
     </DialogHeader>
@@ -123,9 +123,9 @@ function DialogActions({
 }
 
 function CardFront({ prompt, title }: { prompt: string; title: string }) {
-  return <span className="grid h-full content-between gap-3 overflow-hidden"><span><span className="block text-xs font-semibold uppercase text-muted-foreground">{title}</span><span className="mt-3 block font-medium leading-5">{prompt}</span></span><span className="text-sm text-primary">Clique para virar</span></span>;
+  return <span className="grid h-full content-between gap-3 overflow-hidden"><span><span className="block text-xs font-semibold uppercase text-muted-foreground">{title}</span><span className="mt-3 block font-medium leading-5">{prompt}</span></span><span className="text-sm text-brass">Clique para virar</span></span>;
 }
 
 function CardBack({ answer, title }: { answer: string; title: string }) {
-  return <span className="grid h-full content-between gap-3 overflow-hidden"><span><span className="block text-xs font-semibold uppercase text-muted-foreground">{title}</span><span className="mt-3 block font-medium leading-5">Como conduzir</span><span className="mt-3 block text-sm leading-5 text-muted-foreground">{answer}</span></span><span className="text-xs font-medium text-primary">Clique para voltar</span></span>;
+  return <span className="grid h-full content-between gap-3 overflow-hidden"><span><span className="block text-xs font-semibold uppercase text-muted-foreground">{title}</span><span className="mt-3 block font-medium leading-5">Como conduzir</span><span className="mt-3 block text-sm leading-5 text-muted-foreground">{answer}</span></span><span className="text-xs font-medium text-brass">Clique para voltar</span></span>;
 }

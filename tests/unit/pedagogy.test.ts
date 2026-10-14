@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
 import { INITIAL_LEAD_PATIENCE } from "@/constants/game";
 import { simulateLeadResponse } from "@/lib/ai/simulator";
@@ -17,7 +17,8 @@ import {
 import { getCrmCompletenessPenalty } from "@/helpers/game/crm";
 import type { GameLevelId, SimulationInput } from "@/types/domain";
 
-vi.mock("ai", () => ({
+vi.mock("ai", async (importOriginal) => ({
+  ...await importOriginal<typeof import("ai")>(),
   generateText: vi.fn(async () => {
     throw new Error("generateText should not be called by simulator");
   }),
@@ -58,7 +59,22 @@ function baseInput(message: string): SimulationInput {
   };
 }
 
+function configureLiveProviderChain() {
+  vi.stubEnv("AI_LIVE_MODE", "true");
+  vi.stubEnv("NVIDIA_API_KEY", "nvidia-test-key");
+  vi.stubEnv("NVIDIA_MODEL", "nvidia/nemotron-3-ultra-550b-a55b");
+  vi.stubEnv("OPENROUTER_API_KEY", "openrouter-test-key");
+  vi.stubEnv("OPENROUTER_MODEL", "nvidia/nemotron-3-super-120b-a12b:free");
+  vi.stubEnv("GROQ_API_KEY", "groq-test-key");
+  vi.stubEnv("GROQ_MODEL", "openai/gpt-oss-20b");
+}
+
 describe("pedagogical engine", () => {
+  beforeEach(() => {
+    vi.stubEnv("NVIDIA_API_KEY", "");
+    vi.stubEnv("OPENROUTER_API_KEY", "");
+  });
+
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.clearAllMocks();
@@ -292,10 +308,7 @@ describe("pedagogical engine", () => {
   it("continues with the free fallback after a structured primary-model error", async () => {
     const { streamText } = await import("ai");
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.stubEnv("AI_LIVE_MODE", "true");
-    vi.stubEnv("GROQ_API_KEY", "groq-test-key");
-    vi.stubEnv("OPENROUTER_API_KEY", "openrouter-test-key");
-    vi.stubEnv("OPENROUTER_MODEL", "openai/gpt-oss-20b:free");
+    configureLiveProviderChain();
     vi.mocked(streamText)
       .mockReturnValueOnce({
         partialOutputStream: emptyPartialOutputStream(),
@@ -321,7 +334,7 @@ describe("pedagogical engine", () => {
 
     expect(streamText).toHaveBeenCalledTimes(2);
     expect(evaluation).toMatchObject({
-      modelUsed: "openrouter/openai/gpt-oss-20b:free",
+      modelUsed: "openrouter/nvidia/nemotron-3-super-120b-a12b:free",
       promptTokens: undefined,
       completionTokens: undefined,
       totalTokens: undefined,
@@ -330,11 +343,52 @@ describe("pedagogical engine", () => {
     expect(consoleError).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({
-        model: "groq/openai/gpt-oss-20b",
+        model: "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
         errorName: "object",
         messageLength: undefined,
       })
     );
+  });
+
+  it.each([true, false])("tries Groq after both earlier providers fail (Groq succeeds: %s)", async (groqSucceeds) => {
+    const { streamText } = await import("ai");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    configureLiveProviderChain();
+    vi.mocked(streamText)
+      .mockImplementationOnce(() => { throw new Error("NVIDIA unavailable"); })
+      .mockImplementationOnce(() => { throw new Error("OpenRouter unavailable"); })
+      .mockImplementationOnce(() => {
+        if (!groqSucceeds) throw new Error("Groq unavailable");
+        return {
+          partialOutputStream: emptyPartialOutputStream(),
+          output: Promise.resolve({ leadReplyText: "Resposta do comprador", feedback: "Avaliação" }),
+          totalUsage: Promise.resolve({}),
+        } as never;
+      });
+
+    const input = baseInput("Qual impacto essa dor causa hoje no processo?");
+    const evaluation = await simulateLeadResponse(input);
+
+    expect(streamText).toHaveBeenCalledTimes(3);
+    expect(vi.mocked(streamText).mock.calls.map(([options]) => options.model)).toMatchObject([
+      { modelId: "nvidia/nemotron-3-ultra-550b-a55b" },
+      { modelId: "nvidia/nemotron-3-super-120b-a12b:free" },
+      { modelId: "openai/gpt-oss-20b" },
+    ]);
+    expect(evaluation.currentPatience).toBe(evaluateSdrInput(input).currentPatience);
+    if (groqSucceeds) {
+      expect(evaluation.modelUsed).toBe("groq/openai/gpt-oss-20b");
+    } else {
+      expect(evaluation).toMatchObject({
+        modelUsed: "deterministic-fallback",
+        aiFallbackReason: "live-ai-provider-or-schema-error",
+        aiFailureModels: [
+          "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
+          "openrouter/nvidia/nemotron-3-super-120b-a12b:free",
+          "groq/openai/gpt-oss-20b",
+        ],
+      });
+    }
   });
 
   it("accepts structured provider responses across every authorized phase", async () => {

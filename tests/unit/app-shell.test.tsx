@@ -17,7 +17,7 @@ describe("AppShell", () => {
       </AppShell>,
     );
 
-    expect(screen.getByText("Serious Game SDR")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Página inicial" }).getAttribute("href")).toBe("/");
     expect(screen.getByRole("link", { name: "Performance" }).getAttribute("href")).toBe(
       "/dashboard",
     );
