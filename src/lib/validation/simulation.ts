@@ -70,3 +70,12 @@ export const crmFieldPayloadSchema = z.object({
   valueLength: z.number().int().min(0).max(MAX_CRM_FIELD_LENGTH),
   crmState: crmStateSchema,
 });
+
+export const demoJourneySchema = z.object({
+  id: z.string().min(1).max(200), userId: z.string().min(1).max(200),
+  currentLevel: gameLevelIdSchema.min(1), phase: gamePhaseSchema,
+  bossFightsUnlocked: z.object({ 0: z.boolean(), 1: z.boolean(), 2: z.boolean(), 3: z.boolean(), 4: z.boolean(), 5: z.boolean() }),
+  recoveryWinsNeeded: z.number().int().min(0).max(2),
+  consecutiveSimulationWins: z.number().int().nonnegative(),
+  completedLevels: z.array(gameLevelIdSchema).max(6),
+});

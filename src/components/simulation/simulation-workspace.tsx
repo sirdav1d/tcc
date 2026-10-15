@@ -39,7 +39,7 @@ export function SimulationWorkspace({
   initialJourney,
   userRole = "sdr",
 }: SimulationWorkspaceProps) {
-  const session = useSimulationSession(initialJourney);
+  const session = useSimulationSession(initialJourney, demoMode);
   const [isPending, startTransition] = useTransition();
   const queuedCrm = useRef(new Map<keyof CrmState, string>());
   const crmFlush = useRef<Promise<boolean> | null>(null);

@@ -117,8 +117,8 @@ describe("SimulationWorkspace", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<SimulationWorkspace initialJourney={journey} />);
 
-    expect((screen.getByRole("button") as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button"));
+    expect((screen.getByRole("button", { name: "Enviar mensagem" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -152,14 +152,14 @@ describe("SimulationWorkspace", () => {
     const { container } = render(<SimulationWorkspace initialJourney={journey} />);
 
     fireEvent.change(chatInput(container), { target: { value: "pergunta" } });
-    fireEvent.click(screen.getByRole("button"));
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(chatInput(container).disabled).toBe(true);
     });
 
-    fireEvent.click(screen.getByRole("button"));
+    fireEvent.click(screen.getByRole("button", { name: "Interromper resposta" }));
 
     await waitFor(() => {
       expect((fetchMock.mock.calls[0][1] as RequestInit).signal?.aborted).toBe(true);
@@ -190,7 +190,7 @@ describe("SimulationWorkspace", () => {
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledTimes(2);
-      expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("52");
+      expect(screen.queryByRole("progressbar")).toBeNull();
       expect(screen.getByRole("combobox", { name: "Nível" }).textContent).toBe(LEVELS[5].title);
       expect(screen.getByRole("combobox", { name: "Fase" }).textContent).toBe(getPhaseLabel("briefing"));
     });

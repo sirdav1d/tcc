@@ -1,7 +1,7 @@
 "use client";
 
-import { useRef, useState, type SetStateAction } from "react";
-import { INITIAL_LEAD_PATIENCE } from "@/constants/game";
+import { useEffect, useRef, useState, type SetStateAction } from "react";
+import { INITIAL_LEAD_PATIENCE, DEMO_JOURNEY_STORAGE_KEY } from "@/constants/game";
 import type { CrmState, GameLevelId, GamePhase, UserJourney } from "@/types/domain";
 import type { ChatMessage } from "@/types/simulation-ui";
 
@@ -24,7 +24,7 @@ const introMessage: ChatMessage = {
     "Olá. Pode começar — quero entender se esta conversa faz sentido para o meu contexto.",
 };
 
-export function useSimulationSession(initialJourney: UserJourney) {
+export function useSimulationSession(initialJourney: UserJourney, demoMode = false) {
   const initialArenaJourney = normalizeArenaJourney(initialJourney);
   const sessionIdRef = useRef<string | null>(null);
   const [journey, setJourney] = useState<UserJourney>(initialArenaJourney);
@@ -39,6 +39,12 @@ export function useSimulationSession(initialJourney: UserJourney) {
   const [sessionId, setSessionId] = useState("");
   const crmRef = useRef(crm);
   const journeyRef = useRef(initialArenaJourney);
+
+  useEffect(() => {
+    if (!demoMode) return;
+    try { sessionStorage.setItem(DEMO_JOURNEY_STORAGE_KEY, JSON.stringify(journey)); }
+    catch { /* In-memory demo remains usable when storage is unavailable. */ }
+  }, [demoMode, journey]);
 
   function setCrm(update: SetStateAction<CrmState>) {
     const next = typeof update === "function" ? update(crmRef.current) : update;
