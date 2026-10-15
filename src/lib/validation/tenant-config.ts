@@ -10,5 +10,3 @@ export const tenantConfigPayloadSchema = z.object({
   market: z.string().trim().min(2),
   decisionCriteria: z.array(z.string().trim().min(2)).min(1),
 });
-
-export type TenantConfigPayload = z.infer<typeof tenantConfigPayloadSchema>;

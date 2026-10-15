@@ -1,3 +1,4 @@
+import type { CurrentActor } from "@/types/auth";
 import type { User } from "@supabase/supabase-js";
 import { demoTenant, demoUsers } from "@/constants/demo";
 import {
@@ -6,13 +7,6 @@ import {
   isLocalSupabaseDemoAllowed,
 } from "@/lib/supabase/clients";
 import type { AppUser, Tenant, UserRole } from "@/types/domain";
-
-export type CurrentActor = {
-  user: AppUser;
-  tenant: Tenant;
-  supabaseUserId: string | null;
-  demoMode: boolean;
-};
 
 export class AuthenticationRequiredError extends Error {
   constructor() {

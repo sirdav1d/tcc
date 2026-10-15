@@ -1,6 +1,6 @@
 import "server-only";
 import { AI_TOKEN_LIMIT_MAX, AI_USAGE_PAGE_SIZE } from "@/constants/ai-usage";
-import type { CurrentActor } from "@/lib/auth/current-user";
+import type { CurrentActor } from "@/types/auth";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin-client";
 import { assertUsageActor } from "@/lib/supabase/ai-attempts";
 import type { PersonalAiUsageReport } from "@/types/ai-usage";

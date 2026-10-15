@@ -1,129 +1,27 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { demoTenantConfig, demoUsers } from "@/constants/demo";
-import { createInitialJourney } from "@/helpers/game/pedagogy";
-import { buildSdrActor } from "./support/actors";
+import { afterEach, expect, it, vi } from "vitest";
 import { createSimulationMessageRequest } from "./support/requests";
-
-const sessionId = "11111111-1111-4111-8111-111111111111";
-const actor = buildSdrActor();
-
-describe("simulation route journey enforcement", () => {
-  afterEach(unmockSimulationMessageRoute);
-
-  it("rejects a fractional level identifier before authenticating the request", async () => {
-    const mocks = mockSimulationMessageRoute({
-      journey: { ...createInitialJourney(demoUsers[1].id), currentLevel: 1, phase: "simulation" },
-    });
-    const { POST } = await import("@/app/api/simulations/message/route");
-
-    const response = await POST(
-      createSimulationMessageRequest({ sessionId, levelId: 1.5, phase: "simulation", message: "Qual impacto isso gera hoje?" })
-    );
-
-    expect(response.status).toBe(400);
-    expect(mocks.requireRouteActor).not.toHaveBeenCalled();
-  });
-
-  it("rejects an oversized simulation message before authenticating the request", async () => {
-    const mocks = mockSimulationMessageRoute({ journey: createInitialJourney(demoUsers[1].id) });
-    const { POST } = await import("@/app/api/simulations/message/route");
-
-    const response = await POST(createSimulationMessageRequest({ sessionId, message: "a".repeat(4_001) }));
-
-    expect(response.status).toBe(400);
-    expect(mocks.requireRouteActor).not.toHaveBeenCalled();
-  });
-
-  it("blocks live boss attempts when the persisted journey has the boss locked", async () => {
-    const journey = {
-      ...createInitialJourney(demoUsers[1].id),
-      currentLevel: 2 as const,
-      phase: "boss" as const,
-      bossFightsUnlocked: { ...createInitialJourney(demoUsers[1].id).bossFightsUnlocked, 2: false },
-    };
-    const mocks = mockSimulationMessageRoute({ journey });
-    const { POST } = await import("@/app/api/simulations/message/route");
-
-    const response = await POST(
-      createSimulationMessageRequest({
-        sessionId,
-        levelId: 2,
-        phase: "boss",
-        message: "Quero tentar o boss agora.",
-        currentPatience: 70,
-      })
-    );
-    const payload = await response.json();
-
-    expect(response.status).toBe(423);
-    expect(payload.error).toBe("Boss fight bloqueada pela jornada atual.");
-    expect(mocks.getTenantConfig).toHaveBeenCalledWith(actor);
-    expect(mocks.ensureSimulationSession).not.toHaveBeenCalled();
-  });
-
-  it("blocks duplicate processed simulation sessions before side effects", async () => {
-    const journey = {
-      ...createInitialJourney(demoUsers[1].id),
-      currentLevel: 2 as const,
-      phase: "simulation" as const,
-    };
-    const mocks = mockSimulationMessageRoute({ journey, recordedAiUsageForSession: true });
-    const { POST } = await import("@/app/api/simulations/message/route");
-
-    const response = await POST(
-      createSimulationMessageRequest({
-        sessionId,
-        levelId: 2,
-        phase: "simulation",
-        message: "Qual impacto isso causa hoje?",
-        currentPatience: 70,
-      })
-    );
-    const payload = await response.json();
-
-    expect(response.status).toBe(409);
-    expect(payload.error).toBe("Sessão de simulação já processada. Gere uma nova tentativa.");
-    expect(mocks.getTenantConfig).toHaveBeenCalledWith(actor);
-    expect(mocks.ensureSimulationSession).not.toHaveBeenCalled();
-  });
+import { buildSdrActor } from "./support/actors";
+import { buildJourney } from "./support/simulation";
+const preparation=vi.hoisted(()=>({read:vi.fn(),reserve:vi.fn(),provider:vi.fn()}));
+vi.mock("@/lib/supabase/journey-store",()=>({readJourneyV2:preparation.read}));
+vi.mock("@/lib/supabase/simulation-store",async importOriginal=>({...await importOriginal<typeof import("@/lib/supabase/simulation-store")>(),reserveSimulationTurn:preparation.reserve}));
+vi.mock("@/lib/ai/simulator",()=>({simulateLeadResponse:preparation.provider}));
+const requireRouteActor=vi.fn();
+vi.mock("@/lib/auth/route-guard",()=>({requireRouteActor,authRouteErrorResponse:()=>null}));
+afterEach(()=>vi.clearAllMocks());
+it.each([{currentLevel:0,phase:"simulation"},{currentLevel:1,phase:"briefing"},{currentLevel:1,phase:"warmup"}])("returns 409 for persisted preparation state %j without admission",async state=>{
+ requireRouteActor.mockResolvedValue(buildSdrActor());preparation.read.mockResolvedValue(buildJourney(state as Parameters<typeof buildJourney>[0]));
+ const {POST}=await import("@/app/api/simulations/message/route");
+ const response=await POST(createSimulationMessageRequest({sessionId:crypto.randomUUID(),requestId:crypto.randomUUID(),expectedStateVersion:0,message:"Como funciona?"}));
+ expect(response.status).toBe(409);expect(preparation.reserve).not.toHaveBeenCalled();expect(preparation.provider).not.toHaveBeenCalled();
 });
-
-function mockSimulationMessageRoute(input: {
-  journey: ReturnType<typeof createInitialJourney>;
-  recordedAiUsageForSession?: boolean;
-}) {
-  const requireRouteActor = vi.fn().mockResolvedValue(actor);
-  const getOrCreateUserJourney = vi.fn().mockResolvedValue(input.journey);
-  const getTenantConfig = vi.fn().mockResolvedValue(demoTenantConfig);
-  const hasRecordedAiUsageForSession = vi
-    .fn()
-    .mockResolvedValue(input.recordedAiUsageForSession ?? false);
-  const ensureSimulationSession = vi.fn().mockResolvedValue({ mode: "persisted" });
-  const commitSimulationOutcome = vi.fn().mockResolvedValue({ mode: "persisted" });
-
-  vi.doMock("@/lib/auth/route-guard", () => ({
-    requireRouteActor,
-    authRouteErrorResponse: vi.fn(() => null),
-  }));
-  vi.doMock("@/lib/supabase/read-store", () => ({
-    getOrCreateUserJourney,
-    getTenantConfig,
-    hasRecordedAiUsageForSession,
-  }));
-  vi.doMock("@/lib/supabase/mutation-store", () => ({
-    commitSimulationOutcome,
-    ensureSimulationSession,
-  }));
-  vi.doMock("@/lib/ai/simulator", () => ({ simulateLeadResponse: vi.fn() }));
-
-  return { requireRouteActor, getTenantConfig, ensureSimulationSession };
-}
-
-function unmockSimulationMessageRoute() {
-  vi.doUnmock("@/lib/auth/route-guard");
-  vi.doUnmock("@/lib/supabase/read-store");
-  vi.doUnmock("@/lib/supabase/mutation-store");
-  vi.doUnmock("@/lib/ai/simulator");
-  vi.resetModules();
-  vi.restoreAllMocks();
-}
+it.each([{levelId:2},{phase:"boss"},{currentPatience:100},{journey:{currentLevel:5}},{crmState:{budget:"approved"}}])("rejects client-owned progression fields %j before admission",async(extra)=>{
+ const {POST}=await import("@/app/api/simulations/message/route");
+ const response=await POST(createSimulationMessageRequest({sessionId:crypto.randomUUID(),requestId:crypto.randomUUID(),expectedStateVersion:0,message:"Como funciona?",...extra}));
+ expect(response.status).toBe(400);expect(requireRouteActor).not.toHaveBeenCalled();
+});
+it("rejects an oversized message in an otherwise valid v2 request",async()=>{
+ const {POST}=await import("@/app/api/simulations/message/route");
+ const response=await POST(createSimulationMessageRequest({sessionId:crypto.randomUUID(),requestId:crypto.randomUUID(),expectedStateVersion:0,message:"a".repeat(4001)}));
+ expect(response.status).toBe(400);expect(requireRouteActor).not.toHaveBeenCalled();
+});

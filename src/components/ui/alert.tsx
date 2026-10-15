@@ -63,15 +63,5 @@ function AlertDescription({
   )
 }
 
-function AlertAction({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="alert-action"
-      className={cn("absolute top-4 right-4", className)}
-      {...props}
-    />
-  )
-}
 
-export { Alert, AlertTitle, AlertDescription, AlertAction }
-
+export { Alert, AlertTitle, AlertDescription }

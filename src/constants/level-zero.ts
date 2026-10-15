@@ -37,28 +37,28 @@ export const LEVEL_ZERO_METHODOLOGY_CARDS: LearningCard[] = [
       title: "B: Budget / Orçamento",
       prompt: "Existe capacidade de investimento? Como o orçamento será definido?",
       answer:
-        "Pergunte: ‘Como vocês definem o investimento para resolver esse problema?’ Registre o valor ou o processo de aprovação. Se o lead não souber, marque como não confirmado e combine como descobrir. O ticket do produto não é o orçamento do cliente.",
+        "‘Como será definido o orçamento?’ Anote o valor ou o processo de aprovação. Se desconhecido, registre como não confirmado.",
     },
     {
       id: "authority",
       title: "A: Authority / Autoridade",
       prompt: "Quem recomenda, quem influencia e quem aprova a compra?",
       answer:
-        "Pergunte: ‘Além de você, quem participa da decisão e quem aprova o investimento?’ Cargo alto não garante poder de compra. Registre o papel de cada pessoa e combine como incluir quem falta na próxima conversa.",
+        "‘Quem aprova a compra?’ Registre quem recomenda e quem decide. Cargo alto não garante poder de compra.",
     },
     {
       id: "need",
       title: "N: Need / Necessidade",
       prompt: "Que problema real existe e qual é seu impacto?",
       answer:
-        "Pergunte: ‘O que está difícil hoje? Pode dar um exemplo e explicar o impacto?’ Confirme a dor antes de sugerir solução. Compare a necessidade com o que sua empresa resolve; quando não houver encaixe, desqualifique com respeito.",
+        "‘Qual é o problema e seu impacto?’ Registre a dificuldade do cliente e confirme se sua solução pode ajudar.",
     },
     {
       id: "timing",
       title: "T: Timing / Prazo",
       prompt: "Quando precisa resolver e o que justifica esse prazo?",
       answer:
-        "Pergunte: ‘Até quando precisam resolver e o que acontece se atrasar?’ Diferencie prazo de compra da data da próxima reunião. Não invente urgência. Ao encerrar, combine responsável, data e objetivo, levando as pendências do BANT.",
+        "‘Até quando precisam resolver e por quê?’ Registre o prazo de compra. A data da reunião é outra informação.",
     },
 ];
 

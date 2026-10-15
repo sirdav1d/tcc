@@ -56,7 +56,7 @@ describe("conversational tenant configuration actions", () => {
     expect(mocks.actor).toHaveBeenCalledWith("admin");
     expect(mocks.update).toHaveBeenCalledWith(actor, tenantConfigPayload);
     expect(mocks.generate).not.toHaveBeenCalled();
-    expect(mocks.revalidate).toHaveBeenCalledWith("/dashboard/configuracao");
+    expect(mocks.revalidate).toHaveBeenCalledWith("/contexto-da-empresa");
   });
 
   it("accepts an explicitly reviewed summary to resume without saving and rejects extra identity in it", async () => {

@@ -63,12 +63,7 @@ describe("operational readiness", () => {
   });
 
   it("names absent primary and fallback credentials without exposing configured values", () => {
-    const readiness = getOperationalReadiness({
-      ...completeEnv,
-      GROQ_API_KEY: "",
-      OPENROUTER_API_KEY: "",
-    });
-    const ai = readiness.checks.find((check) => check.id === "ai");
+    const { readiness, ai } = getAiReadiness({ GROQ_API_KEY: "", OPENROUTER_API_KEY: "" });
 
     expect(readiness.status).toBe("blocked");
     expect(ai).toMatchObject({
@@ -79,19 +74,17 @@ describe("operational readiness", () => {
   });
 
   it("warns when compatible providers are configured but live AI is disabled", () => {
-    const readiness = getOperationalReadiness({ ...completeEnv, AI_LIVE_MODE: "false" });
-    const ai = readiness.checks.find((check) => check.id === "ai");
+    const { readiness, ai } = getAiReadiness({ AI_LIVE_MODE: "false" });
 
     expect(readiness.status).toBe("warning");
     expect(ai).toMatchObject({ status: "warning", missingEnv: [] });
   });
 
-  it("blocks a configured fallback whose model is absent", () => {
-    const readiness = getOperationalReadiness({ ...completeEnv, OPENROUTER_MODEL: undefined });
-    const ai = readiness.checks.find((check) => check.id === "ai");
+  it("uses the same explicit free default as model selection when no override exists", () => {
+    const { readiness, ai } = getAiReadiness({ OPENROUTER_MODEL: undefined });
 
-    expect(readiness.status).toBe("blocked");
-    expect(ai).toMatchObject({ status: "blocked" });
+    expect(readiness.status).toBe("ready");
+    expect(ai).toMatchObject({ status: "ready" });
     expect(ai?.missingEnv).toEqual([]);
   });
 
@@ -109,8 +102,7 @@ describe("operational readiness", () => {
       env: { GROQ_MODEL: "llama-3.3-70b-versatile" },
     },
   ])("blocks $name", ({ env, secret }) => {
-    const readiness = getOperationalReadiness({ ...completeEnv, ...env });
-    const ai = readiness.checks.find((check) => check.id === "ai");
+    const { readiness, ai } = getAiReadiness({ ...env });
 
     expect(readiness.status).toBe("blocked");
     expect(ai).toMatchObject({ status: "blocked", missingEnv: [] });
@@ -156,3 +148,8 @@ describe("operational readiness", () => {
     expect(body).not.toContain(secret);
   });
 });
+
+function getAiReadiness(overrides: Record<string, string | undefined>) {
+  const readiness = getOperationalReadiness({ ...completeEnv, ...overrides });
+  return { readiness, ai: readiness.checks.find((check) => check.id === "ai") };
+}

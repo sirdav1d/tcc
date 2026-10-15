@@ -1,163 +1,65 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { INITIAL_LEAD_PATIENCE } from "@/constants/game";
-import type { CrmState, GameLevelId, GamePhase, UserJourney } from "@/types/domain";
+import type { UserJourney } from "@/types/domain";
+import type { AttemptView, TurnRequest, TurnResult } from "@/types/simulation";
 import type { ChatMessage } from "@/types/simulation-ui";
 
-const initialCrm: CrmState = {
-  company: "Acme B2B",
-  contactName: "Marina Alves",
-  authority: "",
-  pain: "",
-  budget: "",
-  timing: "",
-  nextStep: "",
-  scheduledAt: "",
-  notes: "",
-};
-
-const introMessage: ChatMessage = {
-  id: "intro",
-  role: "assistant",
-  content:
-    "Olá. Pode começar — quero entender se esta conversa faz sentido para o meu contexto.",
-};
-
-export function useSimulationSession(initialJourney: UserJourney) {
-  const initialArenaJourney = normalizeArenaJourney(initialJourney);
-  const sessionIdRef = useRef<string | null>(null);
-  const [journey, setJourney] = useState<UserJourney>(initialArenaJourney);
-  const [levelId, setLevelId] = useState<GameLevelId>(initialArenaJourney.currentLevel);
-  const [phase, setPhase] = useState<GamePhase>(initialArenaJourney.phase);
-  const [crm, setCrm] = useState<CrmState>(initialCrm);
-  const [lastCrmTelemetry, setLastCrmTelemetry] = useState<Record<string, string>>({});
+export function useSimulationSession(initialJourney: UserJourney, initialAttempt: AttemptView, initialInput = "") {
+  const [authority, setAuthority] = useState({ journey: initialJourney, attempt: initialAttempt });
+  const confirmed = useRef(authority);
+  const { journey, attempt } = authority;
+  const [messages, setMessages] = useState<ChatMessage[]>(initialAttempt.messages);
   const [feedback, setFeedback] = useState("Execute o método do nível e preserve a paciência do lead.");
-  const [input, setInput] = useState("");
-  const [messages, setMessages] = useState<ChatMessage[]>([introMessage]);
-  const [patience, setPatience] = useState(INITIAL_LEAD_PATIENCE);
-  const [sessionId, setSessionId] = useState("");
-
-  function getOrCreateSessionId() {
-    if (!sessionIdRef.current) {
-      sessionIdRef.current = crypto.randomUUID();
-      setSessionId(sessionIdRef.current);
-    }
-
-    return sessionIdRef.current;
+  const [input, setInput] = useState(initialInput);
+  const pendingRequest = useRef<TurnRequest | null>(null);
+  function prepareRequest(): TurnRequest {
+    const previous = pendingRequest.current;
+    if (previous && previous.message === input.trim()) return previous;
+    const current = confirmed.current.attempt;
+    const request = { sessionId: current.id, requestId: crypto.randomUUID(), expectedStateVersion: current.stateVersion, message: input.trim() };
+    pendingRequest.current = request;
+    return request;
   }
-
-  function clearSessionId() {
-    sessionIdRef.current = null;
-    setSessionId("");
+  function showPending(request: TurnRequest) {
+    setMessages([...confirmed.current.attempt.messages, { id: request.requestId, role: "user", content: request.message }, { id: "streaming", role: "assistant", content: "" }]);
   }
-
-  function appendUserMessage(content: string) {
-    setMessages((current) => [
-      ...current,
-      { id: crypto.randomUUID(), role: "user", content },
-      { id: "streaming", role: "assistant", content: "" },
-    ]);
+  function updatePartial(text: string, replace = false) {
+    setMessages((current) => current.map((message) => message.id === "streaming"
+      ? { ...message, content: replace ? text : message.content + text } : message));
   }
-
-  function appendStreamingToken(text: string) {
-    setMessages((current) => updateStreamingMessage(current, (content) => content + text));
+  function hydrate(next: AttemptView, preserveMessages = false) {
+    if (!canHydrateAttempt(confirmed.current.attempt, next)) return false;
+    confirmed.current = { ...confirmed.current, attempt: next }; setAuthority(confirmed.current);
+    if (!preserveMessages) setMessages(next.messages);
+    return true;
   }
-
-  function replaceStreamingMessage(text: string) {
-    setMessages((current) => updateStreamingMessage(current, () => text));
+  function setJourney(next: UserJourney) {
+    if (next.version < confirmed.current.journey.version) return;
+    confirmed.current = { ...confirmed.current, journey: next }; setAuthority(confirmed.current);
   }
-
-  function completeStreamingMessage(text: string) {
-    setMessages((current) =>
-      current.map((message) =>
-        message.id === "streaming"
-          ? { ...message, id: crypto.randomUUID(), content: text }
-          : message
-      )
-    );
+  function acceptAuthority(nextJourney: UserJourney, nextAttempt: AttemptView, preserveMessages = false) {
+    if (nextJourney.version < confirmed.current.journey.version || !canHydrateAttempt(confirmed.current.attempt, nextAttempt)) return false;
+    confirmed.current = { journey: nextJourney, attempt: nextAttempt }; setAuthority(confirmed.current);
+    if (!preserveMessages) setMessages(nextAttempt.messages);
+    return true;
   }
-
-  function removeStreamingMessage() {
-    setMessages((current) => current.filter((message) => message.id !== "streaming"));
+  function rejectRequest() { pendingRequest.current = null; }
+  function applyResult(result: TurnResult) {
+    const request = pendingRequest.current;
+    if (!request || result.requestId !== request.requestId || result.attempt.id !== confirmed.current.attempt.id) throw new Error("Resposta de outra tentativa.");
+    const accepted = acceptAuthority(result.journey, result.attempt);
+    if (accepted) setFeedback(result.evaluation.feedback);
+    pendingRequest.current = null;
+    setInput((current) => current.trim() === request.message ? "" : current);
+    return accepted;
   }
-
-  function resetAttempt(nextJourney: UserJourney, nextFeedback: string) {
-    const arenaJourney = normalizeArenaJourney(nextJourney);
-    const nextSessionId = crypto.randomUUID();
-
-    sessionIdRef.current = nextSessionId;
-    setSessionId(nextSessionId);
-    setJourney(arenaJourney);
-    setLevelId(arenaJourney.currentLevel);
-    setPhase(arenaJourney.phase);
-    setCrm({ ...initialCrm });
-    setLastCrmTelemetry({});
-    setFeedback(nextFeedback);
-    setInput("");
-    setMessages([introMessage]);
-    setPatience(INITIAL_LEAD_PATIENCE);
+  function restart(next: AttemptView) {
+    pendingRequest.current = null; confirmed.current = { ...confirmed.current, attempt: next }; setAuthority(confirmed.current); setMessages(next.messages); setInput("");
   }
-
-  function restartSession() {
-    resetAttempt(journey, "Sessão reiniciada. Retome o método do nível.");
-  }
-
-  function startNewAttempt(nextJourney: UserJourney, nextFeedback: string) {
-    resetAttempt(nextJourney, nextFeedback);
-  }
-
-  function applyJourney(nextJourney: UserJourney) {
-    const arenaJourney = normalizeArenaJourney(nextJourney);
-    setJourney(arenaJourney);
-    setLevelId(arenaJourney.currentLevel);
-    setPhase(arenaJourney.phase);
-  }
-
-  return {
-    appendStreamingToken,
-    appendUserMessage,
-    applyJourney,
-    clearSessionId,
-    completeStreamingMessage,
-    crm,
-    feedback,
-    getOrCreateSessionId,
-    input,
-    journey,
-    lastCrmTelemetry,
-    levelId,
-    messages,
-    patience,
-    phase,
-    removeStreamingMessage,
-    replaceStreamingMessage,
-    restartSession,
-    sessionId,
-    setCrm,
-    setFeedback,
-    setInput,
-    setLastCrmTelemetry,
-    setLevelId,
-    setPatience,
-    setPhase,
-    startNewAttempt,
-  };
+  return { attempt, journey, messages, feedback, input, setInput, setFeedback, setJourney, prepareRequest, showPending, updatePartial, hydrate, acceptAuthority, rejectRequest, applyResult, restart };
 }
 
-function normalizeArenaJourney(journey: UserJourney): UserJourney {
-  return journey.currentLevel === 0
-    ? { ...journey, currentLevel: 1, phase: "briefing" }
-    : journey;
-}
-
-function updateStreamingMessage(
-  messages: ChatMessage[],
-  updateContent: (content: string) => string
-) {
-  return messages.map((message) =>
-    message.id === "streaming"
-      ? { ...message, content: updateContent(message.content) }
-      : message
-  );
+function canHydrateAttempt(current: AttemptView, next: AttemptView) {
+  return next.id === current.id && next.stateVersion >= current.stateVersion && next.crmVersion >= current.crmVersion;
 }

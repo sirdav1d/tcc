@@ -7,7 +7,8 @@ import { PatienceBar } from "@/components/simulation/patience-bar";
 import { SimulationBriefing } from "@/components/simulation/simulation-briefing";
 import { Button } from "@/components/ui/button";
 import { getCrmFieldLabel } from "@/helpers/game/crm";
-import { getPhaseLabel, LEVELS } from "@/helpers/game/levels";
+import { LEVELS } from "@/constants/levels";
+import { getPhaseLabel } from "@/helpers/game/levels";
 import type {
   CrmState,
   GameLevelId,
@@ -15,7 +16,7 @@ import type {
   LevelDefinition,
   UserJourney,
 } from "@/types/domain";
-import type { ChatMessage, StreamState } from "@/types/simulation-ui";
+import type { ArchivedCrmDraft, ChatMessage, StreamState } from "@/types/simulation-ui";
 
 type SidebarModel = {
   bossLocked: boolean;
@@ -39,13 +40,8 @@ export function SimulationSidebar({ model }: { model: SidebarModel }) {
       </div>
       <PatienceBar value={model.patience} />
 
-      <div className="mt-6 grid gap-3">
-        <JourneyLevelSelector model={model} />
-        {model.canEditJourney ? (
-          <EditableJourneyControls model={model} />
-        ) : (
-          <ReadonlyJourneyControls model={model} />
-        )}
+      <div className="mt-6">
+        <SimulationJourneyControls model={model} />
       </div>
 
       {model.bossLocked ? (
@@ -58,7 +54,24 @@ export function SimulationSidebar({ model }: { model: SidebarModel }) {
   );
 }
 
-function JourneyLevelSelector({ model }: { model: SidebarModel }) {
+type JourneyControlsModel = Pick<SidebarModel, "canEditJourney" | "isBusy" | "levelId" | "phase" | "onLevelChange" | "onPhaseChange">;
+
+export function SimulationJourneyControls({ model }: { model: JourneyControlsModel }) {
+  return (
+      <div className="grid gap-3" role="group" aria-label={model.canEditJourney ? "Controles de administrador" : "Nível e fase atuais"}>
+        {model.canEditJourney && <p className="text-sm text-muted-foreground">Modo administrador: escolha qualquer nível e fase para testar. A troca encerra a tentativa atual.</p>}
+        <JourneyLevelSelector model={model} />
+        {model.canEditJourney ? (
+          <EditableJourneyControls model={model} />
+        ) : (
+          <ReadonlyJourneyControls model={model} />
+        )}
+      </div>
+
+  );
+}
+
+function JourneyLevelSelector({ model }: { model: JourneyControlsModel }) {
   return (
     <label className="grid gap-2 text-sm font-medium">
       Nível
@@ -82,13 +95,13 @@ function JourneyLevelSelector({ model }: { model: SidebarModel }) {
   );
 }
 
-function EditableJourneyControls({ model }: { model: SidebarModel }) {
+function EditableJourneyControls({ model }: { model: JourneyControlsModel }) {
   return (
     <label className="grid gap-2 text-sm font-medium">
       Fase
       <select
         className="h-10 rounded-md border bg-background px-3"
-        disabled={model.isBusy}
+        disabled={model.isBusy || model.levelId === 0}
         onChange={(event) => {
           model.onPhaseChange(event.target.value as GamePhase);
         }}
@@ -103,7 +116,7 @@ function EditableJourneyControls({ model }: { model: SidebarModel }) {
   );
 }
 
-function ReadonlyJourneyControls({ model }: { model: SidebarModel }) {
+function ReadonlyJourneyControls({ model }: { model: JourneyControlsModel }) {
   return (
     <div className="grid gap-2 text-sm font-medium">
       <span>Fase</span>
@@ -155,6 +168,7 @@ export function SimulationChat({ model }: { model: ChatModel }) {
         <StreamFeedback state={model.streamState} />
         <div className="flex gap-2">
           <textarea
+            aria-label="Mensagem ao lead"
             className="min-h-16 flex-1 rounded-md border bg-background p-3 text-sm outline-none ring-ring/40 focus:ring-2"
             disabled={model.isBusy || model.bossLocked}
             onChange={(event) => model.onInputChange(event.target.value)}
@@ -226,6 +240,14 @@ type CrmModel = {
   level: LevelDefinition;
   levelId: GameLevelId;
   phase: GamePhase;
+  pending: boolean;
+  error: string | null;
+  conflicts: Array<keyof CrmState>;
+  saving: boolean;
+  disabled: boolean;
+  restartDisabled: boolean;
+  onRetry: () => void;
+  onResolveConflict: (field: keyof CrmState, choice: "local" | "server") => void;
   onFieldBlur: (field: keyof CrmState, value: string) => void;
   onFieldChange: (field: keyof CrmState, value: string) => void;
   onRestart: () => void;
@@ -247,6 +269,7 @@ export function SimulationCrm({ model }: { model: CrmModel }) {
               {getCrmFieldLabel(key)}
               <input
                 className="h-9 rounded-md border bg-background px-3 text-sm"
+                disabled={model.disabled}
                 onBlur={(event) => model.onFieldBlur(field, event.target.value)}
                 onChange={(event) => model.onFieldChange(field, event.target.value)}
                 type={key === "scheduledAt" ? "datetime-local" : "text"}
@@ -261,7 +284,16 @@ export function SimulationCrm({ model }: { model: CrmModel }) {
           ? "Nível 5 exige agenda com closer e CRM completo para sustentar a passagem de bastão."
           : "Níveis 4 e 5 avaliam CRM em paralelo ao chat para medir execução multitarefa."}
       </div>
+      <div aria-live="polite" role={model.error ? "alert" : "status"}>
+        {model.error ?? (model.pending ? (model.disabled ? "Tentativa encerrada. Seu rascunho será preservado ao continuar." : "CRM aguardando confirmação.") : "CRM salvo.")}
+      </div>
+      {model.error && !model.disabled && <Button variant="outline" onClick={model.onRetry}>Tentar salvar CRM novamente</Button>}
+      {model.conflicts.map((field) => <div key={field} role="group" aria-label={`Resolver ${getCrmFieldLabel(field)}`}>
+        <Button disabled={model.saving} variant="outline" onClick={() => model.onResolveConflict(field, "local")}>Manter meu valor de {getCrmFieldLabel(field)}</Button>
+        <Button disabled={model.saving} variant="outline" onClick={() => model.onResolveConflict(field, "server")}>Usar valor salvo de {getCrmFieldLabel(field)}</Button>
+      </div>)}
       <Button
+        disabled={model.restartDisabled}
         className="mt-3 w-full"
         onClick={model.onRestart}
         type="button"
@@ -278,4 +310,21 @@ export function SimulationCrm({ model }: { model: CrmModel }) {
       ) : null}
     </aside>
   );
+}
+
+export function SimulationTransitions({ model }: { model: { allowed: GamePhase[]; pending: boolean; error: string | null; change: (phase: GamePhase) => void } }) {
+  return <div className="grid gap-2">
+    {model.allowed.map((phase) => <Button key={phase} variant="outline" disabled={model.pending} onClick={() => model.change(phase)}>Ir para {getPhaseLabel(phase)}</Button>)}
+    {model.error && <p role="alert">{model.error}</p>}
+  </div>;
+}
+
+export function SimulationCrmDraftArchive({ drafts }: { drafts: ArchivedCrmDraft[] }) {
+  if (!drafts.length) return null;
+  return <section className="mt-4 rounded-lg border p-4" aria-label="Rascunhos de CRM preservados">
+    <h2 className="font-semibold">Rascunhos de CRM preservados</h2>
+    <p>Estas edições não foram salvas porque a tentativa terminou. Você pode consultá-las enquanto continua nesta página.</p>
+    {drafts.map((draft) => <dl key={draft.sessionId}>{Object.entries(draft.fields).map(([field, value]) =>
+      <div key={field}><dt>{getCrmFieldLabel(field)}</dt><dd>{value}</dd></div>)}</dl>)}
+  </section>;
 }

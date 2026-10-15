@@ -1,107 +1,107 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { StrictMode } from "react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LevelZeroWorkspace } from "@/components/simulation/level-zero-workspace";
 import { logisticsExample } from "./support/level-zero-examples";
 
 const { prepare } = vi.hoisted(() => ({ prepare: vi.fn() }));
 vi.mock("@/actions/onboarding", () => ({ prepareLevelZeroExamplesAction: prepare }));
-vi.mock("canvas-confetti", () => ({
-  default: Object.assign(vi.fn(), { create: () => Object.assign(vi.fn(), { reset: vi.fn() }) }),
-}));
+vi.mock("canvas-confetti", async () => (await import("./support/level-zero-ui")).createConfettiMock());
 
 beforeEach(() => {
   prepare.mockReset();
   prepare.mockResolvedValue({ ok: true, example: logisticsExample });
 });
 
-describe("personalized level zero", () => {
-  it("offers personal usage after a quota denial without advancing the exercise", async () => {
-    prepare.mockResolvedValue({
-      ok: false,
-      error: "Limite mensal",
-      aiUsage: {
-        href: "/perfil",
-        code: "ai-limit-reached",
-        error: "Limite mensal",
-        limit: 1000,
-        used: 1000,
-        renewsAt: "2026-10-01T03:00:00Z",
-      },
-    });
-    render(<LevelZeroWorkspace onComplete={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Preparar meu treino" }));
-    expect((await screen.findByRole("link", { name: /consumo/ })).getAttribute("href")).toBe("/perfil");
-    expect(screen.getByTestId("ai-quota-used").textContent).toBe("1.000");
-    expect(screen.getByTestId("ai-quota-limit").textContent).toBe("1.000");
-    expect(screen.getByTestId("ai-quota-renews-at").textContent).toMatch(/01\/10\/2026.*00:00/);
-    expect(screen.queryByRole("button", { name: "Avançar" })).toBeNull();
-  });
-  it("focuses the instructional heading on entry and when moving to another step", async () => {
-    render(<LevelZeroWorkspace onComplete={vi.fn()} />);
-    expect(document.activeElement).toBe(screen.getByRole("heading"));
-    fireEvent.click(screen.getByRole("button", { name: "Preparar meu treino" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Avançar" }));
-    expect(document.activeElement).toBe(screen.getByRole("heading"));
+function navigateToCrm() {
+  fireEvent.click(screen.getByRole("button", { name: "Avançar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ver perfis DiSC" }));
+  for (const card of screen.getAllByTestId("disc-flip-card")) fireEvent.click(card);
+  fireEvent.click(screen.getByRole("button", { name: /CRM/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Ver formulário de lead" }));
+}
+
+describe("background level zero personalization", () => {
+  it("starts once on entry even in Strict Mode and only waits when the CRM needs the case", async () => {
+    let finish!: (value: unknown) => void;
+    prepare.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    render(<StrictMode><LevelZeroWorkspace onComplete={vi.fn()} /></StrictMode>);
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Avançar" })).toHaveProperty("disabled", false);
+    expect(screen.queryByRole("status")).toBeNull();
+    navigateToCrm();
+    expect(screen.getByRole("status")).toBeTruthy();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Continuar para metodologia" })).toBeNull();
+    await act(async () => finish({ ok: true, example: logisticsExample }));
+    expect(await screen.findByRole("textbox", { name: "Empresa" })).toHaveProperty("value", logisticsExample.company);
+    expect(screen.getByRole("button", { name: "Continuar para metodologia" })).toHaveProperty("disabled", false);
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2 }));
+    expect(prepare).toHaveBeenCalledTimes(1);
   });
 
-  it("loads on demand and reuses the generated case after navigating back", async () => {
+  it("does not change the current explanation when background generation finishes", async () => {
+    let finish!: (value: unknown) => void;
+    prepare.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
     render(<LevelZeroWorkspace onComplete={vi.fn()} />);
-    expect(prepare).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Preparar meu treino" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Avançar" }));
-    fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
-    expect(screen.getByRole("button", { name: "Avançar" })).toHaveProperty("disabled", false);
     fireEvent.click(screen.getByRole("button", { name: "Avançar" }));
     fireEvent.click(screen.getByRole("button", { name: "Ver perfis DiSC" }));
-    for (const card of screen.getAllByTestId("disc-flip-card")) fireEvent.click(card);
-    fireEvent.click(screen.getByRole("button", { name: /CRM/ }));
+    fireEvent.click(screen.getAllByTestId("disc-flip-card")[0]);
+    await act(async () => finish({ ok: true, example: logisticsExample }));
+    expect(screen.getAllByTestId("disc-flip-card")).toHaveLength(4);
+    expect(screen.getAllByTestId("disc-flip-card")[0].getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it("allows leaving the CRM wait and reuses the case when returning", async () => {
+    let finish!: (value: unknown) => void;
+    prepare.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    render(<LevelZeroWorkspace onComplete={vi.fn()} />);
+    navigateToCrm();
+    fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    await act(async () => finish({ ok: true, example: logisticsExample }));
+    expect(screen.getByRole("button", { name: "Ver formulário de lead" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Ver formulário de lead" }));
-    expect(screen.getByTestId("crm-case-excerpt").textContent).toContain(logisticsExample.company);
+    expect(screen.getByRole("textbox", { name: "Empresa" })).toHaveProperty("value", logisticsExample.company);
+    fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ver formulário de lead" }));
     expect(prepare).toHaveBeenCalledTimes(1);
   });
 
-  it("does not advance or insert a generic case after failure and supports retry", async () => {
-    prepare.mockResolvedValueOnce({ ok: false, error: "Serviço indisponível", code: "unavailable" });
+  it("keeps SDR and DiSC accessible after quota denial and offers usage details at the CRM", async () => {
+    prepare.mockResolvedValue({ ok: false, error: "Limite mensal", aiUsage: {
+      href: "/perfil", code: "ai-limit-reached", error: "Limite mensal", limit: 1000, used: 1000, renewsAt: "2026-10-01T03:00:00Z",
+    } });
     render(<LevelZeroWorkspace onComplete={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Preparar meu treino" }));
+    await act(async () => {});
+    expect(screen.queryByRole("alert")).toBeNull();
+    navigateToCrm();
+    expect((await screen.findByRole("link", { name: /consumo/ })).getAttribute("href")).toBe("/perfil");
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
+  it.each(["provider", "transport"])("keeps the case unavailable after a %s error and supports one retry at a time", async (kind) => {
+    if (kind === "provider") prepare.mockResolvedValueOnce({ ok: false, error: "Serviço indisponível", code: "unavailable" });
+    else prepare.mockRejectedValueOnce(new Error("network"));
+    render(<LevelZeroWorkspace onComplete={vi.fn()} />);
+    navigateToCrm();
     await screen.findByRole("alert");
-    expect(screen.queryByRole("button", { name: "Avançar" })).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    let finish!: (value: unknown) => void;
+    prepare.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
     const retry = screen.getByRole("button", { name: "Tentar novamente" });
     await waitFor(() => expect(retry).toHaveProperty("disabled", false));
     fireEvent.click(retry);
-    expect(await screen.findByRole("button", { name: "Avançar" })).toHaveProperty("disabled", false);
+    fireEvent.click(retry);
     expect(prepare).toHaveBeenCalledTimes(2);
+    await act(async () => finish({ ok: true, example: logisticsExample }));
+    expect(await screen.findByRole("textbox", { name: "Empresa" })).toHaveProperty("value", logisticsExample.company);
   });
 
-  it("prevents repeated generation clicks while waiting", async () => {
-    let finish!: (value: unknown) => void;
-    prepare.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
-    render(<LevelZeroWorkspace onComplete={vi.fn()} />);
-    const start = screen.getByRole("button", { name: "Preparar meu treino" });
-    fireEvent.click(start);
-    expect(start).toHaveProperty("disabled", true);
-    fireEvent.click(start);
-    finish({ ok: true, example: logisticsExample });
-    await waitFor(() => expect(screen.getByRole("button", { name: "Avançar" })).toBeTruthy());
-    expect(prepare).toHaveBeenCalledTimes(1);
-  });
-
-  it("offers the configuration route when the server authorizes the admin to fix missing context", async () => {
+  it("offers context editing at the CRM when the server authorizes the admin", async () => {
     prepare.mockResolvedValue({ ok: false, code: "missing-context", error: "Contexto incompleto", canConfigure: true });
     render(<LevelZeroWorkspace onComplete={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Preparar meu treino" }));
-    expect(await screen.findByRole("link", { name: "Configurar minha empresa" })).toHaveProperty("href", "http://localhost:3000/dashboard/configuracao");
-  });
-
-  it("keeps the explanation accessible after a transport error and can retry", async () => {
-    prepare.mockRejectedValueOnce(new Error("network"));
-    render(<LevelZeroWorkspace onComplete={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Preparar meu treino" }));
-    await screen.findByRole("alert");
-    expect(screen.queryByRole("button", { name: "Avançar" })).toBeNull();
-    const retry = screen.getByRole("button", { name: "Tentar novamente" });
-    await waitFor(() => expect(retry).toHaveProperty("disabled", false));
-    fireEvent.click(retry);
-    await screen.findByRole("button", { name: "Avançar" });
+    navigateToCrm();
+    expect(await screen.findByRole("link", { name: "Editar contexto da empresa" })).toHaveProperty("href", "http://localhost:3000/contexto-da-empresa");
   });
 });

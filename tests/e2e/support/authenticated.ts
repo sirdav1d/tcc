@@ -10,6 +10,9 @@ export type SimulationUiOutcome = {
     gameOver: boolean;
     levelCompleted: boolean;
     modelUsed?: string;
+    leadReplyText: string;
+    telemetryVerbs: string[];
+    evidenceIds: string[];
   };
   journey: {
     bossFightsUnlocked: Record<number, boolean>;
@@ -27,14 +30,19 @@ export async function signInAsLocalAdmin(page: Page, credentials: LocalAdminCred
   await form.getByLabel("Email").fill(credentials.email);
   await form.getByLabel("Senha").fill(credentials.password);
   await form.getByRole("button", { name: /Entrar/ }).click();
-  await page.waitForURL((url) => url.pathname === "/dashboard");
+  await page.waitForURL((url) => url.pathname === "/dashboard" || url.pathname === "/sdr");
 }
 
 export async function scheduleCloserFromUi(page: Page, scheduledAt: string) {
   await page.goto("/sdr");
-  await page.getByRole("button", { name: "Reiniciar sessão" }).click();
+  await startSimulationFromUi(page);
   await page.getByLabel("Agenda com closer").fill(scheduledAt);
   await page.getByLabel("Agenda com closer").blur();
+}
+
+export async function startSimulationFromUi(page: Page) {
+  await page.getByRole("button", { name: "Iniciar simulação", exact: true }).click();
+  await expect(page.getByLabel("Mensagem ao lead")).toBeEnabled();
 }
 
 export async function sendSimulationMessageFromUi(
@@ -46,7 +54,7 @@ export async function sendSimulationMessageFromUi(
     return url.pathname === "/api/simulations/message" && response.request().method() === "POST";
   });
 
-  await page.getByPlaceholder("Digite a próxima abordagem do SDR").fill(message);
+  await page.getByLabel("Mensagem ao lead").fill(message);
   await page.getByRole("button", { name: "Enviar mensagem" }).click();
   const response = await responsePromise;
   const body = await response.text();
@@ -57,6 +65,7 @@ export async function sendSimulationMessageFromUi(
 
   expect(response.headers()["content-type"]).toContain("text/event-stream");
   await expect(page.getByText(message, { exact: true }).last()).toBeVisible();
+  await expect(page.getByLabel("Mensagem ao lead")).toHaveValue("");
   return parseSseEvent(body, "final") as SimulationUiOutcome;
 }
 

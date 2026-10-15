@@ -1,3 +1,8 @@
+import type { TenantConfig } from "@/types/domain";
+import type { SALES_FRAMEWORK } from "@/constants/sales-framework";
+
+export type TenantConfigPayload = Omit<TenantConfig, "id" | "tenantId" | "updatedAt" | "salesFramework"> & { salesFramework: typeof SALES_FRAMEWORK };
+
 export type TenantConfigDraft = {
   market: string | null;
   idealCustomerProfile: string | null;

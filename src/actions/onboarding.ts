@@ -10,7 +10,7 @@ import { generateTenantConfigTurn } from "@/lib/ai/onboarding";
 import { updateTenantConfig } from "@/lib/supabase/mutation-store";
 import { tenantConfigConversationSchema, tenantConfigDraftSchema } from "@/lib/validation/onboarding";
 import { createTenantConfigDraft, toSavableTenantConfig } from "@/helpers/tenant-config/brief";
-import { TENANT_CONFIG_AI_ERROR } from "@/constants/tenant-config";
+import { COMPANY_CONTEXT_PATH, TENANT_CONFIG_AI_ERROR } from "@/constants/tenant-config";
 import { LEVEL_ZERO_AI_ERROR, LEVEL_ZERO_CONTEXT_ERROR } from "@/constants/level-zero-ai";
 import { generateLevelZeroExamples } from "@/lib/ai/level-zero-examples";
 import { getTenantConfig } from "@/lib/supabase/read-store";
@@ -59,7 +59,7 @@ export async function saveTenantConfigDraftAction(input: unknown) {
     const actor = await requireActionActor("admin");
     const result = await updateTenantConfig(actor, config);
     revalidatePath("/dashboard");
-    revalidatePath("/dashboard/configuracao");
+    revalidatePath(COMPANY_CONTEXT_PATH);
     return { ok: true as const, ...result };
   } catch (error) {
     return actionErrorResult(error, "Não foi possível salvar. O resumo foi mantido para você tentar novamente.");

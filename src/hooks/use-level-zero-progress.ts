@@ -7,10 +7,11 @@ import {
   LEVEL_ZERO_FLASHCARDS,
   LEVEL_ZERO_MATCHES,
 } from "@/constants/level-zero";
-import { isLevelZeroCrmComplete, scoreLevelZeroMatches } from "@/helpers/game/level-zero";
+import { isLevelZeroCrmComplete } from "@/helpers/game/level-zero";
 import { buildLevelZeroMaterial } from "@/helpers/game/level-zero-examples";
 import { useLearningCardReview } from "@/hooks/use-learning-card-review";
 import { useLevelZeroExamples } from "@/hooks/use-level-zero-examples";
+import { useLevelZeroPractice } from "@/hooks/use-level-zero-practice";
 import type { UserJourney } from "@/types/domain";
 import type { LevelZeroLeadDraft } from "@/types/level-zero";
 
@@ -36,31 +37,24 @@ const initialLeadDraft: LevelZeroLeadDraft = {
 };
 
 export function useLevelZeroProgress(onComplete: (journey: UserJourney) => void) {
+  const [step, setStep] = useState<OnboardingStep>("sdr");
   const examples = useLevelZeroExamples();
   const material = examples.example ? buildLevelZeroMaterial(examples.example) : null;
   const sessionIdRef = useRef<string | null>(null);
-  const [step, setStep] = useState<OnboardingStep>("sdr");
   const discReview = useLearningCardReview(LEVEL_ZERO_FLASHCARDS);
   const methodologyReview = useLearningCardReview(LEVEL_ZERO_METHODOLOGY_CARDS);
-  const [leadDraft, setLeadDraft] = useState<LevelZeroLeadDraft>(initialLeadDraft);
-  const [practice, setPractice] = useState<{ answers: Record<string, string>; checked: boolean }>({ answers: {}, checked: false });
+  const [leadEdits, setLeadEdits] = useState<Partial<LevelZeroLeadDraft>>({});
+  const leadDraft = { ...(material?.crmDraft ?? initialLeadDraft), ...leadEdits };
+  const questions = material?.questions ?? LEVEL_ZERO_MATCHES;
+  const practice = useLevelZeroPractice(questions);
   const [status, setStatus] = useState("Você pode voltar aqui e revisar os fundamentos quando quiser.");
   const [showCompletionConfetti, setShowCompletionConfetti] = useState(false);
   const [isPending, startTransition] = useTransition();
   const crmComplete = isLevelZeroCrmComplete(leadDraft);
-  const matchScore = scoreLevelZeroMatches(practice.answers);
-  const canComplete = discReview.allReviewed && methodologyReview.allReviewed && crmComplete && practice.checked && matchScore === LEVEL_ZERO_MATCHES.length;
-
-  function updateAnswer(id: string, value: string) {
-    setPractice((current) => ({ answers: { ...current.answers, [id]: value }, checked: false }));
-  }
-
-  function checkAnswers() {
-    setPractice((current) => ({ ...current, checked: true }));
-  }
+  const canComplete = discReview.allReviewed && methodologyReview.allReviewed && crmComplete && practice.complete;
 
   function updateLeadDraft(field: keyof LevelZeroLeadDraft, value: string) {
-    setLeadDraft((current) => ({ ...current, [field]: value }));
+    setLeadEdits((current) => ({ ...current, [field]: value }));
   }
 
   function openCompletionStep() {
@@ -98,16 +92,12 @@ export function useLevelZeroProgress(onComplete: (journey: UserJourney) => void)
   return {
     examples,
     discCards: material?.discCards ?? LEVEL_ZERO_FLASHCARDS,
-    questions: material?.questions ?? LEVEL_ZERO_MATCHES,
-    crmExcerpts: material?.crmExcerpts,
+    questions,
+    practice,
+    crmExample: material?.crmDraft,
     allFlashcardsReviewed: discReview.allReviewed,
     allMethodologyCardsReviewed: methodologyReview.allReviewed,
-    answers: practice.answers,
-    answersChecked: practice.checked,
-    checkAnswers,
     crmComplete,
-    matchScore,
-    updateAnswer,
     canComplete,
     complete,
     flippedDiscCards: discReview.flipped,

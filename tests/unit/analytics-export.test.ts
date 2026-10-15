@@ -1,15 +1,15 @@
+import type { AnalyticsSources } from "@/types/analytics";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { academicEvidenceToCsv } from "@/helpers/academic/export";
 import {
   buildLiveAnalyticsSnapshot,
   emptyAnalytics,
-  type AnalyticsSources,
 } from "@/helpers/analytics/snapshot";
 import { createTelemetryRecord, createXapiStatement } from "@/lib/telemetry/xapi";
 import { buildAdminActor } from "./support/actors";
 
 describe("academic analytics exports", () => {
-  it("counts cleared required CRM fields as competence gaps", () => {
+  it("does not infer competence gaps from a cleared CRM field", () => {
     const statement = createXapiStatement({
       tenantId: "tenant-demo",
       userId: "user-demo",
@@ -50,7 +50,18 @@ describe("academic analytics exports", () => {
 
     expect(
       snapshot.gaps.find((gap) => gap.label === "Autoridade não validada")?.value
-    ).toBe(100);
+    ).toBeUndefined();
+  });
+
+  it("keeps unknown costs and absent patience samples distinct from zero", () => {
+    const snapshot = buildLiveAnalyticsSnapshot({
+      telemetry: [], journeys: [{ userId: "idle", currentLevel: 0, completedLevels: [] }], sessions: [],
+      aiUsage: [{ sessionId: "session", provider: "synthetic", model: "unknown", promptTokens: 10, completionTokens: 0, estimatedCostUsd: null, ttfbMs: null }],
+    });
+    expect(snapshot.averageCostPerSession).toBeNull();
+    expect(snapshot.averagePatienceRetention).toBeNull();
+    expect(snapshot.bossWinRate).toBeNull();
+    expect(snapshot.activeSdrs).toBe(0);
   });
 
   it("keeps small AI cost averages visible for managerial analytics", () => {
@@ -368,6 +379,12 @@ describe("academic analytics exports", () => {
 });
 
 describe("academic export route", () => {
+  it("fails the request instead of delivering a partial file when snapshot download is interrupted", async () => {
+    const { getAcademicEvidenceForActor } = mockAcademicExportRoute();
+    getAcademicEvidenceForActor.mockRejectedValue(new Error("Incomplete academic export"));
+    const { GET } = await import("@/app/api/admin/exports/academic/route");
+    await expect(GET(new Request("https://app.test/api/admin/exports/academic?format=csv"))).rejects.toThrow("Incomplete academic export");
+  });
   afterEach(() => {
     vi.doUnmock("@/lib/auth/route-guard");
     vi.doUnmock("@/lib/supabase/store");
@@ -387,12 +404,10 @@ describe("academic export route", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("application/json");
     expect(payload).toMatchObject({ evidence, demoMode: actor.demoMode });
-    expect(getAcademicEvidenceForActor).toHaveBeenCalledWith(actor, {
-      from: "2026-06-01T00:00:00.000Z",
-      to: "2026-06-10T23:59:59.999Z",
-      label: "Desde 2026-06-01 - Ate 2026-06-10",
+    expect(getAcademicEvidenceForActor).toHaveBeenCalledWith(actor, expect.objectContaining({
+      from: "2026-06-01T03:00:00.000Z", toExclusive: "2026-06-11T03:00:00.000Z",
       query: "from=2026-06-01&to=2026-06-10",
-    });
+    }));
   });
 
   it("returns a downloadable CSV evidence export", async () => {

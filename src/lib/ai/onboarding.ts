@@ -1,12 +1,13 @@
 import "server-only";
 import { generateText, Output } from "ai";
 import {
-  TENANT_CONFIG_AI_ERROR, TENANT_CONFIG_AI_MAX_OUTPUT_TOKENS, TENANT_CONFIG_AI_TIMEOUT_MS,
+  TENANT_CONFIG_AI_ERROR, TENANT_CONFIG_AI_MAX_OUTPUT_TOKENS, TENANT_CONFIG_AI_TIMEOUT_MS, TENANT_CONFIG_REVIEW_MESSAGE,
 } from "@/constants/tenant-config";
 import { buildTenantConfigConversationInstructions } from "@/helpers/ai/onboarding-prompt";
+import { toSavableTenantConfig } from "@/helpers/tenant-config/brief";
 import { runGuardedAiAttempt } from "@/lib/ai/guarded-attempt";
 import { AiUsageError } from "@/lib/ai/usage-error";
-import type { CurrentActor } from "@/lib/auth/current-user";
+import type { CurrentActor } from "@/types/auth";
 import { getLiveAiModels } from "@/lib/ai/model";
 import { tenantConfigExtractionSchema } from "@/lib/validation/onboarding";
 import type { TenantConfigAiUsage, TenantConfigDraft, TenantConfigMessage, TenantConfigTurnResult } from "@/types/tenant-config";
@@ -35,7 +36,7 @@ export async function generateTenantConfigTurn(input: {
       });
       usage.push(attempt.usage);
       const { draft, deferredFields, reply } = tenantConfigExtractionSchema.parse(attempt.value);
-      return { ok: true, draft, deferredFields, reply, usage };
+      return { ok: true, draft, deferredFields, reply: toSavableTenantConfig(draft) ? TENANT_CONFIG_REVIEW_MESSAGE : reply, usage };
     } catch (error) {
       if (error instanceof AiUsageError) throw error;
     }

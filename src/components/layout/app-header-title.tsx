@@ -1,10 +1,11 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import { COMPANY_CONTEXT_LABEL, COMPANY_CONTEXT_PATH } from "@/constants/tenant-config";
 
 const pageTitles: Record<string, string> = {
   "/dashboard": "Learning analytics",
-  "/dashboard/configuracao": "Configure o treino da sua empresa",
+  [COMPANY_CONTEXT_PATH]: COMPANY_CONTEXT_LABEL,
   "/sdr": "Arena de treino SDR",
   "/perfil": "Perfil",
 };

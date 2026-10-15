@@ -17,8 +17,8 @@ export function OnboardingDialog({ progress, onExitReview }: OnboardingDialogPro
   return (
     <DialogContent
       {...(progress.step === "discCards" ? { "aria-describedby": undefined } : {})}
-      className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl"
-      key={progress.step}
+      className={`max-h-[calc(100dvh-2rem)] overflow-y-auto ${progress.step === "leadForm" ? "sm:max-w-5xl" : "sm:max-w-2xl"}`}
+      key={progress.step === "practice" ? `practice-${progress.practice.index}` : progress.step === "leadForm" && !progress.crmExample ? "crmLoading" : progress.step}
       onOpenAutoFocus={focusInstructionStart}
       onEscapeKeyDown={(event) => { if (!onExitReview) event.preventDefault(); }}
       onInteractOutside={(event) => event.preventDefault()}

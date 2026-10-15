@@ -3,10 +3,10 @@ import { z } from "zod";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin-client";
 import { AiUsageError } from "@/lib/ai/usage-error";
 import { AI_ATTEMPT_TIMEOUT_MS } from "@/constants/ai-usage";
-import type { CurrentActor } from "@/lib/auth/current-user";
+import type { CurrentActor } from "@/types/auth";
 import type { AiActivity, AiAttemptUsage } from "@/types/ai-usage";
 
-export type AiAttemptContext = { actor: CurrentActor; attemptId: string; model: string; activity: AiActivity; sessionId?: string };
+type AiAttemptContext = { actor: CurrentActor; attemptId: string; model: string; activity: AiActivity; sessionId?: string };
 
 const admissionSchema = z.discriminatedUnion("admitted", [
   z.object({ admitted: z.literal(true) }),
@@ -64,4 +64,15 @@ export function assertUsageActor(actor: CurrentActor) {
 
 function ownership(input: AiAttemptContext) {
   return { p_tenant_id: input.actor.tenant.id, p_user_id: input.actor.user.id, p_attempt_id: input.attemptId };
+}
+
+export async function admitSimulationFallback(input: AiAttemptContext, turnId: string) {
+  assertUsageActor(input.actor);
+  const { data, error } = await createAdminSupabaseClient().rpc("admit_simulation_fallback", {
+    ...ownership(input), p_turn_id: turnId, p_model: input.model, p_lease_ms: AI_ATTEMPT_TIMEOUT_MS,
+  });
+  const parsed = admissionSchema.safeParse(data);
+  if (error || !parsed.success) throw new AiUsageError("ai-usage-unavailable");
+  if (!parsed.data.admitted) throw new AiUsageError(parsed.data.code, parsed.data);
+  return { turnId, attemptId: input.attemptId, model: input.model };
 }

@@ -9,5 +9,3 @@ export const waitlistPayloadSchema = z.object({
     .pipe(z.email().max(254)),
   companyWebsite: z.literal("").optional().default(""),
 });
-
-export type WaitlistPayload = z.infer<typeof waitlistPayloadSchema>;

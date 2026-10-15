@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin-client";
 
-export type WaitlistPersistenceResult = {
+type WaitlistPersistenceResult = {
   mode: "persisted" | "duplicate";
 };
 

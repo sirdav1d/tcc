@@ -1,14 +1,11 @@
-import { groq } from "@ai-sdk/groq";
+import { createGroq, groq } from "@ai-sdk/groq";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 
-const defaultGroqModel = "openai/gpt-oss-20b";
-const defaultOpenRouterModel = "openai/gpt-oss-20b:free";
-const defaultMaxOutputTokens = 900;
-const knownUnsupportedGroqStructuredOutputModels = new Set([
-  "llama-3.3-70b-versatile",
-]);
+import { DEFAULT_GROQ_MODEL, DEFAULT_OPENROUTER_MODEL, DEFAULT_MAX_OUTPUT_TOKENS, UNSUPPORTED_GROQ_STRUCTURED_OUTPUT_MODELS } from "@/constants/ai";
 
 export function getLiveAiModels() {
+  const localModel = getLocalProvider();
+  if (localModel) return [localModel];
   const candidates = [];
 
   if (process.env.GROQ_API_KEY) {
@@ -22,8 +19,8 @@ export function getLiveAiModels() {
     }
   }
 
-  if (process.env.OPENROUTER_API_KEY) {
-    const modelName = process.env.OPENROUTER_MODEL ?? defaultOpenRouterModel;
+  if (process.env.OPENROUTER_API_KEY && isFreeOpenRouterModel(getConfiguredOpenRouterModelName())) {
+    const modelName = getConfiguredOpenRouterModelName();
     const openrouter = createOpenRouter({
       apiKey: process.env.OPENROUTER_API_KEY,
       appName: "Serious Game SDR",
@@ -44,8 +41,8 @@ export function getPrimaryAiModelName() {
 }
 
 export function getAiMaxOutputTokens() {
-  const value = Number(process.env.AI_MAX_OUTPUT_TOKENS ?? defaultMaxOutputTokens);
-  return Number.isFinite(value) && value > 0 ? value : defaultMaxOutputTokens;
+  const value = Number(process.env.AI_MAX_OUTPUT_TOKENS ?? DEFAULT_MAX_OUTPUT_TOKENS);
+  return Number.isFinite(value) && value > 0 ? value : DEFAULT_MAX_OUTPUT_TOKENS;
 }
 
 export function hasLiveAiCredentials() {
@@ -53,9 +50,28 @@ export function hasLiveAiCredentials() {
 }
 
 export function getConfiguredGroqModelName(env: Record<string, string | undefined> = process.env) {
-  return env.GROQ_MODEL ?? defaultGroqModel;
+  return env.GROQ_MODEL ?? DEFAULT_GROQ_MODEL;
 }
 
 export function isKnownUnsupportedGroqStructuredOutputModel(modelName: string) {
-  return knownUnsupportedGroqStructuredOutputModels.has(modelName);
+  return UNSUPPORTED_GROQ_STRUCTURED_OUTPUT_MODELS.has(modelName);
+}
+
+function getLocalProvider() {
+  const configured = process.env.AI_PROVIDER_BASE_URL;
+  if (!configured) return null;
+  if (!["development", "test"].includes(process.env.NODE_ENV ?? ""))
+    throw new Error("Custom AI endpoint is forbidden outside development/test.");
+  const url = new URL(configured);
+  if (url.protocol !== "http:" || !["127.0.0.1", "[::1]"].includes(url.hostname) || url.username || url.password || url.search || url.hash)
+    throw new Error("Custom AI endpoint requires a literal loopback HTTP address.");
+  const provider = createGroq({ baseURL: url.href.replace(/\/$/, ""), apiKey: "synthetic-local", fetch: (input, init) => fetch(input, { ...init, redirect: "error" }) });
+  return { name: "groq/synthetic", model: provider("synthetic") };
+}
+
+export function getConfiguredOpenRouterModelName(env: Record<string, string | undefined> = process.env) {
+  return env.OPENROUTER_MODEL ?? DEFAULT_OPENROUTER_MODEL;
+}
+export function isFreeOpenRouterModel(model: string) {
+  return /^[a-zA-Z0-9._-]+\/[a-zA-Z0-9._:-]+:free$/.test(model);
 }

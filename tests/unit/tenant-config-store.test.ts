@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
-import type { CurrentActor } from "@/lib/auth/current-user";
+import type { CurrentActor } from "@/types/auth";
 
 const actor: CurrentActor = {
   user: demoUsers[0],

@@ -34,6 +34,7 @@ export default function RootLayout({
     <html
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
       lang="pt-BR"
+      data-scroll-behavior="smooth"
     >
       <body className="min-h-full flex flex-col">
         <AppProviders>{children}</AppProviders>

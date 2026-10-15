@@ -1,0 +1,118 @@
+import "server-only";
+import { SALES_FRAMEWORK } from "@/constants/sales-framework";
+import { readJourneyV2 } from "@/lib/supabase/journey-store";
+import { SimulationStateConflict } from "@/lib/supabase/simulation-store";
+import { buildSimulationPersonaContext } from "@/helpers/game/personas";
+import { createPedagogyScenario } from "@/helpers/game/scenarios";
+import { evaluateLevelEvidence } from "@/helpers/game/evidence";
+import { PEDAGOGY_RUBRICS, PEDAGOGY_RULE_VERSION } from "@/constants/pedagogy";
+import { applyOutcomeToJourney, evaluateSdrInput } from "@/helpers/game/pedagogy";
+import { getPrimaryAiModelName } from "@/lib/ai/model";
+import { simulateLeadResponse } from "@/lib/ai/simulator";
+import { reserveSimulationTurn, freezeSimulationPersona, commitSimulationTurn, failSimulationTurn } from "@/lib/supabase/simulation-store";
+import { admitSimulationFallback, cancelUninvokedAiAttempt } from "@/lib/supabase/ai-attempts";
+import { createXapiStatement } from "@/lib/telemetry/xapi";
+import type { CurrentActor } from "@/types/auth";
+import type { SimulationInput, SimulationEvaluation } from "@/types/domain";
+import type { ReservedSimulationTurn, TurnRequest, TurnResult, SimulationPersonaContext } from "@/types/simulation";
+
+const defaults = { readJourneyV2, reserveSimulationTurn, freezeSimulationPersona, commitSimulationTurn, failSimulationTurn,
+  simulateLeadResponse, admitSimulationFallback, cancelUninvokedAiAttempt, getPrimaryAiModelName,
+  now: () => performance.now() };
+export type SimulationTurnDependencies = typeof defaults;
+type Prepared = { kind: "ready"; actor: CurrentActor; input: TurnRequest; reservation: ReservedSimulationTurn;
+  startedAt: number } | { kind: "replay"; result: TurnResult; startedAt: number };
+
+export async function prepareSimulationTurn(turn: { actor: CurrentActor; input: TurnRequest }, dependencies = defaults): Promise<Prepared> {
+  const startedAt = dependencies.now();
+  const journey=await dependencies.readJourneyV2(turn.actor);
+  if(journey.currentLevel===0 || (journey.phase!=="simulation" && journey.phase!=="boss")) throw new SimulationStateConflict(null,journey.version);
+  const reservation = await dependencies.reserveSimulationTurn(turn.actor, turn.input, dependencies.getPrimaryAiModelName());
+  if (reservation.kind === "replay") return { ...reservation, startedAt };
+  return { kind: "ready", ...turn, reservation, startedAt };
+}
+
+export async function runSimulationTurn(prepared: Prepared, dependencies = defaults,
+  onPartial?: (partial: { leadReplyText?: string }) => void | Promise<void>, abortSignal?: AbortSignal
+): Promise<{ kind: "committed"; result: TurnResult }> {
+  if (prepared.kind === "replay") return { kind: "committed", result: prepared.result };
+  const { actor, reservation: turn } = prepared;
+  let invocationStarted = false;
+  try {
+    abortSignal?.throwIfAborted();
+    const input = buildInput(prepared);
+    const personaContext = await resolvePersona(prepared, dependencies);
+    const deterministic = evaluateSdrInput(input);
+    const willInvoke = process.env.AI_LIVE_MODE === "true" && turn.model !== "deterministic-fallback" && !deterministic.promptInjectionDetected;
+    if (!willInvoke) await dependencies.cancelUninvokedAiAttempt(attemptContext(prepared));
+    abortSignal?.throwIfAborted();
+    invocationStarted = willInvoke;
+    const evaluation = await dependencies.simulateLeadResponse(input, { actor, personaContext, abortSignal, onPartial,
+      deterministicEvaluation: deterministic, preadmitted: { turnId: turn.turnId, attemptId: turn.attemptId, model: turn.model },
+      admitFallback: (model) => dependencies.admitSimulationFallback({ ...attemptContext(prepared), attemptId: crypto.randomUUID(), model }, turn.turnId),
+    });
+    abortSignal?.throwIfAborted();
+    const result = await dependencies.commitSimulationTurn(actor, {
+      terminalOutcome: terminalOutcome(evaluation), turnId: turn.turnId, expectedJourneyVersion: turn.journey.version, expectedStateVersion: turn.attempt.stateVersion,
+      evaluation, journey: applyOutcomeToJourney(turn.journey, input.levelId, evaluation), pedagogyState: nextPedagogyState(input, turn, evaluation),
+      telemetry: ["evaluated-turn", ...evaluation.telemetryVerbs].map((verb) => buildTurnTelemetry(prepared, evaluation, verb)),
+    });
+    return { kind: "committed", result };
+  } catch (error) {
+    if (!invocationStarted) await dependencies.cancelUninvokedAiAttempt(attemptContext(prepared)).catch(() => undefined);
+    await dependencies.failSimulationTurn(actor, turn.turnId).catch(() => undefined);
+    throw error;
+  }
+}
+function attemptContext(prepared: Extract<Prepared, { kind: "ready" }>) {
+  return { actor: prepared.actor, attemptId: prepared.reservation.attemptId, model: prepared.reservation.model,
+    activity: "simulation" as const, sessionId: prepared.input.sessionId };
+}
+function buildInput(prepared: Extract<Prepared, { kind: "ready" }>): SimulationInput {
+  const { actor, reservation: turn } = prepared;
+  const scenario = turn.context.scenarioSnapshot;
+  const state = turn.context.pedagogyState;
+  const exercise = state.scenario ?? createPedagogyScenario({ seed: scenario.seed, levelId: turn.attempt.levelId,
+    phase: turn.attempt.phase, tenantConfig: scenario.tenantConfig, createdAt: turn.attempt.serverNow });
+  return { tenant: actor.tenant, user: actor.user, tenantConfig: { ...scenario.tenantConfig,
+    tenantId: actor.tenant.id, salesFramework: SALES_FRAMEWORK, updatedAt: scenario.tenantConfig.version },
+    journey: turn.journey, levelId: turn.attempt.levelId, phase: turn.attempt.phase,
+    sessionId: turn.attempt.id, message: prepared.input.message, currentPatience: turn.attempt.patience,
+    crmState: turn.crmSnapshot, confirmedHistory: turn.attempt.messages,
+    sourceTurnId: turn.turnId, scenario: exercise, previousEvidence: state.evidence,
+    revealedSummary: JSON.stringify({ revealedFactIds: state.revealedFactIds }),
+  };
+}
+async function resolvePersona(prepared: Extract<Prepared, { kind: "ready" }>, dependencies: SimulationTurnDependencies): Promise<SimulationPersonaContext> {
+  const { actor, reservation: turn } = prepared;
+  if (turn.context.scenarioSnapshot.persona) return turn.context.scenarioSnapshot.persona;
+  const persona = buildSimulationPersonaContext({ tenantId: actor.tenant.id, userId: actor.user.id,
+    sessionId: turn.context.scenarioSnapshot.seed, levelId: turn.attempt.levelId, phase: turn.attempt.phase, journey: turn.journey });
+  return dependencies.freezeSimulationPersona(actor, turn.turnId, persona);
+}
+function terminalOutcome(evaluation: SimulationEvaluation) {
+  if (evaluation.gameOver) return "lost";
+  return evaluation.levelCompleted || evaluation.telemetryVerbs.includes("won-simulation") ? "won" : "active";
+}
+function nextPedagogyState(input: SimulationInput, turn: ReservedSimulationTurn, evaluation: SimulationEvaluation) {
+  const previous = turn.context.pedagogyState;
+  if (evaluation.promptInjectionDetected) return { ...previous, scenario: input.scenario, ruleVersion: PEDAGOGY_RULE_VERSION };
+  const assessment = evaluateLevelEvidence({ levelId: input.levelId, scenario: input.scenario!,
+    previousEvidence: previous.evidence, sourceTurnId: turn.turnId, message: input.message, crm: input.crmState });
+  return { ...previous, scenario: input.scenario, ruleVersion: PEDAGOGY_RULE_VERSION,
+    evidence: assessment.evidence, revealedFactIds: assessment.revealedFactIds, claims: assessment.claims };
+}
+function buildTurnTelemetry(prepared: Extract<Prepared, { kind: "ready" }>, evaluation: SimulationEvaluation, verb: string) {
+  return createXapiStatement({ tenantId: prepared.actor.tenant.id, userId: prepared.actor.user.id,
+    sessionId: prepared.input.sessionId, actorName: prepared.actor.user.fullName,
+    verbId: verb, verbDisplay: verb, objectId: `turn-${prepared.reservation.turnId}`,
+    objectName: "Simulation turn", levelId: prepared.reservation.attempt.levelId, phase: prepared.reservation.attempt.phase,
+    success: (evaluation.evidenceIds ?? []).some((id) => id.startsWith(`${prepared.reservation.turnId}:`)) && !(evaluation.failureCodes ?? []).some((code) => code.startsWith("violated:")),
+    extensions: { sessionId: prepared.input.sessionId, turnId: prepared.reservation.turnId,
+      levelId: prepared.reservation.attempt.levelId, technique: evaluation.techniqueIdentified,
+      applicableCriteria: PEDAGOGY_RUBRICS[prepared.reservation.attempt.levelId].criteria.map((id) => `n${prepared.reservation.attempt.levelId}.${id}`),
+      sourceTurnId: prepared.reservation.turnId, ruleVersion: evaluation.ruleVersion,
+      failureCodes: evaluation.failureCodes, evidenceIds: evaluation.evidenceIds,
+      terminalOutcome: terminalOutcome(evaluation), aiFallbackReason: evaluation.aiFallbackReason, aiFailureModels: evaluation.aiFailureModels,
+      ttfbMs: evaluation.ttfbMs ?? null, crmVersion: prepared.reservation.crmVersion } });
+}

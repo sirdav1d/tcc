@@ -33,6 +33,7 @@ const applicationTables = [
   "ai_usage",
   "personal_ai_limits",
   "simulation_sessions",
+  "simulation_turns",
   "tam_responses",
   "telemetry_xapi",
   "tenant_config",

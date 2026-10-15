@@ -7,7 +7,7 @@ import { PainMapVisual } from "@/components/landing/level-visuals/pain-map-visua
 import { QualificationVisual } from "@/components/landing/level-visuals/qualification-visual";
 import { LevelPanel } from "@/components/landing/level-panel";
 import { LANDING_LEVELS } from "@/constants/landing";
-import { LEVELS } from "@/helpers/game/levels";
+import { LEVELS } from "@/constants/levels";
 import type { LandingVisualKey } from "@/types/landing";
 
 const VISUALS = {

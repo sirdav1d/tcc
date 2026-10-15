@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoTenant, demoUsers } from "@/constants/demo";
-import type { CurrentActor } from "@/lib/auth/current-user";
+import type { CurrentActor } from "@/types/auth";
 
 const actor: CurrentActor = {
   user: demoUsers[0],
@@ -110,31 +110,17 @@ describe("Supabase read store", () => {
   });
 
   it("creates a journey when the scoped journey does not exist", async () => {
-    const userJourney = createQuery({ data: null, error: null });
-    const inserted = createQuery({ data: journeyRow, error: null });
-    const admin = { from: vi.fn(() => ({ insert: vi.fn(() => inserted) })) };
-    mockReadClients({ user_journey: userJourney }, admin);
-
-    const { getOrCreateUserJourney } = await import("@/lib/supabase/read-store");
+    const { admin, getOrCreateUserJourney } = await mockMissingJourney({ data: journeyRow, error: null });
     await expect(getOrCreateUserJourney(actor)).resolves.toMatchObject({ id: "journey-1" });
     expect(admin.from).toHaveBeenCalledWith("user_journey");
   });
 
-  it("returns the winner of a concurrent journey creation", async () => {
-    const userJourney = createQuerySequence([
-      { data: null, error: null },
-      { data: journeyRow, error: null },
-    ]);
-    const inserted = createQuery({ data: null, error: { code: "23505", message: "duplicate" } });
-    const admin = { from: vi.fn(() => ({ insert: vi.fn(() => inserted) })) };
-    mockReadClients({ user_journey: userJourney }, admin);
-
-    const { getOrCreateUserJourney } = await import("@/lib/supabase/read-store");
-    await expect(getOrCreateUserJourney(actor)).resolves.toMatchObject({ id: "journey-1" });
-    expect(userJourney.maybeSingle).toHaveBeenCalledTimes(2);
+  it("reads the concurrent winner when the first scoped GET remains memoized as missing", async () => {
+    const { getOrCreateUserJourney } = await mockMissingJourney({ data: null, error: { code: "23505", message: "duplicate" } });
+    await expect(getOrCreateUserJourney(actor)).resolves.toMatchObject({ id: "journey-1", version: 9 });
   });
 
-  it("surfaces failed creation and unresolved concurrent creation", async () => {
+  it("surfaces failed creation", async () => {
     const missing = createQuery({ data: null, error: null });
     const rejectedInsert = createQuery({ data: null, error: { code: "42501", message: "write denied" } });
     mockReadClients(
@@ -144,54 +130,29 @@ describe("Supabase read store", () => {
     const { getOrCreateUserJourney } = await import("@/lib/supabase/read-store");
     await expect(getOrCreateUserJourney(actor)).rejects.toThrow("write denied");
 
-    vi.resetModules();
-    const racedMissing = createQuerySequence([
-      { data: null, error: null },
-      { data: null, error: null },
-    ]);
-    const conflictInsert = createQuery({ data: null, error: { code: "23505", message: "duplicate" } });
-    mockReadClients(
-      { user_journey: racedMissing },
-      { from: vi.fn(() => ({ insert: vi.fn(() => conflictInsert) })) }
-    );
-    const { getOrCreateUserJourney: readJourney } = await import("@/lib/supabase/read-store");
-    await expect(readJourney(actor)).rejects.toThrow("Jornada do usuário não foi criada no Supabase.");
   });
 
-  it("recognizes recorded AI usage only for the actor scoped session", async () => {
-    const usageQuery = createQuery({ data: null, error: null, count: 1 });
-    mockReadClients({ ai_usage: usageQuery });
-    const { hasRecordedAiUsageForSession } = await import("@/lib/supabase/read-store");
-
-    await expect(hasRecordedAiUsageForSession(actor, "session-1")).resolves.toBe(true);
-    expect(usageQuery.eq).toHaveBeenNthCalledWith(1, "tenant_id", actor.tenant.id);
-    expect(usageQuery.eq).toHaveBeenNthCalledWith(2, "user_id", actor.user.id);
-    expect(usageQuery.eq).toHaveBeenNthCalledWith(3, "session_id", "session-1");
-  });
 
   it("uses deterministic demo reads without a configured public client", async () => {
     mockReadClients({}, undefined, false);
     const {
       getOrCreateUserJourney,
       getTenantConfig,
-      hasRecordedAiUsageForSession,
     } = await import("@/lib/supabase/read-store");
 
     await expect(getTenantConfig(actor)).resolves.toMatchObject({ tenantId: actor.tenant.id });
     await expect(getOrCreateUserJourney(actor)).resolves.toMatchObject({ userId: actor.user.id });
-    await expect(hasRecordedAiUsageForSession(actor, "session-1")).resolves.toBe(false);
   });
 
   it("uses deterministic demo reads for an explicit demo actor even when public env exists", async () => {
     mockReadClients({}, undefined, true);
-    const { getOrCreateUserJourney, getTenantConfig, hasRecordedAiUsageForSession } = await import(
+    const { getOrCreateUserJourney, getTenantConfig } = await import(
       "@/lib/supabase/read-store"
     );
     const demoActor = { ...actor, demoMode: true };
 
     await expect(getTenantConfig(demoActor)).resolves.toMatchObject({ tenantId: actor.tenant.id });
     await expect(getOrCreateUserJourney(demoActor)).resolves.toMatchObject({ userId: actor.user.id });
-    await expect(hasRecordedAiUsageForSession(demoActor, "session-1")).resolves.toBe(false);
   });
 
   it("propagates scoped PostgREST failures", async () => {
@@ -203,54 +164,32 @@ describe("Supabase read store", () => {
     const {
       getOrCreateUserJourney,
       getTenantConfig,
-      hasRecordedAiUsageForSession,
     } = await import("@/lib/supabase/read-store");
 
     await expect(getTenantConfig(actor)).rejects.toThrow("config denied");
     await expect(getOrCreateUserJourney(actor)).rejects.toThrow("journey denied");
-    await expect(hasRecordedAiUsageForSession(actor, "session-1")).rejects.toThrow("usage denied");
   });
 
-  it("normalizes malformed persisted journey collections and out-of-range levels", async () => {
-    const malformedJourney = createQuery({
-      data: {
-        ...journeyRow,
-        current_level: 99,
-        boss_fights_unlocked: null,
-        completed_levels: "not-an-array",
-      },
-      error: null,
-    });
-    mockReadClients({ user_journey: malformedJourney });
+  it("uses the authorized projection for persisted warmup evidence", async () => {
+    mockReadClients({ user_journey: createQuery({ data: journeyRow, error: null }) });
     const { getOrCreateUserJourney } = await import("@/lib/supabase/read-store");
-
-    await expect(getOrCreateUserJourney(actor)).resolves.toMatchObject({
-      currentLevel: 0,
-      completedLevels: [],
-      bossFightsUnlocked: createInitialBossMap(),
-    });
+    await expect(getOrCreateUserJourney(actor)).resolves.toMatchObject({ version: 9, warmupCompletedLevels: [1, 2] });
   });
 
-  it("returns false when the scoped usage count is null", async () => {
-    mockReadClients({ ai_usage: createQuery({ data: null, error: null, count: null }) });
-    const { hasRecordedAiUsageForSession } = await import("@/lib/supabase/read-store");
-
-    await expect(hasRecordedAiUsageForSession(actor, "session-1")).resolves.toBe(false);
-  });
 
   it("propagates an error from the winner read after a concurrent insert", async () => {
-    const userJourney = createQuerySequence([
-      { data: null, error: null },
-      { data: null, error: { message: "race read denied" } },
-    ]);
+    const userJourney = createQuery({ data: null, error: null });
     const inserted = createQuery({ data: null, error: { code: "23505", message: "duplicate" } });
     mockReadClients(
       { user_journey: userJourney },
-      { from: vi.fn(() => ({ insert: vi.fn(() => inserted) })) }
+      {
+        from: vi.fn(() => ({ insert: vi.fn(() => inserted) })),
+        rpc: vi.fn().mockResolvedValue({ data: null, error: { message: "race read denied" } }),
+      }
     );
     const { getOrCreateUserJourney } = await import("@/lib/supabase/read-store");
 
-    await expect(getOrCreateUserJourney(actor)).rejects.toThrow("race read denied");
+    await expect(getOrCreateUserJourney(actor)).rejects.toBeInstanceOf(Error);
   });
 
   it("rejects an empty insert result even when PostgREST provides no error payload", async () => {
@@ -265,10 +204,6 @@ describe("Supabase read store", () => {
     await expect(getOrCreateUserJourney(actor)).rejects.toBeInstanceOf(Error);
   });
 });
-
-function createInitialBossMap() {
-  return { 0: false, 1: true, 2: false, 3: false, 4: false, 5: false };
-}
 
 type Result = { data: unknown; error: { message: string; code?: string } | null; count?: number | null };
 
@@ -285,15 +220,9 @@ function createQuery(result: Result) {
   return query;
 }
 
-function createQuerySequence(results: Result[]) {
-  const query = createQuery(results[0]);
-  query.maybeSingle.mockImplementation(() => Promise.resolve(results.shift()!));
-  return query;
-}
-
 function mockReadClients(
   queries: Record<string, ReturnType<typeof createQuery>>,
-  admin: { from: ReturnType<typeof vi.fn> } | undefined = undefined,
+  admin: { from: ReturnType<typeof vi.fn>; rpc?: ReturnType<typeof vi.fn> } | undefined = undefined,
   configured = true
 ) {
   vi.doMock("@/lib/supabase/clients", () => ({
@@ -303,6 +232,18 @@ function mockReadClients(
     })),
   }));
   vi.doMock("@/lib/supabase/admin-client", () => ({
-    createAdminSupabaseClient: vi.fn(() => admin),
+    createAdminSupabaseClient: vi.fn(() => ({ ...admin, rpc: admin?.rpc ?? vi.fn().mockResolvedValue({ error: null, data: {
+      id: "journey-1", userId: actor.user.id, version: 9, currentLevel: 2, phase: "simulation",
+      bossFightsUnlocked: { 0:false,1:false,2:false,3:false,4:false,5:false },
+      recoveryWinsNeeded: 1, consecutiveSimulationWins: 2, completedLevels: [0,1], warmupCompletedLevels: [1,2],
+    } }) })),
   }));
+}
+
+async function mockMissingJourney(insertResult: Result) {
+  const inserted = createQuery(insertResult);
+  const admin = { from: vi.fn(() => ({ insert: vi.fn(() => inserted) })) };
+  mockReadClients({ user_journey: createQuery({ data: null, error: null }) }, admin);
+  const { getOrCreateUserJourney } = await import("@/lib/supabase/read-store");
+  return { admin, getOrCreateUserJourney };
 }

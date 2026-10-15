@@ -13,6 +13,7 @@ import type { AiUsageErrorPayload } from "@/types/ai-usage";
 
 export function useTenantConfigForm(initialDraft: TenantConfigDraft) {
   const router = useRouter();
+  const [showSaveCelebration, setShowSaveCelebration] = useState(false);
   const [{ draft, deferredFields }, setDraftState] = useState({ draft: initialDraft, deferredFields: [] as Array<keyof TenantConfigDraft> });
   const [savedDraft, setSavedDraft] = useState(initialDraft);
   const [messages, setMessages] = useState<TenantConfigMessage[]>([]);
@@ -68,7 +69,10 @@ export function useTenantConfigForm(initialDraft: TenantConfigDraft) {
           setFeedback({ message: formatTenantConfigError(result), isError: true });
           return;
         }
-        if (result.mode === "persisted") setSavedDraft(draft);
+        if (result.mode === "persisted") {
+          setSavedDraft(draft);
+          setShowSaveCelebration(true);
+        }
         setFeedback({ message: getTenantConfigExtractionStatus(result.mode), isError: false });
         router.refresh();
       } catch {
@@ -83,6 +87,6 @@ export function useTenantConfigForm(initialDraft: TenantConfigDraft) {
     draft, messages, input, setInput, feedback, isPending, canSend, canSave, hasChanges, isComplete,
     isSending: isPending && activeOperation === "send",
     isSaving: isPending && activeOperation === "save",
-    send, save,
+    send, save, showSaveCelebration, setShowSaveCelebration,
   };
 }

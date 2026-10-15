@@ -2,11 +2,11 @@ import { expect, type Page } from "@playwright/test";
 
 export async function assertConfigurationPanelsScrollIndependently(page: Page) {
   await page.setViewportSize({ width: 1280, height: 600 });
-  const summary = page.getByRole("region", { name: "Resumo da empresa" });
+  const summary = page.getByRole("region", { name: "Resumo" });
   const details = page.getByRole("region", { name: "Informações da empresa" });
-  const chat = page.getByRole("region", { name: "Conversa de configuração" });
+  const chat = page.getByRole("region", { name: "Conversa sobre o contexto da empresa" });
   const composer = page.getByRole("textbox", { name: "Sua resposta" });
-  const save = page.getByRole("button", { name: "Salvar", exact: true });
+  const save = page.getByRole("button", { name: "Salvar contexto", exact: true });
   const chatBefore = await chat.boundingBox();
   const composerBefore = await composer.boundingBox();
   expect((await summary.boundingBox())?.height).toBe(chatBefore!.height);

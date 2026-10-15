@@ -1,0 +1,53 @@
+import type { LeadPersona, CrmState, GameLevelId, GamePhase, SimulationEvaluation, UserJourney } from "./domain";
+export type ArenaPhase = Extract<GamePhase, "simulation" | "boss">;
+export type AttemptView = {
+  id: string; levelId: GameLevelId; phase: ArenaPhase;
+  status: "active" | "completed" | "game_over" | "abandoned";
+  stateVersion: number; crmVersion: number; patience: number; crm: CrmState;
+  messages: Array<{ id: string; role: "user" | "assistant"; content: string }>;
+  serverNow: string; activeElapsedMs: number; clockPaused: boolean;
+};
+export type SimulationClockSyncResult = {
+  attempt: AttemptView;
+  journey: UserJourney;
+};
+export type StartAttemptRequest = { requestId: string; expectedJourneyVersion: number; phase: ArenaPhase };
+export type RestartAttemptRequest = StartAttemptRequest & { sessionId: string; expectedStateVersion: number };
+export type TurnRequest = { sessionId: string; requestId: string; expectedStateVersion: number; message: string };
+export type CrmPatchRequest = { sessionId: string; requestId: string; expectedCrmVersion: number; patch: Partial<CrmState> };
+export type TurnResult = { requestId: string; attempt: AttemptView; journey: UserJourney; evaluation: SimulationEvaluation };
+export type SimulationPersonaContext = {
+  attemptSeed: string;
+  persona: LeadPersona;
+  behaviorDirectives: string[];
+  bossContext?: {
+    title: string;
+    bias: string;
+    failureTrap: string;
+    successSignal: string;
+    antiMemorizationVariable: string;
+  };
+};
+
+// Internal server-only reservation contracts; never spread these into SSE.
+export type SimulationPedagogyState = {
+  scenario?: import("./pedagogy").PedagogyScenario;
+  ruleVersion: string; revealedFactIds: string[];
+  evidence: import("./pedagogy").AssessmentEvidence[];
+  claims: unknown[];
+};
+export type SimulationScenarioSnapshot = {
+  schemaVersion: number; catalogVersion: number; seed: string; levelId: GameLevelId; phase: ArenaPhase;
+  tenantConfig: Omit<import("./domain").TenantConfig, "tenantId" | "salesFramework" | "updatedAt"> & { version: string };
+  persona: SimulationPersonaContext | null; facts: Record<string, unknown>; criteria: unknown[]; revealRules: unknown[];
+};
+export type ReservedSimulationTurn = {
+  kind: "reserved"; turnId: string; attemptId: string; model: string; ordinal: number;
+  attempt: AttemptView; journey: UserJourney; crmSnapshot: Partial<CrmState>; crmVersion: number;
+  context: { scenarioSnapshot: SimulationScenarioSnapshot; pedagogyState: SimulationPedagogyState };
+};
+export type SimulationTurnReservation = ReservedSimulationTurn | { kind: "replay"; result: TurnResult };
+export type SimulationTerminalOutcome = "active" | "won" | "lost";
+export type SimulationTurnCommit = { terminalOutcome: SimulationTerminalOutcome; turnId: string; expectedJourneyVersion: number; expectedStateVersion: number;
+  evaluation: SimulationEvaluation; journey: UserJourney; pedagogyState: SimulationPedagogyState; telemetry: unknown[] };
+export type AiTurnAdmission = { turnId: string; attemptId: string; model: string };

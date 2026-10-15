@@ -11,3 +11,17 @@ export type StreamState = {
   message?: string;
   aiUsage?: AiUsageErrorPayload;
 };
+
+export type CrmSaveResult = { ok: true; attempt: import("./simulation").AttemptView }
+  | { ok: false; code?: string; error?: string; attempt?: import("./simulation").AttemptView | null };
+
+export type ArchivedCrmDraft = { sessionId: string; fields: Partial<import("./domain").CrmState> };
+
+export type WorkspaceAuthority = {
+  journey: import("./domain").UserJourney;
+  attempt: import("./simulation").AttemptView | null;
+};
+export type WorkspaceAuthorityHandle = {
+  read: () => WorkspaceAuthority & { draft: ArchivedCrmDraft; message: string };
+  hydrate: (journey: import("./domain").UserJourney, attempt: import("./simulation").AttemptView) => void;
+};

@@ -4,11 +4,12 @@ import { SidebarGroup, SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSideb
 import { BarChart3, Building2, Gamepad2, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { COMPANY_CONTEXT_LABEL, COMPANY_CONTEXT_PATH } from "@/constants/tenant-config";
 
 const navItems = [
   { href: "/dashboard", label: "Performance", icon: BarChart3 },
   { href: "/sdr", label: "Simulador", icon: Gamepad2 },
-  { href: "/dashboard/configuracao", label: "Configuração de contexto", icon: Building2 },
+  { href: COMPANY_CONTEXT_PATH, label: COMPANY_CONTEXT_LABEL, icon: Building2 },
   { href: "/perfil", label: "Perfil", icon: UserRound },
 ];
 

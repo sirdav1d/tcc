@@ -1,362 +1,90 @@
 "use client";
 
-import { useTransition } from "react";
+import { useImperativeHandle, type Ref } from "react";
+import { useWorkspaceAuthority } from "@/hooks/use-workspace-authority";
 import dynamic from "next/dynamic";
-import { recordCrmFieldAction } from "@/actions/crm";
-import { setPhaseAction } from "@/actions/game";
-import {
-  SimulationChat,
-  SimulationCrm,
-  SimulationSidebar,
-} from "@/components/simulation/simulation-workspace-panels";
-import { getPhaseLabel, LEVELS } from "@/helpers/game/levels";
-import { useSimulationSession } from "@/hooks/use-simulation-session";
-import { useSimulationStream } from "@/hooks/use-simulation-stream";
+import { useStartSimulationAttempt } from "@/hooks/use-start-simulation-attempt";
+import { SimulationChat, SimulationCrm, SimulationSidebar, SimulationTransitions, SimulationCrmDraftArchive, SimulationJourneyControls } from "@/components/simulation/simulation-workspace-panels";
+import { Button } from "@/components/ui/button";
+import { WarmupWorkspace } from "@/components/simulation/warmup-workspace";
+import { SimulationBriefing } from "@/components/simulation/simulation-briefing";
+import { LEVELS } from "@/constants/levels";
+import { useSimulationController } from "@/hooks/use-simulation-controller";
+import { useSimulationClock } from "@/hooks/use-simulation-clock";
+import { useJourneyTransition } from "@/hooks/use-journey-transition";
 import { useLevelZeroReview } from "@/hooks/use-level-zero-review";
-import type {
-  CrmState,
-  GameLevelId,
-  GamePhase,
-  SimulationEvaluation,
-  UserRole,
-  UserJourney,
-} from "@/types/domain";
+import type { UserJourney } from "@/types/domain";
+import type { ArchivedCrmDraft, WorkspaceAuthorityHandle } from "@/types/simulation-ui";
+import type { AttemptView } from "@/types/simulation";
 
-const LevelZeroWorkspace = dynamic(() =>
-  import("@/components/simulation/level-zero-workspace").then((module) => module.LevelZeroWorkspace)
-);
+const LevelZeroWorkspace = dynamic(() => import("@/components/simulation/level-zero-workspace").then((module) => module.LevelZeroWorkspace));
 
-type FinalPayload = {
-  evaluation: SimulationEvaluation;
-  journey: UserJourney;
-};
+export function SimulationWorkspace({ initialJourney, initialAttempt = null, canTestAllLevels = false }: { initialJourney: UserJourney; initialAttempt?: AttemptView | null; canTestAllLevels?: boolean }) {
+  const { activeRef, attempt, journey, drafts, messageDraft, setAttempt, changeJourney, preserveDraft } = useWorkspaceAuthority(initialJourney, initialAttempt);
+  return <>
+    {attempt ? <ActiveWorkspace ref={activeRef} initialInput={messageDraft} key={attempt.id} journey={journey} attempt={attempt} onJourneyChanged={changeJourney} preserveDraft={preserveDraft} canTestAllLevels={canTestAllLevels} />
+      : <StartAttempt journey={journey} onStarted={setAttempt} onJourneyChanged={changeJourney} canTestAllLevels={canTestAllLevels} />}
+    <SimulationCrmDraftArchive drafts={drafts} />
+  </>;
+}
 
-type SimulationWorkspaceProps = {
-  demoMode?: boolean;
-  initialJourney: UserJourney;
-  userRole?: UserRole;
-};
-
-export function SimulationWorkspace({
-  demoMode,
-  initialJourney,
-  userRole = "sdr",
-}: SimulationWorkspaceProps) {
-  const session = useSimulationSession(initialJourney);
+function StartAttempt({ journey, onStarted, onJourneyChanged, canTestAllLevels }: { journey: UserJourney; onStarted: (attempt: AttemptView) => void; onJourneyChanged: (journey: UserJourney) => void; canTestAllLevels: boolean }) {
+  const transition = useJourneyTransition(journey, onJourneyChanged, undefined, canTestAllLevels);
   const foundations = useLevelZeroReview();
-  const [isPending, startTransition] = useTransition();
-  const stream = useSimulationStream<FinalPayload>({
-    onError: (message, _status, aiUsage) => {
-      session.setFeedback(message);
-      session.removeStreamingMessage();
-      if (aiUsage) session.clearSessionId();
-    },
-    onFinal: (payload) => {
-      session.completeStreamingMessage(payload.evaluation.leadReplyText);
-      session.setPatience(payload.evaluation.currentPatience);
-      session.setFeedback(payload.evaluation.feedback);
-      session.applyJourney(payload.journey);
-      session.clearSessionId();
-      session.setInput("");
-    },
-    onReplace: session.replaceStreamingMessage,
-    onToken: session.appendStreamingToken,
-  });
-  const level = LEVELS[session.levelId];
-  const bossLocked = isBossLocked(session.journey, session.levelId, session.phase);
+  const { ready, pending, error, start } = useStartSimulationAttempt(journey, onStarted);
+  return <section className="rounded-lg border bg-card p-6">
+    <h2 className="text-xl font-semibold">{LEVELS[journey.currentLevel].title}</h2>
+    {canTestAllLevels && <div className="my-4 space-y-3">
+      <SimulationJourneyControls model={{ canEditJourney: true, isBusy: pending || transition.pending, levelId: journey.currentLevel, phase: journey.phase,
+        onLevelChange: (id) => { if (id === 0) foundations.open(); else transition.change("briefing", id); }, onPhaseChange: transition.change }} />
+      <Button variant="outline" disabled={pending || transition.pending} onClick={foundations.open}>Ver Nível 0</Button>
+    </div>}
+    <p className="my-4">{journey.currentLevel === 0 ? "Abra os fundamentos ou escolha outro nível para testar." : ready ? "Inicie sua tentativa para conversar e preencher o CRM." : "Conclua a preparação do nível antes de iniciar a simulação."}</p>
+    {journey.phase === "briefing" && LEVELS[journey.currentLevel].briefing && <SimulationBriefing briefing={LEVELS[journey.currentLevel].briefing!} objective={LEVELS[journey.currentLevel].objective}/>}
+    {journey.phase === "warmup" && <WarmupWorkspace key={journey.currentLevel} journey={journey} onJourneyChanged={onJourneyChanged}/>}
+    {error && <p role="alert">{error}</p>}
+    <SimulationTransitions model={transition} />
+    {journey.currentLevel !== 0 && <Button disabled={pending || transition.pending || !ready} onClick={start}>Iniciar simulação</Button>}
+    {foundations.isOpen && <LevelZeroWorkspace onComplete={(next) => { onJourneyChanged(next); foundations.close(); }} onExitReview={foundations.close} />}
+  </section>;
+}
+
+function ActiveWorkspace({ ref, initialInput, journey, attempt, onJourneyChanged, preserveDraft, canTestAllLevels }: { ref: Ref<WorkspaceAuthorityHandle>; initialInput: string; journey: UserJourney; attempt: AttemptView; onJourneyChanged: (journey: UserJourney) => void; preserveDraft: (draft: ArchivedCrmDraft) => void; canTestAllLevels: boolean }) {
+  const controller = useSimulationController(journey, attempt, preserveDraft, onJourneyChanged, initialInput);
+  useImperativeHandle(ref, () => ({
+    read: () => ({ attempt: controller.session.attempt, journey: controller.session.journey, draft: controller.crm.getDraft(), message: controller.session.input }),
+    hydrate: controller.receiveAuthority,
+  }));
+  const { session, crm, stream } = controller;
+  const transition = useJourneyTransition(session.journey, (next) => { session.setJourney(next); onJourneyChanged(next); }, controller.prepareDeparture, canTestAllLevels);
+  const foundations = useLevelZeroReview();
+  const level = LEVELS[session.attempt.levelId];
   const isStreaming = stream.streamState.status === "streaming";
-  const isBusy = isPending || isStreaming;
-  const canEditJourney = demoMode || userRole === "admin";
-
-  function submitMessage() {
-    const message = session.input.trim();
-    if (!message || isBusy || bossLocked) return;
-
-    const activeSessionId = session.getOrCreateSessionId();
-    session.appendUserMessage(message);
-    const controller = stream.start();
-    startTransition(() =>
-      runSimulationRequest({
-        controller,
-        crm: session.crm,
-        currentPatience: session.patience,
-        journey: session.journey,
-        levelId: session.levelId,
-        message,
-        phase: session.phase,
-        sessionId: activeSessionId,
-        stream,
-      })
-    );
-  }
-
-  function startLevelAttempt(nextJourney: UserJourney) {
-    stream.cancel();
-    const nextLevel = LEVELS[nextJourney.currentLevel];
-    session.startNewAttempt(
-      nextJourney,
-      `Nova tentativa iniciada em ${nextLevel.title}. Revise o briefing antes de conversar.`
-    );
-  }
-
-  function changeLevel(nextLevelId: GameLevelId) {
-    if (isBusy) return;
-    if (nextLevelId === 0) {
-      foundations.open();
-      return;
-    }
-    if (!canEditJourney) {
-      session.setFeedback("A trilha autenticada usa a jornada persistida como fonte de verdade.");
-      return;
-    }
-
-    if (demoMode) {
-      startLevelAttempt({
-        ...session.journey,
-        currentLevel: nextLevelId,
-        phase: "briefing",
-      });
-      return;
-    }
-
-    startTransition(async () => {
-      const result = await setPhaseAction({
-        action: "set-phase",
-        levelId: nextLevelId,
-        phase: "briefing",
-      });
-
-      if (!result.ok) {
-        session.setFeedback(result.error);
-        return;
-      }
-
-      startLevelAttempt(result.journey);
-    });
-  }
-
-  function changePhase(nextPhase: GamePhase) {
-    if (demoMode) {
-      session.setPhase(nextPhase);
-      return;
-    }
-
-    startTransition(async () => {
-      const result = await setPhaseAction({
-        action: "set-phase",
-        levelId: session.levelId,
-        phase: nextPhase,
-      });
-
-      if (!result.ok) {
-        session.setFeedback(result.error);
-        return;
-      }
-
-      session.applyJourney(result.journey);
-      session.setFeedback(`Fase atualizada para ${getPhaseLabel(nextPhase)}.`);
-    });
-  }
-
-  function updateCrmField(field: keyof CrmState, value: string) {
-    session.setCrm((current) => ({ ...current, [field]: value }));
-  }
-
-  function blurCrmField(field: keyof CrmState, value: string) {
-    const nextCrm = { ...session.crm, [field]: value };
-    if (!shouldRecordCrmTelemetry({
-      field,
-      isBusy,
-      lastTelemetry: session.lastCrmTelemetry,
-      levelId: session.levelId,
-      levelRequiresCrm: level.crmRequired,
-      sessionId: session.sessionId,
-      value,
-    })) return;
-
-    startTransition(async () => {
-      const result = await recordCrmFieldAction({
-        sessionId: session.sessionId,
-        levelId: session.levelId,
-        phase: session.phase,
-        currentPatience: session.patience,
-        field,
-        valueLength: value.trim().length,
-        crmState: nextCrm,
-      });
-
-      if (!result.ok) {
-        session.setFeedback(result.error);
-        return;
-      }
-
-      session.setLastCrmTelemetry((current) => ({
-        ...current,
-        [getTelemetryKey(session.sessionId, field)]: value.trim(),
-      }));
-    });
-  }
-
-  function restartSession() {
-    stream.cancel();
-    session.restartSession();
-  }
-
-  return (
-    <div
-      className={
-        level.crmRequired
-          ? "grid gap-5 xl:grid-cols-[280px_1fr_340px]"
-          : "grid gap-5 xl:grid-cols-[280px_minmax(0,1fr)]"
-      }
-    >
-      <SimulationSidebar
-        model={{
-          bossLocked,
-          canEditJourney,
-          isBusy,
-          journey: session.journey,
-          level,
-          levelId: session.levelId,
-          patience: session.patience,
-          phase: session.phase,
-          onLevelChange: changeLevel,
-          onPhaseChange: changePhase,
-        }}
-      />
-      <SimulationChat
-        model={{
-          bossLocked,
-          feedback: session.feedback,
-          input: session.input,
-          isBusy,
-          isStreaming,
-          level,
-          messages: session.messages,
-          phase: session.phase,
-          streamState: stream.streamState,
-          onCancel: stream.cancel,
-          onInputChange: session.setInput,
-          onSubmit: submitMessage,
-        }}
-      />
-      {level.crmRequired ? (
-        <SimulationCrm
-          model={{
-            crm: session.crm,
-            level,
-            levelId: session.levelId,
-            phase: session.phase,
-            onFieldBlur: blurCrmField,
-            onFieldChange: updateCrmField,
-            onRestart: restartSession,
-          }}
-        />
-      ) : null}
-      {foundations.isOpen ? (
-        <LevelZeroWorkspace onComplete={foundations.close} onExitReview={foundations.close} />
-      ) : null}
-    </div>
+  const clock = useSimulationClock(
+    session.attempt,
+    controller.synchronize,
+    controller.pending || isStreaming
   );
-}
-
-async function runSimulationRequest({
-  controller,
-  crm,
-  currentPatience,
-  journey,
-  levelId,
-  message,
-  phase,
-  sessionId,
-  stream,
-}: {
-  controller: AbortController;
-  crm: CrmState;
-  currentPatience: number;
-  journey: UserJourney;
-  levelId: GameLevelId;
-  message: string;
-  phase: GamePhase;
-  sessionId: string;
-  stream: ReturnType<typeof useSimulationStream<FinalPayload>>;
-}) {
-  try {
-    const response = await fetch("/api/simulations/message", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: controller.signal,
-      body: JSON.stringify({
-        message,
-        levelId,
-        phase,
-        sessionId,
-        currentPatience,
-        journey,
-        crmState: crm,
-      }),
-    });
-
-    if (!response.ok) {
-      stream.failStream(await readResponseError(response));
-      return;
-    }
-
-    const terminal = await stream.readResponse(response);
-    if (!terminal) {
-      stream.failStream("A resposta foi interrompida antes da avaliacao final.", "interrupted");
-    }
-  } catch (error) {
-    stream.failStream(
-      error instanceof DOMException && error.name === "AbortError"
-        ? "Resposta interrompida pelo usuário."
-        : "Conexão com a simulação interrompida.",
-      "interrupted"
-    );
-  } finally {
-    stream.clearController(controller);
-  }
-}
-
-async function readResponseError(response: Response) {
-  const data = await response.json().catch(() => null);
-  return isRecord(data) && typeof data.error === "string"
-    ? data.error
-    : "Falha ao processar simulação.";
-}
-
-function isBossLocked(journey: UserJourney, levelId: GameLevelId, phase: GamePhase) {
-  return phase === "boss" && LEVELS[levelId].hasBossFight && !journey.bossFightsUnlocked[levelId];
-}
-
-function shouldRecordCrmTelemetry({
-  field,
-  isBusy,
-  lastTelemetry,
-  levelId,
-  levelRequiresCrm,
-  sessionId,
-  value,
-}: {
-  field: keyof CrmState;
-  isBusy: boolean;
-  lastTelemetry: Record<string, string>;
-  levelId: GameLevelId;
-  levelRequiresCrm: boolean;
-  sessionId: string;
-  value: string;
-}) {
-  if (!levelRequiresCrm || levelId < 4 || isBusy || !sessionId) return false;
-
-  const trimmed = value.trim();
-  const previousValue = lastTelemetry[getTelemetryKey(sessionId, field)];
-  return !((!trimmed && previousValue === undefined) || previousValue === trimmed);
-}
-
-function getTelemetryKey(sessionId: string, field: keyof CrmState) {
-  return `${sessionId}:${String(field)}`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  const isBusy = controller.pending || isStreaming || transition.pending;
+  const bossLocked = session.attempt.status !== "active";
+  return <div className={level.crmRequired ? "grid gap-5 xl:grid-cols-[280px_1fr_340px]" : "grid gap-5 xl:grid-cols-[280px_minmax(0,1fr)]"}>
+    <SimulationSidebar model={{ bossLocked, canEditJourney: canTestAllLevels, isBusy, journey: session.journey, level, levelId: session.attempt.levelId,
+      patience: clock.patience, phase: session.attempt.phase, onLevelChange: (id) => {
+        if (isBusy) return;
+        if (id === 0) foundations.open(); else if (canTestAllLevels) transition.change("briefing", id);
+      }, onPhaseChange: (phase) => { if (canTestAllLevels && !isBusy) transition.change(phase); } }} />
+    <SimulationChat model={{ bossLocked, feedback: session.feedback, input: session.input, isBusy, isStreaming, level,
+      messages: session.messages, phase: session.attempt.phase, streamState: stream.streamState,
+      onCancel: stream.cancel, onInputChange: session.setInput, onSubmit: controller.submitMessage }} />
+    {level.crmRequired && <SimulationCrm model={{ crm: crm.crm, level, levelId: session.attempt.levelId, phase: session.attempt.phase,
+      pending: crm.pending, saving: crm.saving, error: crm.error, conflicts: crm.conflicts, disabled: session.attempt.status !== "active", restartDisabled: isBusy,
+      onResolveConflict: crm.resolveConflict, onRetry: () => { void crm.flush().catch(() => undefined); },
+      onFieldBlur: () => { void crm.flush().catch(() => undefined); }, onFieldChange: crm.updateField, onRestart: controller.restart }} />}
+    <SimulationTransitions model={{ ...transition, pending: isBusy }} />
+    <div className="flex gap-2">
+      <Button variant="outline" disabled={isBusy} onClick={controller.synchronize}>Sincronizar tentativa</Button>
+      {!level.crmRequired && <Button variant="outline" disabled={isBusy} onClick={controller.restart}>Reiniciar sessão</Button>}
+    </div>
+    {foundations.isOpen && <LevelZeroWorkspace onComplete={foundations.close} onExitReview={foundations.close} />}
+  </div>;
 }

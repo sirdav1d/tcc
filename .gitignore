@@ -24,8 +24,7 @@
 
 # Next.js, builds e caches
 /.next/
-/.next-e2e/
-/.next-auth-e2e/
+/.next-*/
 /out/
 /build/
 /dist/
@@ -54,6 +53,7 @@ next-env.d.ts
 /.agents/
 /.codex/
 /.superpowers/
+/.fallow/
 /.cursor/
 /.idea/
 /.vscode/
@@ -98,4 +98,12 @@ lerna-debug.log*
 Thumbs.db
 Desktop.ini
 $RECYCLE.BIN/
-/docs
+
+# Documentos locais de planejamento e diagnóstico
+/docs/diagnosticos/
+/docs/superpowers/
+/docs/validacao-*.md
+/docs/comparacao-modelos-bant.md
+/docs/verification/2026-*.md
+/docs/verification/Q*.md
+/docs/verification/remediacao-*.md

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { COMPANY_CONTEXT_LABEL } from "@/constants/tenant-config";
 import { AiUsageEmpty } from "@/components/profile/ai-usage-empty";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -57,6 +58,6 @@ function UsageTable({ records }: { records: PersonalAiUsageRecord[] }) {
 const activityLabels: Record<AiActivity | "historical", string> = {
   simulation: "Simulação",
   "level-zero-examples": "Exemplos do Nível 0",
-  "tenant-configuration": "Configuração de contexto",
+  "tenant-configuration": COMPANY_CONTEXT_LABEL,
   historical: "Histórico",
 };

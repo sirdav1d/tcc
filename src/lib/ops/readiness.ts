@@ -1,5 +1,5 @@
 import {
-  getConfiguredGroqModelName,
+  getConfiguredGroqModelName, getConfiguredOpenRouterModelName, isFreeOpenRouterModel,
   isKnownUnsupportedGroqStructuredOutputModel,
 } from "@/lib/ai/model";
 
@@ -72,9 +72,9 @@ function aiReadiness(env: EnvSource): ReadinessCheck {
   const groqModel = getConfiguredGroqModelName(env);
   const groqStructuredOutputUnsupported =
     hasValue(env.GROQ_API_KEY) && isKnownUnsupportedGroqStructuredOutputModel(groqModel);
-  const openRouterModel = env.OPENROUTER_MODEL ?? "";
+  const openRouterModel = getConfiguredOpenRouterModelName(env);
   const gatewayConfigured = aiGatewayEnvNames.filter((name) => hasValue(env[name]));
-  const fallbackIsFree = openRouterModel.endsWith(":free");
+  const fallbackIsFree = isFreeOpenRouterModel(openRouterModel);
   const aiLiveEnabled = env.AI_LIVE_MODE === "true";
   const input: AiReadinessInput = {
     aiLiveEnabled,

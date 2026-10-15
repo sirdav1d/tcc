@@ -3,13 +3,13 @@ import { logisticsExample } from "./support/level-zero-examples";
 import { buildLevelZeroMaterial } from "@/helpers/game/level-zero-examples";
 
 describe("level zero material from one generated case", () => {
-  it("uses the same buyer and need throughout CRM, BANT cards and assessment", () => {
+  it("uses the same buyer and need throughout CRM and assessment", () => {
     const material = buildLevelZeroMaterial(logisticsExample);
-    expect(material.crmExcerpts.company).toContain(logisticsExample.company);
-    expect(material.crmExcerpts.pain).toContain(logisticsExample.pain);
+    expect(material.crmDraft.company).toContain(logisticsExample.company);
+    expect(material.crmDraft.pain).toContain(logisticsExample.pain);
     expect(material.questions.find((question) => question.id === "need")?.prompt).toContain(logisticsExample.pain);
     expect(material.questions.find((question) => question.id === "authority")?.prompt).toContain(logisticsExample.approverRole);
-    expect(material.methodologyCards.find((card) => card.id === "timing")?.answer).toContain(logisticsExample.purchaseTrigger);
+    expect(material.questions.find((question) => question.id === "timing")?.prompt).toContain(logisticsExample.purchaseTrigger);
   });
 
   it("keeps DiSC guidance independent of the generated case while personalizing the practice", () => {
@@ -21,7 +21,8 @@ describe("level zero material from one generated case", () => {
       impact: "A conferência atrasa a preparação dos pedidos",
     });
     expect(second.discCards).toEqual(first.discCards);
-    expect(second.crmExcerpts).not.toEqual(first.crmExcerpts);
+    expect(second.methodologyCards).toEqual(first.methodologyCards);
+    expect(second.crmDraft).not.toEqual(first.crmDraft);
     expect(second.questions.find(({ id }) => id === "need")?.prompt)
       .not.toEqual(first.questions.find(({ id }) => id === "need")?.prompt);
   });

@@ -45,10 +45,7 @@ describe("configuration conversation AI", () => {
   });
 
   it("returns the validated generated reply without replacing a doubt with a fixed server question", async () => {
-    vi.stubEnv("AI_LIVE_MODE", "true");
-    const generate = mockAi([turn]);
-    const { generateTenantConfigTurn } = await import("@/lib/ai/onboarding");
-    const result = await generateTenantConfigTurn({ baseline: draft, messages });
+    const { generate, result } = await runOnboardingTurn([turn]);
     expect(result).toMatchObject({ ok: true, draft: turn.draft, reply: turn.reply });
     expect(generate).toHaveBeenCalledTimes(1);
     expect(result.usage).toHaveLength(1);
@@ -65,10 +62,7 @@ describe("configuration conversation AI", () => {
   });
 
   it("preserves unknown fields and returns a validated conversational draft without a methodology choice", async () => {
-    vi.stubEnv("AI_LIVE_MODE", "true");
-    const generate = mockAi([turn]);
-    const { generateTenantConfigTurn } = await import("@/lib/ai/onboarding");
-    const result = await generateTenantConfigTurn({ baseline: draft, messages });
+    const { generate, result } = await runOnboardingTurn([turn]);
     expect(result).toMatchObject({ ok: true, draft: turn.draft, reply: expect.any(String) });
     expect(result).toHaveProperty("deferredFields", []);
     expect(result).not.toHaveProperty("draft.salesFramework");
@@ -97,3 +91,12 @@ describe("configuration conversation AI", () => {
     expect(errorLog).not.toHaveBeenCalled();
   });
 });
+
+async function runOnboardingTurn(results: Array<unknown | Error>) {
+  vi.stubEnv("AI_LIVE_MODE", "true");
+  const generate = mockAi(results);
+  const { generateTenantConfigTurn } = await import("@/lib/ai/onboarding");
+  const result = await generateTenantConfigTurn({ baseline: draft, messages });
+
+  return { generate, result };
+}

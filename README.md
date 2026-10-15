@@ -19,7 +19,7 @@ O projeto usa Node.js `24.18.1` e npm `11.16.0`, registrados em `.nvmrc` e
 
 ```bash
 nvm use
-npm install
+npm ci
 npm run setup:local
 npm run dev
 ```
@@ -96,10 +96,28 @@ transacional antes de chamadas de IA, conciliação idempotente do consumo real 
 o relatório pessoal exibido no Perfil. Ela deve ser aplicada depois das três
 migrations anteriores.
 
+As migrations de setembro posteriores a essa lista acrescentam ownership
+composto, tentativas/turnos v2, CRM versionado, transições de jornada, relógio
+passivo, aquecimento determinístico, analytics e snapshots acadêmicos. A ordem
+completa é a ordem dos nomes em `supabase/migrations/`; não reinstale a baseline
+em um banco já provisionado.
+
+Uma sessão representa a tentativa pedagógica inteira, com vários turnos
+confirmados e o mesmo CRM. Cada turno tem um UUID idempotente; cada chamada ao
+provider, inclusive fallback, tem seu próprio consumo técnico. Sessões antigas
+v1 permanecem históricas, sem inventar evidências v2. A avaliação `pedagogy-v2`
+no servidor decide progressão com base nas evidências do nível; o provider
+redige a resposta visível. O N0 prepara exemplos personalizados por IA, mas
+flashcards e correção são determinísticos. Briefing e warmup N1–N5 não usam IA
+nem pontuação. O boss N5 perde um ponto a cada dez segundos ativos no servidor,
+inclusive com a aba fechada; a espera por um turno reservado/incerto pausa o
+relógio. Veja [briefing](docs/briefing.md) e [conciliação de
+consumo](docs/ai-usage-reconciliation.md).
+
 RLS permanece habilitado e forçado em todas as tabelas públicas. Clientes
 autenticados leem suas evidências, mas não recebem escrita direta nas tabelas de
-domínio. A interface usa Server Actions que validam actor, tenant e papel; o
-único contrato HTTP interno é o SSE de `/api/simulations/message`. As mutações
+domínio. A interface usa Server Actions que validam ator, tenant e papel; a
+exceção HTTP para mutações da arena é o SSE de `/api/simulations/message`. As mutações
 de configuração, Nível 0, CRM e resultado de simulação usam RPCs atômicas
 `SECURITY INVOKER`, restritas ao `service_role`. Esse cliente administrativo é
 `server-only` e é criado somente depois da autorização no servidor.
@@ -136,29 +154,64 @@ da Vercel.
 ## Verificação
 
 ```bash
-npm run typecheck
 npm run lint
-npm test
+npm run typecheck
 npm run test:coverage
+npm run build
 npm run test:e2e
 npm run test:authenticated
-npm run build
+npm run test:database
+npm ls --all
+npm audit
+npm audit --omit=dev
 ```
 
 `test:e2e` valida a landing em desktop e mobile no modo demo isolado.
-`test:authenticated` usa a interface contra o Supabase real para validar
-autenticação, configuração do tenant, Perfil, Nível 0 sem IA, CRM, loop anti-chute,
-uso técnico de IA e export acadêmico. Ele observa apenas o SSE da simulação como
-contrato HTTP interno e força o fallback determinístico para não chamar
-provedores externos. `test:coverage` gera `coverage/coverage-final.json`, usado
-como entrada da análise Fallow.
+`test:authenticated` cria fixtures exclusivas por teste no **mesmo projeto Supabase
+atual**. Valida autenticação, configuração, Perfil, N0 com provider HTTP sintético,
+CRM, recuperação, uso técnico de IA e export acadêmico. Não executa seed nem
+redefine contas existentes. `test:database` valida diretamente REST/Auth/RLS, sem
+iniciar Next.js. Ambos exigem credenciais do projeto atual no harness servidor e:
+
+```dotenv
+E2E_ALLOW_MUTATIONS=true
+E2E_SUPABASE_URL=https://SEU_REF.supabase.co
+E2E_SUPABASE_PROJECT_REF=SEU_REF
+```
+
+A URL deve ser igual a `NEXT_PUBLIC_SUPABASE_URL`. Outro projeto é recusado;
+credenciais `LOCAL_TEST_ADMIN_*` nunca são usadas pelos testes. Variáveis são
+resolvidas na ordem: processo → `ENV_FILE` explícito → `.env.local` → `.env`.
+Ao mudar a URL em uma camada, suas credenciais também precisam ser fornecidas.
+O leitor preserva os escapes JSON produzidos pelo escritor, sem avaliar shell.
+
+O manifesto em `test-results/fixtures/` contém somente UUIDs de recursos criados,
+sem senhas ou chaves. Cleanup roda no encerramento de cada teste e só alcança
+esses IDs; conserve o manifesto se houver falha ou interrupção para recuperação.
+O seed manual `supabase:seed-admin` recusa usuário já existente.
+
+IA real permanece opt-in por `RUN_LEVEL_ZERO_LIVE=true` ou
+`RUN_CONFIG_CHAT_LIVE=true`; mantenha essas flags e `RUN_CONFIG_PERSISTENCE`
+explicitamente falsas na bateria determinística. O harness usa instâncias Next
+em :3200/:3201 e provider HTTP sintético em :3301 para exercitar N0 e conversas
+completas sem chamadas externas. Os unitários do provider exercitam JSON, SSE,
+atraso e erro. A integração
+`AI_PROVIDER_BASE_URL` aceita apenas IP literal loopback em development/test,
+bloqueia redirects e é proibida em production. Não configure essa variável no
+ambiente publicado. Traces autenticados ficam desligados para evitar captura de
+credenciais descartáveis. `test:coverage` gera `coverage/coverage-final.json`.
+
+A [CI](docs/verification/ci-gates.md) separa jobs públicos dos jobs com secrets;
+um PR verde sem auth/banco não certifica a suíte integral. Os thresholds de 90%
+referem-se ao conjunto incluído no Vitest, com exclusões documentadas no mesmo
+documento.
 
 ## Rotas principais
 
 - `/`: landing page B2B
 - `/auth`: login e cadastro com Supabase Auth
 - `/dashboard`: analytics gerencial
-- `/dashboard/configuracao`: configuração comercial do tenant
+- `/contexto-da-empresa`: contexto da empresa para personalizar os treinos; `/dashboard/configuracao` redireciona para este endereço
 - `/sdr`: simulador com chat, paciência, CRM e boss fights
 - `/perfil`: dados pessoais, senha e consumo individual de IA
 - `/api/admin/exports/academic?format=json|csv`: export acadêmico protegido

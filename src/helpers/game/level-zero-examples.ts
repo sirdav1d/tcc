@@ -2,15 +2,11 @@ import { LEVEL_ZERO_FLASHCARDS, LEVEL_ZERO_MATCHES, LEVEL_ZERO_METHODOLOGY_CARDS
 import type { LevelZeroExample, LevelZeroLeadDraft } from "@/types/level-zero";
 
 export function buildLevelZeroMaterial(example: LevelZeroExample) {
-  const evidence = buildEvidence(example);
   const prompts = buildPracticePrompts(example);
   return {
-    crmExcerpts: buildCrmExcerpts(example),
+    crmDraft: buildCrmDraft(example),
     discCards: LEVEL_ZERO_FLASHCARDS,
-    methodologyCards: LEVEL_ZERO_METHODOLOGY_CARDS.map((card) => ({
-      ...card,
-      answer: `${card.answer} No caso do seu treino: ${evidence[card.id]}`,
-    })),
+    methodologyCards: LEVEL_ZERO_METHODOLOGY_CARDS,
     questions: LEVEL_ZERO_MATCHES.map((question) => ({
       ...question,
       prompt: prompts[question.id],
@@ -18,25 +14,15 @@ export function buildLevelZeroMaterial(example: LevelZeroExample) {
   };
 }
 
-function buildCrmExcerpts(example: LevelZeroExample): Record<keyof LevelZeroLeadDraft, string> {
-  const contact = `${example.contactName}, ${example.contactRole} da empresa ${example.company}.`;
+function buildCrmDraft(example: LevelZeroExample): LevelZeroLeadDraft {
   return {
-    company: contact,
-    contactName: contact,
-    authority: `${example.contactName} recomenda a solução. Quem aprova o investimento ocupa o cargo de ${example.approverRole}.`,
+    company: example.company,
+    contactName: `${example.contactName}, ${example.contactRole}`,
+    authority: `${example.contactName} recomenda; ${example.approverRole} aprova.`,
     pain: `${sentence(example.pain)} ${sentence(example.impact)}`,
-    budget: "Ainda não temos orçamento definido.",
+    budget: "Não definido; confirmar.",
     timing: sentence(example.purchaseTrigger),
-    nextStep: `${example.contactName} vai convidar quem ocupa o cargo de ${example.approverRole} para uma reunião ${example.nextMeeting}, para avaliar o investimento.`,
-  };
-}
-
-function buildEvidence(example: LevelZeroExample): Record<string, string> {
-  return {
-    budget: "O orçamento ainda está pendente. Registre o que falta confirmar na reunião, sem atribuir um valor ao cliente.",
-    authority: `${example.contactName} recomenda; quem ocupa o cargo de ${example.approverRole} aprova. São papéis diferentes na decisão.`,
-    need: `${sentence(example.pain)} A consequência relatada é: ${sentence(example.impact)} Confirme essa relação antes de sugerir uma solução.`,
-    timing: `O cliente informou: “${sentence(example.purchaseTrigger)}” A reunião ${example.nextMeeting} é apenas o próximo passo.`,
+    nextStep: `${example.contactName} convida ${example.approverRole} para avaliar o investimento ${example.nextMeeting}.`,
   };
 }
 

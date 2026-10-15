@@ -1,10 +1,9 @@
 import { expect, type Page, type TestInfo } from "@playwright/test";
 
 export async function completeFoundationsReview(page: Page, testInfo?: TestInfo) {
-  await page.getByRole("button", { name: "Preparar meu treino" }).click();
-  await expect(page.getByRole("button", { name: "Avançar" })).toBeVisible({ timeout: 45000 });
-  await captureStep(page, testInfo, "personalized-intro");
   await page.getByRole("button", { name: "Avançar" }).click();
+  await expect(page.getByRole("button", { name: "Ver perfis DiSC" })).toBeVisible({ timeout: 45000 });
+  await captureStep(page, testInfo, "personalized-intro");
   await page.getByRole("button", { name: "Ver perfis DiSC" }).click();
   for (const profile of ["DiSC D", "DiSC I", "DiSC S", "DiSC C"]) {
     await page.getByRole("button", { name: profile }).click();
@@ -15,7 +14,7 @@ export async function completeFoundationsReview(page: Page, testInfo?: TestInfo)
   await page.getByRole("button", { name: "Ver formulário de lead" }).click();
   await captureStep(page, testInfo, "personalized-crm");
   const values = ["Acme B2B", "Marina Alves", "Diretora aprova", "Rampagem lenta", "A confirmar", "Próximo trimestre", "Validar com diretora"];
-  await fillGuidedCrm(page, values);
+  await fillLevelZeroCrm(page, values);
   await page.getByRole("button", { name: "Continuar para metodologia" }).click();
   await page.getByRole("button", { name: "Ver mais", exact: true }).click();
   const cards = page.getByTestId("methodology-flip-card");
@@ -23,24 +22,19 @@ export async function completeFoundationsReview(page: Page, testInfo?: TestInfo)
   await expectReadableCards(page, "methodology-flip-card");
   await captureStep(page, testInfo, "personalized-bant");
   await page.getByRole("button", { name: "Praticar BANT" }).click();
-  const questions = page.getByRole("dialog").getByRole("combobox");
-  for (const [index, answer] of ["budget", "authority", "need", "timing", "adapt", "confirm"].entries()) {
-    await questions.nth(index).selectOption(answer);
-  }
-  await page.getByRole("button", { name: "Conferir respostas" }).click();
+  await answerLevelZeroPractice(page);
   await captureStep(page, testInfo, "personalized-practice");
   await page.getByRole("button", { name: "Concluir", exact: true }).click();
-  const returnButton = page.getByRole("button", { name: "Voltar à arena" });
+  const returnButton = page.getByRole("button", { name: /Voltar à arena|Seguir para o Nível 1/ });
   await expect(returnButton).toBeEnabled();
   await returnButton.click();
 }
 
-export async function fillGuidedCrm(page: Page, values: string[]) {
-  for (const value of values) {
-    await page.getByRole("dialog").getByRole("textbox").fill(value);
-    await page.getByRole("button", { name: /Próximo|Revisar registro/ }).click();
-  }
-  await expect(page.getByTestId("crm-review")).toBeVisible();
+export async function fillLevelZeroCrm(page: Page, values: string[]) {
+  const inputs = page.getByRole("dialog").getByRole("textbox");
+  await expect(inputs).toHaveCount(values.length);
+  for (const [index, value] of values.entries()) await inputs.nth(index).fill(value);
+  await expect(page.getByRole("button", { name: "Continuar para metodologia" })).toBeEnabled();
 }
 
 async function captureStep(page: Page, info: TestInfo | undefined, name: string) {
@@ -58,4 +52,16 @@ async function expectReadableCards(page: Page, testId: string) {
       ? [button.getAttribute("aria-label")] : [];
   }));
   expect(clipped, "Os exemplos precisam estar legíveis sem conteúdo cortado nos cartões").toEqual([]);
+}
+
+export async function answerLevelZeroPractice(page: Page) {
+  const answers = ["budget", "authority", "need", "timing", "adapt", "confirm"];
+  for (const [index, answer] of answers.entries()) {
+    const question = page.getByRole("dialog").getByRole("combobox");
+    await expect(question).toHaveCount(1);
+    await question.selectOption(answer);
+    await page.getByRole("button", { name: "Conferir resposta", exact: true }).click();
+    await expect(question).toHaveAttribute("aria-invalid", "false");
+    if (index < answers.length - 1) await page.getByRole("button", { name: "Próxima", exact: true }).click();
+  }
 }

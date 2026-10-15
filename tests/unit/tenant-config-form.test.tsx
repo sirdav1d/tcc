@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TenantConfigForm } from "@/components/admin/tenant-config-form";
 import { EMPTY_TENANT_CONFIG_DRAFT } from "@/constants/tenant-config";
@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }
 vi.mock("@/actions/onboarding", () => ({
   continueTenantConfigAction: mocks.turn, saveTenantConfigDraftAction: mocks.save,
 }));
+vi.mock("canvas-confetti", async () => (await import("./support/level-zero-ui")).createConfettiMock());
 
 const { salesFramework: _framework, ...draft } = tenantConfigPayload;
 void _framework;
@@ -28,13 +29,13 @@ function controls() {
   return {
     input: screen.getByRole("textbox", { name: "Sua resposta" }) as HTMLTextAreaElement,
     send: screen.getByRole("button", { name: "Enviar resposta" }) as HTMLButtonElement,
-    save: screen.getByRole("button", { name: "Salvar" }) as HTMLButtonElement,
+    save: screen.getByRole("button", { name: "Salvar contexto" }) as HTMLButtonElement,
   };
 }
 
 function renderForm(initialDraft = EMPTY_TENANT_CONFIG_DRAFT) {
   render(<TenantConfigForm initialDraft={initialDraft} />);
-  fireEvent.click(screen.getByRole("button", { name: "Resumo da empresa" }));
+  fireEvent.click(screen.getByRole("button", { name: "Resumo" }));
   return controls();
 }
 
@@ -43,6 +44,60 @@ async function waitForComposerReady(input: HTMLTextAreaElement) {
 }
 
 describe("conversational configuration", () => {
+  it("celebrates only confirmed persistence, offers the training route and restores focus when dismissed", async () => {
+    let finish!: () => void;
+    mocks.save.mockImplementation(() => new Promise((resolve) => {
+      finish = () => resolve({ ok: true, mode: "persisted", config: demoTenantConfig, auditId: "audit-1" });
+    }));
+    const { input, send, save } = renderForm();
+    await sendComposerMessage(input, send, "Software de logística.");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(save);
+    expect(save.disabled).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => finish());
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("link").getAttribute("href")).toBe("/sdr");
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    expect(save.disabled).toBe(true);
+  });
+
+  it.each(["demo", "error"])("does not celebrate a %s save result", async (mode) => {
+    mocks.save.mockResolvedValue(mode === "demo"
+      ? { ok: true, mode: "demo", config: demoTenantConfig }
+      : { ok: false, error: "Não foi possível salvar." });
+    const { input, send, save } = renderForm();
+    await sendComposerMessage(input, send, "Software de logística.");
+    fireEvent.click(save);
+    await screen.findByRole(mode === "demo" ? "status" : "alert");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(save.disabled).toBe(false);
+  });
+
+  it.each(["success", "error", "rejection"])("restores composer focus after a send ends with %s", async (outcome) => {
+    let finish!: () => void;
+    mocks.turn.mockImplementation(() => new Promise((resolve, reject) => {
+      finish = () => {
+        if (outcome === "rejection") reject(new Error("offline"));
+        else resolve(outcome === "success" ? turn : { ok: false, error: "Falha temporária." });
+      };
+    }));
+    const { input, send } = renderForm();
+    expect(document.activeElement).not.toBe(input);
+    fireEvent.change(input, { target: { value: "Software de logística." } });
+    send.focus();
+    fireEvent.click(send);
+    expect(input.disabled).toBe(true);
+    await act(async () => finish());
+    await waitFor(() => expect(document.activeElement).toBe(input));
+    expect(input.disabled).toBe(false);
+    expect(input.value).toBe(outcome === "success" ? "" : "Software de logística.");
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
   it("preserves the answer and summary when quota denies generation and exposes personal usage", async () => {
     mocks.turn.mockResolvedValue({
       ok: false,
@@ -79,7 +134,7 @@ describe("conversational configuration", () => {
       confirmedDeferredFields: [],
       messages: [{ role: "user", content: "Vendemos software para transportadoras." }],
     });
-    expect(screen.getByRole("region", { name: "Resumo da empresa" }).textContent).toContain(draft.idealCustomerProfile);
+    expect(screen.getByRole("region", { name: "Resumo" }).textContent).toContain(draft.idealCustomerProfile);
     fireEvent.click(save);
     await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
     expect(mocks.save).toHaveBeenCalledWith(draft);
@@ -120,7 +175,7 @@ describe("conversational configuration", () => {
     fireEvent.click(send);
     await screen.findByRole("alert");
     expect(input.value).toBe("Uma correção importante.");
-    expect(screen.getByRole("region", { name: "Resumo da empresa" }).textContent).toContain("18.000");
+    expect(screen.getByRole("region", { name: "Resumo" }).textContent).toContain("18.000");
     await waitForComposerReady(input);
     await waitFor(() => expect(send.disabled).toBe(false));
     fireEvent.click(send);
@@ -156,6 +211,7 @@ describe("conversational configuration", () => {
     fireEvent.compositionEnd(input);
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(input.value).toBe(""));
+    await waitFor(() => expect(document.activeElement).toBe(input));
     expect(mocks.turn).toHaveBeenCalledExactlyOnceWith({
       confirmedDraft: EMPTY_TENANT_CONFIG_DRAFT,
       confirmedDeferredFields: [],
@@ -190,6 +246,7 @@ describe("conversational configuration", () => {
     fireEvent.click(save);
     await screen.findByRole("alert");
     expect(mocks.refresh).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).toBeNull();
     await waitFor(() => expect(save.disabled).toBe(false));
     fireEvent.click(save);
     await waitFor(() => expect(mocks.refresh).toHaveBeenCalledTimes(1));
@@ -202,10 +259,7 @@ describe("conversational configuration", () => {
     mocks.turn.mockResolvedValue({ ...turn, draft: incompleteDraft, deferredFields: ["commonObjections"] });
     const { input, send, save } = renderForm();
     for (let index = 0; index < 21; index += 1) {
-      fireEvent.change(input, { target: { value: `Informação ${index}` } });
-      fireEvent.click(send);
-      await waitFor(() => expect(input.value).toBe(""));
-      await waitForComposerReady(input);
+      await sendComposerMessage(input, send, `Informação ${index}`);
     }
     fireEvent.change(input, { target: { value: "Agora o valor é 5000 reais." } });
     expect(send.disabled).toBe(false);
@@ -229,10 +283,7 @@ describe("conversational configuration", () => {
   it("also compacts automatically when the total text budget is reached", async () => {
     const { input, send } = renderForm();
     for (let index = 0; index < 5; index += 1) {
-      fireEvent.change(input, { target: { value: "a".repeat(4000) } });
-      fireEvent.click(send);
-      await waitFor(() => expect(input.value).toBe(""));
-      await waitForComposerReady(input);
+      await sendComposerMessage(input, send, "a".repeat(4000));
     }
     fireEvent.change(input, { target: { value: "b".repeat(4000) } });
     expect(send.disabled).toBe(false);
@@ -245,3 +296,10 @@ describe("conversational configuration", () => {
     expect(mocks.save).not.toHaveBeenCalled();
   });
 });
+
+async function sendComposerMessage(input: HTMLTextAreaElement, send: HTMLButtonElement, value: string) {
+  fireEvent.change(input, { target: { value } });
+  fireEvent.click(send);
+  await waitFor(() => expect(input.value).toBe(""));
+  await waitForComposerReady(input);
+}

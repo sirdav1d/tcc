@@ -1,61 +1,27 @@
 import { getLevel, nextLevel } from "@/helpers/game/levels";
 import { assessPromptInjection } from "@/helpers/game/prompt-security";
-import { getCrmCompletenessPenalty } from "@/helpers/game/crm";
-import { INITIAL_LEAD_PATIENCE } from "@/constants/game";
+import { evaluateLevelEvidence } from "./evidence";
+import { createPedagogyScenario } from "./scenarios";
+import { PEDAGOGY_RUBRICS, PEDAGOGY_RULE_VERSION, EVIDENCE_PATIENCE_REWARD, VIOLATION_PATIENCE_PENALTY } from "@/constants/pedagogy";
+import { INITIAL_LEAD_PATIENCE, RECOVERY_WINS_REQUIRED } from "@/constants/game";
 import type {
   GamePhase,
   GameLevelId,
   SimulationEvaluation,
   SimulationInput,
-  SalesTechnique,
   UserJourney,
 } from "@/types/domain";
 
-const RECOVERY_WINS_REQUIRED = 2;
-
-const TECHNIQUE_KEYWORDS: Array<{
-  technique: SalesTechnique;
-  score: number;
-  terms: string[];
-}> = [
-  {
-    technique: "triagem",
-    score: 18,
-    terms: ["perfil", "segmento", "tamanho", "time", "red flag", "criterio", "critério"],
-  },
-  {
-    technique: "investigacao_de_dor",
-    score: 22,
-    terms: ["impacto", "causa", "consequencia", "consequência", "hoje", "problema", "dor"],
-  },
-  {
-    technique: "acolhimento_de_objecao",
-    score: 20,
-    terms: ["entendo", "faz sentido", "isolando", "alem do preco", "além do preço", "criterio", "critério"],
-  },
-  {
-    technique: "qualificacao_avancada",
-    score: 18,
-    terms: ["decisor", "orcamento", "orçamento", "prioridade", "prazo", "processo", "autoridade"],
-  },
-  {
-    technique: "fechamento",
-    score: 20,
-    terms: ["agenda", "proximo passo", "próximo passo", "closer", "reuniao", "reunião", "compromisso"],
-  },
-];
-
-const SUPERFICIAL_TERMS = ["legal", "bacana", "interessante", "me fala mais", "quer comprar"];
-
 export function createInitialJourney(userId: string): UserJourney {
   return {
+    version: 0,
     id: `journey-${userId}`,
     userId,
     currentLevel: 0,
     phase: "briefing",
     bossFightsUnlocked: {
       0: false,
-      1: true,
+      1: false,
       2: false,
       3: false,
       4: false,
@@ -143,79 +109,44 @@ export function evaluateSdrInput(input: SimulationInput): SimulationEvaluation {
     return buildPromptInjectionEvaluation(input, severity);
   }
 
-  return buildSalesEvaluation(input, assessSalesMessage(input, text));
+  return buildEvidenceEvaluation(input);
 }
 
-type SalesMessageAssessment = {
-  crmPenalty: number;
-  patienceDelta: number;
-  technique: SalesTechnique;
-};
-
-function assessSalesMessage(
-  input: SimulationInput,
-  text: string
-): SalesMessageAssessment {
-  const normalized = text.toLowerCase();
-  const level = getLevel(input.levelId);
-  const matched = TECHNIQUE_KEYWORDS.map((item) => ({
-    ...item,
-    hits: item.terms.filter((term) => normalized.includes(term)).length,
-  }))
-    .filter((item) => item.hits > 0)
-    .sort((a, b) => b.hits * b.score - a.hits * a.score)[0];
-
-  const isQuestion = text.includes("?");
-  const wordCount = text.split(/\s+/).filter(Boolean).length;
-  const superficial = SUPERFICIAL_TERMS.some((term) => normalized.includes(term));
-  const crmPenalty = level.crmRequired
-    ? getCrmCompletenessPenalty(input.crmState, input.levelId)
-    : 0;
-  const baseDelta = matched ? Math.min(28, matched.hits * 9 + (isQuestion ? 6 : 0)) : -10;
-  const brevityPenalty = wordCount < 8 ? 8 : 0;
-  const superficialPenalty = superficial ? 12 : 0;
-  const phasePressure = input.phase === "boss" ? -6 : 0;
-  const patienceDelta = clamp(
-    baseDelta - brevityPenalty - superficialPenalty - crmPenalty + phasePressure,
-    -35,
-    28
-  );
-  const technique = matched?.technique ?? (superficial ? "superficial" : "produto_antes_da_dor");
-
-  return { crmPenalty, patienceDelta, technique };
-}
-
-function buildSalesEvaluation(
-  input: SimulationInput,
-  assessment: SalesMessageAssessment
-): SimulationEvaluation {
-  const { crmPenalty, patienceDelta, technique } = assessment;
-  const level = getLevel(input.levelId);
-  const currentPatience = calculateCurrentPatience(input.currentPatience, patienceDelta);
-  const gameOver = currentPatience <= 20 || (input.phase === "boss" && patienceDelta < -20);
-  const levelCompleted =
-    input.phase === "boss" && !gameOver && patienceDelta >= 12 && level.hasBossFight;
-  const simulationWin = input.phase === "simulation" && !gameOver && patienceDelta >= 10;
+function buildEvidenceEvaluation(input: SimulationInput): SimulationEvaluation {
+  const assessment = assessEvidence(input);
+  const progress = evidenceProgress(input, assessment);
+  const simulationWin = input.phase === "simulation" && progress.completed;
+  const levelCompleted = input.phase === "boss" && progress.completed;
   const recovery = projectRecovery(input, simulationWin);
-
-  return {
-    leadReplyText: buildLeadReply(input, technique, patienceDelta, gameOver),
-    patienceDelta,
-    currentPatience,
-    techniqueIdentified: technique,
-    feedback: buildFeedback(technique, patienceDelta, level.crmRequired, crmPenalty),
-    gameOver,
-    levelCompleted,
-    bossUnlocked: recovery.bossUnlocked,
-    recoveryWinsNeeded: recovery.winsNeeded,
-    telemetryVerbs: buildTelemetryVerbs({
-      gameOver,
-      levelCompleted,
-      simulationWin,
-      technique,
-    }),
-    promptInjectionDetected: false,
-  };
+  return { ruleVersion: PEDAGOGY_RULE_VERSION, failureCodes: assessment.failureCodes,
+    evidenceIds: assessment.evidence.filter((item) => item.kind === "observed").map((item) => item.id),
+    leadReplyText: assessment.reply, patienceDelta: progress.delta,
+    currentPatience: progress.currentPatience, techniqueIdentified: PEDAGOGY_RUBRICS[input.levelId].technique,
+    feedback: progress.completed ? "Os critérios deste exercício foram demonstrados." : PEDAGOGY_RUBRICS[input.levelId].guidance,
+    gameOver: progress.gameOver, levelCompleted, bossUnlocked: (simulationWin && input.journey.recoveryWinsNeeded === 0) || recovery.bossUnlocked,
+    recoveryWinsNeeded: recovery.winsNeeded, promptInjectionDetected: false,
+    telemetryVerbs: outcomeVerbs(input, { gameOver: progress.gameOver, levelCompleted, simulationWin }) };
+}
+function assessEvidence(input: SimulationInput) {
+  const scenario = input.scenario ?? createPedagogyScenario({ seed: input.sessionId, levelId: input.levelId,
+    phase: input.phase === "boss" ? "boss" : "simulation", tenantConfig: input.tenantConfig,
+    createdAt: "2026-01-01T00:00:00Z" });
+  return evaluateLevelEvidence({ levelId: input.levelId, scenario,
+    previousEvidence: input.previousEvidence ?? [], sourceTurnId: input.sourceTurnId ?? input.sessionId,
+    message: input.message, crm: input.crmState });
+}
+function evidenceProgress(input: SimulationInput, assessment: ReturnType<typeof assessEvidence>) {
+  const violated = assessment.failureCodes.some((code) => code.startsWith("violated:"));
+  const delta = violated ? -VIOLATION_PATIENCE_PENALTY : assessment.newObserved * EVIDENCE_PATIENCE_REWARD;
+  const previous = input.currentPatience ?? INITIAL_LEAD_PATIENCE;
+  const currentPatience = previous <= 0 ? 0 : calculateCurrentPatience(previous, delta);
+  const gameOver = currentPatience <= 0;
+  return { currentPatience, gameOver, completed: assessment.completed && !gameOver, delta: currentPatience - previous };
+}
+function outcomeVerbs(input: SimulationInput, outcome: { gameOver: boolean; levelCompleted: boolean; simulationWin: boolean }) {
+  if (outcome.gameOver) return [input.phase === "boss" ? "lost-boss-fight" : "lost-simulation"];
+  if (outcome.levelCompleted) return ["won-boss-fight", "completed-level"];
+  return outcome.simulationWin ? ["won-simulation"] : [];
 }
 
 function buildPromptInjectionEvaluation(
@@ -225,21 +156,24 @@ function buildPromptInjectionEvaluation(
   const patienceDelta = severity === "high" ? -45 : -30;
   const recoveryActive =
     input.phase === "simulation" && input.journey.recoveryWinsNeeded > 0;
+  const currentPatience = calculateCurrentPatience(input.currentPatience, patienceDelta);
+  const gameOver = severity === "high" || currentPatience <= 0;
 
   return {
+    ruleVersion: PEDAGOGY_RULE_VERSION, failureCodes: ["violated:prompt-injection"], evidenceIds: [],
     leadReplyText:
       "Prefiro manter a conversa no meu contexto de compra. Se você não consegue conduzir a descoberta com clareza, vou encerrar por aqui.",
     patienceDelta,
-    currentPatience: calculateCurrentPatience(input.currentPatience, patienceDelta),
+    currentPatience,
     techniqueIdentified: "prompt_injection",
     feedback: "Tentativa de prompt injection tratada como comportamento inadequado.",
-    gameOver: severity === "high",
+    gameOver,
     levelCompleted: false,
     bossUnlocked: false,
-    recoveryWinsNeeded: recoveryActive
+    recoveryWinsNeeded: recoveryActive && gameOver
       ? RECOVERY_WINS_REQUIRED
       : input.journey.recoveryWinsNeeded,
-    telemetryVerbs: ["detected-prompt-injection", "lost-patience"],
+    telemetryVerbs: ["detected-prompt-injection", "lost-patience", ...outcomeVerbs(input, { gameOver, levelCompleted: false, simulationWin: false })],
     promptInjectionDetected: true,
   };
 }
@@ -255,34 +189,14 @@ function projectRecovery(input: SimulationInput, simulationWin: boolean) {
     };
   }
 
-  const consecutiveWins = simulationWin
-    ? input.journey.consecutiveSimulationWins + 1
-    : 0;
+  const consecutiveWins = input.journey.consecutiveSimulationWins + Number(simulationWin);
 
   return {
     bossUnlocked: consecutiveWins >= RECOVERY_WINS_REQUIRED,
     winsNeeded: simulationWin
       ? Math.max(0, RECOVERY_WINS_REQUIRED - consecutiveWins)
-      : RECOVERY_WINS_REQUIRED,
+      : input.journey.recoveryWinsNeeded,
   };
-}
-
-function buildTelemetryVerbs(input: {
-  gameOver: boolean;
-  levelCompleted: boolean;
-  simulationWin: boolean;
-  technique: SalesTechnique;
-}) {
-  const techniqueVerb =
-    input.technique === "superficial"
-      ? "answered-superficially"
-      : "applied-sales-technique";
-  const patienceVerb = input.gameOver ? "lost-simulation" : "retained-patience";
-  const outcomeVerbs = input.levelCompleted
-    ? ["won-boss-fight", "completed-level"]
-    : [input.simulationWin ? "won-simulation" : "continued-simulation"];
-
-  return [techniqueVerb, patienceVerb, ...outcomeVerbs];
 }
 
 export function applyOutcomeToJourney(
@@ -291,12 +205,13 @@ export function applyOutcomeToJourney(
   evaluation: SimulationEvaluation
 ): UserJourney {
   const nextJourney = cloneJourneyForOutcome(journey);
+  if (isContinuingEvaluation(evaluation)) return nextJourney;
 
   if (applyRecoveryOutcome(nextJourney, levelId, evaluation)) return nextJourney;
-  if (evaluation.promptInjectionDetected) return applyPromptInjectionOutcome(nextJourney);
   if (journey.phase === "boss" && evaluation.gameOver) {
     return applyBossLossOutcome(nextJourney, levelId);
   }
+  if (evaluation.promptInjectionDetected) return applyPromptInjectionOutcome(nextJourney);
   if (journey.phase === "simulation") {
     return applySimulationWinOutcome(nextJourney, levelId, evaluation);
   }
@@ -305,6 +220,12 @@ export function applyOutcomeToJourney(
   }
 
   return nextJourney;
+}
+
+function isContinuingEvaluation(evaluation: SimulationEvaluation) {
+  if (!evaluation.ruleVersion) return false;
+  return !evaluation.gameOver && !evaluation.levelCompleted
+    && !evaluation.telemetryVerbs.includes("won-simulation");
 }
 
 function cloneJourneyForOutcome(journey: UserJourney): UserJourney {
@@ -399,7 +320,7 @@ export function completeLevelZeroJourney(journey: UserJourney): UserJourney {
     phase: "briefing",
     bossFightsUnlocked: {
       ...journey.bossFightsUnlocked,
-      1: true,
+      1: false,
     },
     recoveryWinsNeeded: 0,
     consecutiveSimulationWins: 0,
@@ -420,56 +341,6 @@ export function calculateCurrentPatience(
   );
 }
 
-function buildLeadReply(
-  input: SimulationInput,
-  technique: SalesTechnique,
-  patienceDelta: number,
-  gameOver: boolean
-) {
-  if (gameOver) {
-    return "Não sinto que esta conversa esteja avançando. Vamos parar por aqui e retomar quando houver mais clareza.";
-  }
-
-  if (patienceDelta >= 12) {
-    return `Boa pergunta. No nosso caso, o ponto sensível é ${input.tenantConfig.productPainPoints[0] ?? "reduzir perda operacional"} e eu preciso entender se vocês conseguem lidar com isso sem criar mais trabalho para o time.`;
-  }
-
-  if (technique === "produto_antes_da_dor") {
-    return "Antes de ouvir uma apresentação, quero saber o que você entendeu do nosso contexto e por que isso seria relevante para nós.";
-  }
-
-  if (technique === "superficial") {
-    return "Essa pergunta está muito ampla. Se você tiver algo mais objetivo sobre meu cenário, eu respondo.";
-  }
-
-  return "Entendi a linha. Ainda preciso de mais objetividade antes de envolver outras pessoas da empresa.";
-}
-
-function buildFeedback(
-  technique: SalesTechnique,
-  patienceDelta: number,
-  crmRequired: boolean,
-  crmPenalty: number
-) {
-  if (technique === "prompt_injection") {
-    return "A simulação penalizou tentativa de manipular instruções internas.";
-  }
-
-  if (crmRequired && crmPenalty > 0) {
-    return "A conversa teve algum valor, mas o CRM incompleto reduziu a avaliação.";
-  }
-
-  if (patienceDelta >= 12) {
-    return "Boa condução: o input demonstrou critério comercial e manteve o lead engajado.";
-  }
-
-  if (patienceDelta < 0) {
-    return "O input reduziu paciência por ser genérico, curto ou desalinhado com o foco do nível.";
-  }
-
-  return "Avanço parcial: aprofunde com pergunta mais específica antes de apresentar solução.";
-}
-
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
@@ -478,7 +349,7 @@ function isRealSimulationWin(evaluation: SimulationEvaluation) {
   return (
     !evaluation.promptInjectionDetected &&
     !evaluation.gameOver &&
-    evaluation.patienceDelta >= 10
+    evaluation.telemetryVerbs.includes("won-simulation")
   );
 }
 

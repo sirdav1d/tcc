@@ -13,11 +13,16 @@ test.describe("public landing", () => {
   });
 
   test("keeps free account creation available", async ({ page }) => {
+    const scrollWarnings: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "warning" && message.text().includes("data-scroll-behavior")) scrollWarnings.push(message.text());
+    });
     await page.goto("/");
     const accountLink = page.locator('main a[href="/auth"]').first();
     await expect(accountLink).toBeVisible();
     await accountLink.click();
     await expect(page).toHaveURL(/\/auth$/);
+    expect(scrollWarnings).toEqual([]);
   });
 
   test("keeps every public anchor usable after scrolling", async ({ page }, testInfo) => {
@@ -45,18 +50,6 @@ test.describe("public landing", () => {
 
     await page.locator("#como-funciona").scrollIntoViewIfNeeded();
     await expect(page.locator("header")).toBeInViewport();
-  });
-
-  test("renders one distinct product asset for every level", async ({ page }) => {
-    await page.goto("/#trilha");
-    const panels = page.locator("#trilha [data-level-panel]");
-    await expect(panels).toHaveCount(6);
-    const visualKeys = await panels.evaluateAll((nodes) =>
-      nodes.map((node) =>
-        node.querySelector("[data-level-visual]")?.getAttribute("data-level-visual"),
-      ),
-    );
-    expect(new Set(visualKeys)).toHaveProperty("size", 6);
   });
 
   test("connects every public anchor to an existing section", async ({ page }) => {

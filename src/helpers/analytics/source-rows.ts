@@ -1,73 +1,6 @@
-import type { AnalyticsSources } from "@/helpers/analytics/snapshot";
+import type { AnalyticsSources, AnalyticsSourceRows, TelemetrySourceRow, AiUsageSourceRow, JourneySourceRow, SessionSourceRow, TamSourceRow, TamExportRow } from "@/types/analytics";
 import type { TelemetryRecord } from "@/types/domain";
-
-export type TelemetrySourceRow = {
-  id: string;
-  tenant_id: string;
-  user_id: string | null;
-  session_id: string | null;
-  xapi_statement: unknown;
-  created_at: string;
-};
-
-export type AiUsageSourceRow = {
-  session_id: string | null;
-  related_session_id?: string | null;
-  provider: string;
-  model: string;
-  prompt_tokens: number;
-  completion_tokens: number;
-  estimated_cost_usd: number | string | null;
-  ttfb_ms: number | null;
-};
-
-export type JourneySourceRow = {
-  user_id: string;
-  current_level: number;
-  completed_levels: unknown;
-};
-
-export type SessionSourceRow = {
-  user_id: string;
-  level_id: number;
-  phase: string;
-  status: string;
-  patience_current: number;
-  attempt_seed: string | null;
-  persona_context: unknown;
-  completed_at: string | null;
-  started_at: string;
-};
-
-export type TamSourceRow = {
-  id: string;
-  tenant_id: string;
-  user_id: string | null;
-  perceived_usefulness: number;
-  perceived_ease_of_use: number;
-  behavioral_intention: number;
-  comments: string | null;
-  created_at: string;
-};
-
-export type TamExportRow = {
-  id: string;
-  tenantId: string;
-  userId: string | null;
-  perceivedUsefulness: number;
-  perceivedEaseOfUse: number;
-  behavioralIntention: number;
-  comments: string | null;
-  createdAt: string;
-};
-
-export type AnalyticsSourceRows = {
-  telemetry: TelemetrySourceRow[];
-  aiUsage: AiUsageSourceRow[];
-  journeys: JourneySourceRow[];
-  sessions: SessionSourceRow[];
-};
-
+import { projectAcademicXapi } from "@/helpers/academic/xapi-projection";
 export function mapAnalyticsSourceRows(rows: AnalyticsSourceRows): AnalyticsSources {
   return {
     telemetry: rows.telemetry.map(mapTelemetryRow),
@@ -96,13 +29,14 @@ function mapTelemetryRow(row: TelemetrySourceRow): TelemetryRecord {
     tenantId: row.tenant_id,
     userId: row.user_id ?? "",
     sessionId: row.session_id ?? "",
-    xapiStatement: row.xapi_statement,
+    xapiStatement: projectAcademicXapi(row),
     createdAt: row.created_at,
   };
 }
 
 function mapAiUsageRow(row: AiUsageSourceRow) {
   return {
+    ...(row.id ? { id: row.id, createdAt: row.created_at, relatedSessionId: row.related_session_id, evidenceVersion: row.evidence_version } : {}),
     sessionId: row.related_session_id ?? row.session_id,
     provider: row.provider,
     model: row.model,
@@ -123,6 +57,7 @@ function mapJourneyRow(row: JourneySourceRow) {
 
 function mapSessionRow(row: SessionSourceRow) {
   return {
+    ...(row.id ? { id: row.id, schemaVersion: row.schema_version } : {}),
     userId: row.user_id,
     levelId: row.level_id,
     phase: row.phase,

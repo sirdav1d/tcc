@@ -6,6 +6,7 @@ import { createInitialJourney, completeLevelZeroJourney } from "@/helpers/game/p
 import { levelZeroEvidence } from "./support/level-zero";
 import type { LevelZeroLeadDraft } from "@/types/level-zero";
 
+vi.mock("@/actions/onboarding", () => ({ prepareLevelZeroExamplesAction: vi.fn(() => new Promise(() => {})) }));
 vi.mock("@/actions/game", () => ({ completeLevelZeroAction: vi.fn() }));
 const completeMock = vi.mocked(completeLevelZeroAction);
 const completedJourney = completeLevelZeroJourney(createInitialJourney("user-1"));
@@ -31,17 +32,14 @@ describe("useLevelZeroProgress", () => {
   it("blocks card-only completion, then sends actual evidence and advances only after persistence", async () => {
     const onComplete = vi.fn();
     const { result } = renderHook(() => useLevelZeroProgress(onComplete));
-    act(() => {
-      levelZeroEvidence.reviewedDiscCards.forEach(result.current.toggleDiscCard);
-      levelZeroEvidence.reviewedMethodologyCards.forEach(result.current.toggleMethodologyCard);
-    });
+    reviewAllCards(result.current);
     expect(result.current.canComplete).toBe(false);
     act(() => result.current.complete());
     expect(completeMock).not.toHaveBeenCalled();
 
     act(() => fillPractice(result.current));
     expect(result.current.canComplete).toBe(false);
-    act(() => result.current.checkAnswers());
+    checkPractice(result);
     expect(result.current.canComplete).toBe(true);
     completeMock.mockResolvedValue({ ok: true, journey: completedJourney, alreadyCompleted: true });
     act(() => result.current.complete());
@@ -55,12 +53,9 @@ describe("useLevelZeroProgress", () => {
   it("keeps the same completion identifier and allows retry after persistence failure", async () => {
     const onComplete = vi.fn();
     const { result } = renderHook(() => useLevelZeroProgress(onComplete));
-    act(() => {
-      levelZeroEvidence.reviewedDiscCards.forEach(result.current.toggleDiscCard);
-      levelZeroEvidence.reviewedMethodologyCards.forEach(result.current.toggleMethodologyCard);
-      fillPractice(result.current);
-    });
-    act(() => result.current.checkAnswers());
+    reviewAllCards(result.current);
+    act(() => fillPractice(result.current));
+    checkPractice(result);
     completeMock.mockResolvedValueOnce({ ok: false, error: "unavailable" });
     act(() => result.current.complete());
     await waitFor(() => expect(result.current.isPending).toBe(false));
@@ -73,8 +68,22 @@ describe("useLevelZeroProgress", () => {
 });
 
 function fillPractice(progress: ReturnType<typeof useLevelZeroProgress>) {
-  for (const [id, value] of Object.entries(levelZeroEvidence.answers)) progress.updateAnswer(id, value);
+  for (const [id, value] of Object.entries(levelZeroEvidence.answers)) progress.practice.updateAnswer(id, value);
   for (const [field, value] of Object.entries(levelZeroEvidence.leadDraft)) {
     progress.updateLeadDraft(field as keyof LevelZeroLeadDraft, value);
+  }
+}
+
+function reviewAllCards(progress: ReturnType<typeof useLevelZeroProgress>) {
+  act(() => {
+    levelZeroEvidence.reviewedDiscCards.forEach(progress.toggleDiscCard);
+    levelZeroEvidence.reviewedMethodologyCards.forEach(progress.toggleMethodologyCard);
+  });
+}
+
+function checkPractice(result: { current: ReturnType<typeof useLevelZeroProgress> }) {
+  for (let index = 0; index < result.current.questions.length; index += 1) {
+    act(() => result.current.practice.checkAnswer());
+    act(() => result.current.practice.next());
   }
 }

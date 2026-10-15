@@ -1,10 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import Link from "next/link";
-import { ArrowLeft, ArrowRight, Brain, Target } from "lucide-react";
-import { AiQuotaDetails } from "@/components/ai-usage/quota-details";
-import { Button } from "@/components/ui/button";
+import { StepActions } from "@/components/simulation/level-zero/step-actions";
+import { Brain, Target } from "lucide-react";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import CardFlip from "@/components/ui/flip-card";
 import type { LevelZeroProgress } from "@/hooks/use-level-zero-progress";
@@ -24,23 +22,7 @@ function SdrStep({ progress }: { progress: LevelZeroProgress }) {
         <p>Neste treino, você vai aprender a <strong>adaptar a conversa</strong>, <strong>registrar o que descobriu</strong> e <strong>decidir o que ainda precisa confirmar</strong>. Cada assunto será explicado antes da prática. Você pode consultar as explicações e tentar novamente quantas vezes precisar.</p>
         <p>O processo de vendas também conta com o <strong>closer</strong>, responsável por <strong>concluir a negociação e fechar a venda</strong>. Não vamos abordar esse papel por enquanto.</p>
       </div>
-      <ExamplePreparation progress={progress} />
-    </>
-  );
-}
-
-function ExamplePreparation({ progress }: { progress: LevelZeroProgress }) {
-  const { example, error, canConfigure, aiUsage, isLoading, prepare } = progress.examples;
-  if (example) return <DialogActions onNext={() => progress.setStep("disc")} />;
-  return (
-    <>
-      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
-      {aiUsage ? <AiQuotaDetails usage={aiUsage} /> : null}
-      {canConfigure ? <Link className="text-sm underline" href="/dashboard/configuracao">Configurar minha empresa</Link> : null}
-      {isLoading ? <p role="status">Preparando os exemplos da sua empresa. Isso pode levar alguns segundos.</p> : null}
-      <footer className="flex justify-end">
-        <Button disabled={isLoading} onClick={prepare} type="button">{error ? "Tentar novamente" : "Preparar meu treino"}</Button>
-      </footer>
+      <StepActions onNext={() => progress.setStep("disc")} />
     </>
   );
 }
@@ -54,7 +36,7 @@ function DiscIntroStep({ progress }: { progress: LevelZeroProgress }) {
         <p>Nos próximos cartões, você vai conhecer cada perfil e aprender como <strong>adaptar sua conversa</strong>.</p>
         <p>Observe o que a pessoa demonstra e <strong>confirme suas preferências</strong>. O perfil é <strong>uma orientação, não um rótulo nem um diagnóstico</strong>.</p>
       </div>
-      <DialogActions
+      <StepActions
         backLabel="Voltar"
         onBack={() => progress.setStep("sdr")}
         nextLabel="Ver perfis DiSC"
@@ -82,7 +64,7 @@ function DiscCards({ progress }: { progress: LevelZeroProgress }) {
           />
         ))}
       </div>
-      <DialogActions
+      <StepActions
         backLabel="Voltar"
         disabled={!progress.allFlashcardsReviewed}
         nextLabel="Aprender sobre CRM"
@@ -99,27 +81,6 @@ function StepHeader({ icon, title }: { icon: ReactNode; title: string }) {
       <div className="mb-1 flex size-10 items-center justify-center rounded-lg border bg-primary/10 text-primary">{icon}</div>
       <DialogTitle>{title}</DialogTitle>
     </DialogHeader>
-  );
-}
-
-function DialogActions({
-  backLabel,
-  disabled,
-  nextLabel = "Avançar",
-  onBack,
-  onNext,
-}: {
-  backLabel?: string;
-  disabled?: boolean;
-  nextLabel?: string;
-  onBack?: () => void;
-  onNext: () => void;
-}) {
-  return (
-    <footer className="flex justify-end gap-2">
-      {onBack ? <Button onClick={onBack} type="button" variant="outline"><ArrowLeft className="size-4" />{backLabel}</Button> : null}
-      <Button disabled={disabled} onClick={onNext} type="button">{nextLabel}<ArrowRight className="size-4" /></Button>
-    </footer>
   );
 }
 

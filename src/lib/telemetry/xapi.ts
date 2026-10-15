@@ -3,6 +3,8 @@ import { z } from "zod";
 import type { TelemetryRecord } from "@/types/domain";
 
 const allowedXapiVerbIds = [
+  "evaluated-turn",
+  "lost-boss-fight",
   "retained-patience",
   "recorded-ai-usage",
   "detected-prompt-injection",

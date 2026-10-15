@@ -1,18 +1,7 @@
-import type { AnalyticsSources } from "@/helpers/analytics/snapshot";
-import type { TamExportRow } from "@/helpers/analytics/source-rows";
+import type { AcademicEvidenceExport } from "@/types/academic-export";
 import type { TelemetryRecord } from "@/types/domain";
 
-export type { TamExportRow } from "@/helpers/analytics/source-rows";
 
-export type AcademicEvidenceExport = {
-  tenantId: string;
-  generatedAt: string;
-  telemetry: TelemetryRecord[];
-  aiUsage: AnalyticsSources["aiUsage"];
-  journeys: AnalyticsSources["journeys"];
-  sessions: AnalyticsSources["sessions"];
-  tamResponses: TamExportRow[];
-};
 
 const CSV_COLUMNS = [
   "source_type",
@@ -47,6 +36,10 @@ const CSV_COLUMNS = [
   "tam_perceived_ease_of_use",
   "tam_behavioral_intention",
   "created_at",
+  "source_id",
+  "evidence_version",
+  "provenance",
+  "related_session_id",
 ] as const;
 
 export function buildAcademicEvidenceExport(input: AcademicEvidenceExport) {
@@ -60,6 +53,11 @@ export function academicEvidenceToCsv(input: AcademicEvidenceExport) {
     ...input.aiUsage.map((row) =>
       rowToCsv({
         source_type: "ai_usage",
+        source_id: row.id,
+        evidence_version: row.evidenceVersion,
+        provenance: "ai_usage",
+        related_session_id: row.relatedSessionId,
+        created_at: row.createdAt,
         tenant_id: input.tenantId,
         session_id: row.sessionId ?? "",
         ai_provider: row.provider,
@@ -74,6 +72,10 @@ export function academicEvidenceToCsv(input: AcademicEvidenceExport) {
     ...input.sessions.map((session) =>
       rowToCsv({
         source_type: "simulation_session",
+        source_id: session.id,
+        session_id: session.id,
+        evidence_version: session.schemaVersion,
+        provenance: "simulation_sessions",
         tenant_id: input.tenantId,
         user_id: session.userId,
         level_id: session.levelId,
@@ -88,6 +90,8 @@ export function academicEvidenceToCsv(input: AcademicEvidenceExport) {
     ...input.journeys.map((journey) =>
       rowToCsv({
         source_type: "user_journey",
+        source_id: journey.userId,
+        provenance: "user_journey:current-at-snapshot",
         tenant_id: input.tenantId,
         user_id: journey.userId,
         level_id: journey.currentLevel,
@@ -96,6 +100,8 @@ export function academicEvidenceToCsv(input: AcademicEvidenceExport) {
     ...input.tamResponses.map((response) =>
       rowToCsv({
         source_type: "tam_response",
+        source_id: response.id,
+        provenance: "tam_responses",
         tenant_id: response.tenantId,
         user_id: response.userId ?? "",
         event_id: response.id,
@@ -137,9 +143,12 @@ function flattenTelemetryRecord(record: TelemetryRecord) {
 
   return {
     source_type: "telemetry_xapi",
-    tenant_id: definedOr(context.tenantId, record.tenantId),
-    user_id: definedOr(context.userId, record.userId),
-    session_id: definedOr(context.sessionId, record.sessionId),
+    source_id: record.id,
+    evidence_version: stringExtension(extensions.ruleVersion) || "legacy-unversioned",
+    provenance: "telemetry_xapi",
+    tenant_id: record.tenantId,
+    user_id: record.userId,
+    session_id: record.sessionId,
     level_id: definedOr(context.levelId, ""),
     phase: definedOr(context.phase, ""),
     event_id: record.id,
@@ -190,7 +199,8 @@ function rowToCsv(row: Partial<Record<(typeof CSV_COLUMNS)[number], unknown>>) {
 }
 
 function escapeCsv(value: unknown) {
-  const stringValue = String(value);
+  const raw = String(value);
+  const stringValue = typeof value === "string" && /^[\s\u0000-\u001f]*[=+@-]/.test(raw) ? `'${raw}` : raw;
   if (!/[",\n\r]/.test(stringValue)) {
     return stringValue;
   }

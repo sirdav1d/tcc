@@ -23,7 +23,7 @@ describe("AppShell", () => {
     const shell = <TooltipProvider><AppShell><main>Conteúdo privado</main></AppShell></TooltipProvider>;
     const { rerender } = render(shell);
     let previousTitle = "";
-    for (const pathname of ["/dashboard", "/dashboard/configuracao", "/sdr", "/perfil"]) {
+    for (const pathname of ["/dashboard", "/contexto-da-empresa", "/sdr", "/perfil"]) {
       usePathname.mockReturnValue(pathname);
       rerender(<TooltipProvider><AppShell><main>Conteúdo privado</main></AppShell></TooltipProvider>);
       const title = within(screen.getByRole("banner")).getByRole("heading", { level: 1 });
@@ -60,7 +60,7 @@ describe("AppShell", () => {
     expect(screen.getByRole("link", { name: "Performance" }).getAttribute("href")).toBe(
       "/dashboard",
     );
-    expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === "/dashboard/configuracao")).toBe(true);
+    expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === "/contexto-da-empresa")).toBe(true);
     expect(screen.getByRole("link", { name: "Simulador" }).getAttribute("href")).toBe(
       "/sdr",
     );
@@ -75,14 +75,14 @@ describe("AppShell", () => {
   });
 
   it("provides a collapsible sidebar without removing route access or the current page", () => {
-    usePathname.mockReturnValue("/dashboard/configuracao");
+    usePathname.mockReturnValue("/contexto-da-empresa");
     render(<TooltipProvider><AppShell><main>Conteúdo privado</main></AppShell></TooltipProvider>);
     const sidebar = screen.getByRole("complementary", { name: "Menu principal" });
     const toggle = screen.getByRole("button", { name: "Alternar navegação" });
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    const current = within(sidebar).getAllByRole("link").find((link) => link.getAttribute("href") === "/dashboard/configuracao")!;
+    const current = within(sidebar).getAllByRole("link").find((link) => link.getAttribute("href") === "/contexto-da-empresa")!;
     expect(current.getAttribute("aria-current")).toBe("page");
     expect(within(sidebar).getByRole("link", { name: "Performance" }).hasAttribute("aria-current")).toBe(false);
     expect(screen.getByRole("main").textContent).toBe("Conteúdo privado");

@@ -1,12 +1,9 @@
-import { LEVEL_IDS } from "@/helpers/game/levels";
 import { SALES_FRAMEWORK } from "@/constants/sales-framework";
-import { createInitialJourney } from "@/helpers/game/pedagogy";
 import type {
   AnalyticsSnapshot,
   AppUser,
   Tenant,
   TenantConfig,
-  TelemetryRecord,
 } from "@/types/domain";
 
 export const demoTenant: Tenant = {
@@ -35,7 +32,7 @@ export const demoTenantConfig: TenantConfig = {
   averageTicket: 48000,
   market: "SaaS B2B e operações comerciais consultivas",
   decisionCriteria: ["ROI", "tempo de rampagem", "segurança de dados", "aderência ao playbook"],
-  updatedAt: new Date().toISOString(),
+  updatedAt: "2026-09-07T00:00:00.000Z",
 };
 
 export const demoUsers: AppUser[] = [
@@ -54,46 +51,6 @@ export const demoUsers: AppUser[] = [
     fullName: "SDR Demo",
   },
 ];
-
-export const demoJourney = createInitialJourney("user-sdr-demo");
-
-export const demoTelemetry: TelemetryRecord[] = LEVEL_IDS.flatMap((levelId, index) => [
-  {
-    id: `tel-${levelId}-patience`,
-    tenantId: demoTenant.id,
-    userId: "user-sdr-demo",
-    sessionId: `session-${levelId}`,
-    createdAt: new Date(Date.now() - (6 - index) * 86400000).toISOString(),
-    xapiStatement: {
-      actor: { id: "user-sdr-demo", name: "SDR Demo" },
-      verb: { id: "retained-patience", display: "manteve paciência" },
-      object: { id: `level-${levelId}`, definition: { name: `Nível ${levelId}` } },
-      result: { score: { scaled: 0.52 + index * 0.07 }, extensions: { patience: 55 + index * 6 } },
-      context: { extensions: { tenantId: demoTenant.id, levelId } },
-      timestamp: new Date(Date.now() - (6 - index) * 86400000).toISOString(),
-    },
-  },
-  {
-    id: `tel-${levelId}-usage`,
-    tenantId: demoTenant.id,
-    userId: "user-sdr-demo",
-    sessionId: `session-${levelId}`,
-    createdAt: new Date(Date.now() - (6 - index) * 86400000 + 120000).toISOString(),
-    xapiStatement: {
-      actor: { id: "system", name: "Motor de IA" },
-      verb: { id: "recorded-ai-usage", display: "registrou uso de IA" },
-      object: { id: `session-${levelId}`, definition: { name: "Sessão de simulação" } },
-      result: {
-        extensions: {
-          totalTokens: levelId === 0 ? 0 : 2400 + index * 180,
-          ttfbMs: 260 + index * 38,
-        },
-      },
-      context: { extensions: { tenantId: demoTenant.id, levelId } },
-      timestamp: new Date(Date.now() - (6 - index) * 86400000 + 120000).toISOString(),
-    },
-  },
-]);
 
 export const demoAnalytics: AnalyticsSnapshot = {
   activeSdrs: 18,

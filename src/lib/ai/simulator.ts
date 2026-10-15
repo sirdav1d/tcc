@@ -1,13 +1,17 @@
 import { evaluateSdrInput } from "@/helpers/game/pedagogy";
+import { normalizeSimulationFeedback } from "@/helpers/ai/simulation-feedback";
 import { buildSimulationPersonaContext } from "@/helpers/game/personas";
 import { getLiveAiModels, hasLiveAiCredentials } from "@/lib/ai/model";
 import { generateSimulationAttempt } from "@/lib/ai/simulation-attempt";
 import { AiUsageError } from "@/lib/ai/usage-error";
-import type { CurrentActor } from "@/lib/auth/current-user";
-import type { SimulationPersonaContext } from "@/helpers/game/personas";
+import type { CurrentActor } from "@/types/auth";
+import type { SimulationPersonaContext, AiTurnAdmission } from "@/types/simulation";
 import type { SimulationEvaluation, SimulationInput } from "@/types/domain";
 
 type SimulationStreamOptions = {
+  preadmitted?: AiTurnAdmission;
+  admitFallback?: (model: string) => Promise<AiTurnAdmission>;
+  deterministicEvaluation?: SimulationEvaluation;
   actor?: CurrentActor;
   onPartial?: (partial: { leadReplyText?: string }) => void | Promise<void>;
   personaContext?: SimulationPersonaContext;
@@ -19,7 +23,7 @@ export async function simulateLeadResponse(
   options: SimulationStreamOptions = {}
 ): Promise<SimulationEvaluation> {
   throwIfAborted(options.abortSignal);
-  const deterministic = evaluateSdrInput(input);
+  const deterministic = options.deterministicEvaluation ?? evaluateSdrInput(input);
   const failedModels: string[] = [];
   const personaContext =
     options.personaContext ??
@@ -36,27 +40,27 @@ export async function simulateLeadResponse(
     return deterministicFallback(deterministic);
   }
 
-  for (const candidate of getLiveAiModels()) {
+  for (const [index, candidate] of getLiveAiModels().entries()) {
     try {
-      const { output, usage } = await generateSimulationAttempt(candidate, { input, deterministic, personaContext, options });
+      const preadmitted = index === 0 ? options.preadmitted : await options.admitFallback?.(candidate.name);
+      const { output, usage } = await generateSimulationAttempt(candidate, { input, deterministic, personaContext, options: { ...options, preadmitted } });
 
       return {
         ...deterministic,
         modelUsed: candidate.name,
+        ...(failedModels.length ? { aiFallbackReason: "live-ai-provider-or-schema-error" as const, aiFailureModels: failedModels } : {}),
         leadReplyText: output.leadReplyText,
-        feedback: normalizeFeedback(output.feedback),
+        feedback: normalizeSimulationFeedback(output.feedback),
         promptTokens: usage.promptTokens,
         completionTokens: usage.completionTokens,
         totalTokens: usage.promptTokens + usage.completionTokens,
         estimatedCostUsd: usage.estimatedCostUsd ?? undefined,
-        ttfbMs: usage.ttfbMs ?? undefined,
+        ttfbMs: usage.ttfbMs,
+        modelLatencyMs: usage.durationMs,
         usageAccounted: true,
       };
     } catch (error) {
-      if (error instanceof AiUsageError) throw error;
-      if (options.abortSignal?.aborted) throw error;
-      failedModels.push(candidate.name);
-      logAiSimulationFailure(candidate.name, error);
+      recordProviderFailure(error, options.abortSignal, failedModels, candidate.name);
     }
   }
 
@@ -64,6 +68,12 @@ export async function simulateLeadResponse(
     aiFallbackReason: "live-ai-provider-or-schema-error",
     aiFailureModels: failedModels,
   });
+}
+
+function recordProviderFailure(error: unknown, signal: AbortSignal | undefined, failures: string[], model: string) {
+  if (error instanceof AiUsageError || signal?.aborted) throw error;
+  failures.push(model);
+  logAiSimulationFailure(model, error);
 }
 
 function throwIfAborted(abortSignal: AbortSignal | undefined) {
@@ -75,12 +85,6 @@ function shouldUseLiveAi() {
   return process.env.AI_LIVE_MODE === "true" && hasLiveAiCredentials();
 }
 
-function normalizeFeedback(value: string) {
-  return value
-    .replace(/\bprobe\b/gi, "investigue")
-    .replace(/\s+/g, " ")
-    .trim();
-}
 
 function deterministicFallback(
   evaluation: SimulationEvaluation,
@@ -90,6 +94,7 @@ function deterministicFallback(
     ...evaluation,
     ...fallback,
     modelUsed: "deterministic-fallback",
+    ttfbMs: null,
   };
 }
 

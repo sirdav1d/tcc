@@ -37,12 +37,7 @@ beforeEach(() => vi.clearAllMocks());
 
 describe("profile page", () => {
   it("loads the last valid report page when the query is above the available range", async () => {
-    getPersonalAiUsageReport
-      .mockResolvedValueOnce(report)
-      .mockResolvedValueOnce({ ...report, page: 3 });
-    const { default: ProfilePage } = await import("@/app/(private)/(shell)/perfil/page");
-
-    render(await ProfilePage({ searchParams: Promise.resolve({ page: "999" }) }));
+    await renderProfilePage(report, { ...report, page: 3 });
 
     expect(getPersonalAiUsageReport.mock.calls.map(([, page]) => page)).toEqual([999, 3]);
     expect(screen.getByRole("link", { name: "Página anterior" }).getAttribute("href")).toBe("/perfil?page=2");
@@ -50,15 +45,25 @@ describe("profile page", () => {
   });
 
   it("normalizes an empty report to its only valid page", async () => {
-    getPersonalAiUsageReport
-      .mockResolvedValueOnce({ ...report, totalRecords: 0 })
-      .mockResolvedValueOnce({ ...report, totalRecords: 0, page: 1 });
-    const { default: ProfilePage } = await import("@/app/(private)/(shell)/perfil/page");
-
-    render(await ProfilePage({ searchParams: Promise.resolve({ page: "999" }) }));
+    await renderProfilePage(
+      { ...report, totalRecords: 0 },
+      { ...report, totalRecords: 0, page: 1 },
+    );
 
     expect(getPersonalAiUsageReport.mock.calls.map(([, page]) => page)).toEqual([999, 1]);
     expect(screen.queryByRole("link", { name: "Página anterior" })).toBeNull();
     expect(screen.queryByRole("link", { name: "Próxima página" })).toBeNull();
   });
 });
+
+async function renderProfilePage(
+  firstReport: PersonalAiUsageReport,
+  normalizedReport: PersonalAiUsageReport,
+) {
+  getPersonalAiUsageReport
+    .mockResolvedValueOnce(firstReport)
+    .mockResolvedValueOnce(normalizedReport);
+  const { default: ProfilePage } = await import("@/app/(private)/(shell)/perfil/page");
+
+  render(await ProfilePage({ searchParams: Promise.resolve({ page: "999" }) }));
+}

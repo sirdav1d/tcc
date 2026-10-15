@@ -4,7 +4,7 @@ import { LEVEL_ZERO_AI_ERROR, LEVEL_ZERO_AI_MAX_OUTPUT_TOKENS, LEVEL_ZERO_AI_PRO
 import { buildLevelZeroExampleInstructions } from "@/helpers/ai/level-zero-prompt";
 import { runGuardedAiAttempt } from "@/lib/ai/guarded-attempt";
 import { AiUsageError } from "@/lib/ai/usage-error";
-import type { CurrentActor } from "@/lib/auth/current-user";
+import type { CurrentActor } from "@/types/auth";
 import { getLiveAiModels } from "@/lib/ai/model";
 import { levelZeroCommercialContextSchema, levelZeroExampleSchema } from "@/lib/validation/level-zero-examples";
 import type { TenantConfig } from "@/types/domain";

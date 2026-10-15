@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LEVELS } from "@/helpers/game/levels";
+import { LEVELS } from "@/constants/levels";
 
 describe("LEVELS briefings", () => {
   it("defines a concrete seller and lead example for every arena level", () => {

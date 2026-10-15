@@ -1,21 +1,18 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { LevelZeroWorkspace } from "@/components/simulation/level-zero-workspace";
-import { levelZeroEvidence } from "./support/level-zero";
+import { solveLevelZeroPractice } from "./support/level-zero-ui";
 import { logisticsExample } from "./support/level-zero-examples";
 
 vi.mock("@/actions/onboarding", () => ({ prepareLevelZeroExamplesAction: vi.fn(async () => ({ ok: true, example: logisticsExample })) }));
 
-vi.mock("canvas-confetti", () => ({
-  default: Object.assign(vi.fn(), { create: () => Object.assign(vi.fn(), { reset: vi.fn() }) }),
-}));
+vi.mock("canvas-confetti", async () => (await import("./support/level-zero-ui")).createConfettiMock());
 
 describe("LevelZeroWorkspace onboarding", () => {
   it("requires CRM practice and corrected answers before offering level one", async () => {
     render(<LevelZeroWorkspace onComplete={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Preparar meu treino" }));
-    await screen.findByRole("button", { name: "Avançar" });
     fireEvent.click(screen.getByRole("button", { name: "Avançar" }));
+    await screen.findByRole("button", { name: "Ver perfis DiSC" });
     fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
     fireEvent.click(screen.getByRole("button", { name: "Avançar" }));
     fireEvent.click(screen.getByRole("button", { name: "Ver perfis DiSC" }));
@@ -32,17 +29,14 @@ describe("LevelZeroWorkspace onboarding", () => {
     fireEvent.click(crmButton);
     fireEvent.click(screen.getByRole("button", { name: "Ver formulário de lead" }));
 
-    expect(screen.getByRole("button", { name: "Próximo" })).toHaveProperty("disabled", true);
-    const values = Object.values(levelZeroEvidence.leadDraft);
-    for (const value of values) {
-      fireEvent.change(screen.getByRole("textbox"), { target: { value } });
-      fireEvent.click(screen.getByRole("button", { name: /Próximo|Revisar registro/ }));
-    }
+    await screen.findByRole("textbox", { name: "Empresa" });
+    expect(screen.getAllByRole("textbox")).toHaveLength(7);
+    fireEvent.change(screen.getByRole("textbox", { name: "Empresa" }), { target: { value: "Acme B2B" } });
     const methodologyButton = screen.getByRole("button", { name: "Continuar para metodologia" });
     expect(methodologyButton).toHaveProperty("disabled", false);
     fireEvent.click(methodologyButton);
     fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
-    expect(screen.getByTestId("crm-review").textContent).toContain("Acme B2B");
+    expect(screen.getByRole("textbox", { name: "Empresa" })).toHaveProperty("value", "Acme B2B");
     fireEvent.click(screen.getByRole("button", { name: "Continuar para metodologia" }));
     fireEvent.click(screen.getByRole("button", { name: "Ver mais" }));
 
@@ -51,29 +45,22 @@ describe("LevelZeroWorkspace onboarding", () => {
     screen.getAllByTestId("methodology-flip-card").forEach((card) => fireEvent.click(card));
     fireEvent.click(practiceButton);
 
-    const finish = screen.getByRole("button", { name: "Concluir" });
-    expect(finish).toHaveProperty("disabled", true);
-    const questions = screen.getAllByRole("combobox");
-    Object.values(levelZeroEvidence.answers).forEach((answer, i) => {
-      fireEvent.change(questions[i], { target: { value: i === 0 ? "authority" : answer } });
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Conferir respostas" }));
-    expect(questions[0].getAttribute("aria-invalid")).toBe("true");
-    expect(questions[0].getAttribute("aria-describedby")).toBeTruthy();
+    expect(screen.getAllByRole("combobox")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Conferir resposta" })).toHaveProperty("disabled", true);
+    const first = screen.getByRole("combobox");
+    fireEvent.change(first, { target: { value: "authority" } });
+    fireEvent.click(screen.getByRole("button", { name: "Conferir resposta" }));
+    expect(first.getAttribute("aria-invalid")).toBe("true");
+    expect(first.getAttribute("aria-describedby")).toBeTruthy();
     expect(screen.getByRole("status")).toBeTruthy();
-    expect(finish).toHaveProperty("disabled", true);
-
-    fireEvent.change(questions[0], { target: { value: "budget" } });
-    expect(finish).toHaveProperty("disabled", true);
-    fireEvent.click(screen.getByRole("button", { name: "Conferir respostas" }));
-    expect(questions[0].getAttribute("aria-invalid")).toBe("false");
-    expect(finish).toHaveProperty("disabled", false);
-    fireEvent.click(finish);
+    expect(screen.queryByRole("button", { name: "Próxima" })).toBeNull();
+    solveLevelZeroPractice();
+    fireEvent.click(screen.getByRole("button", { name: "Concluir" }));
 
     const completion = screen.getByRole("dialog");
     expect(within(completion).getByRole("button", { name: "Seguir para o Nível 1" })).toHaveProperty("disabled", false);
     fireEvent.click(within(completion).getByRole("button", { name: "Voltar" }));
     fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "authority" } });
-    expect(screen.getByRole("button", { name: "Concluir" })).toHaveProperty("disabled", true);
+    expect(screen.queryByRole("button", { name: "Concluir" })).toBeNull();
   });
 });

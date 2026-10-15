@@ -1,0 +1,36 @@
+import { expect, test } from "@playwright/test";
+import { createIsolatedFixture, cleanupIsolatedFixture, type TestFixture } from "./support/fixtures";
+import { seedAcademicExportFixture } from "./support/academic-export-fixture";
+import { signInAsLocalAdmin } from "./support/authenticated";
+let fixture: TestFixture;
+test.describe("academic export download", () => {
+  test.beforeAll(async () => { fixture = await createIsolatedFixture(); await seedAcademicExportFixture(fixture); });
+  test.afterAll(async () => { if (fixture) await cleanupIsolatedFixture(fixture); });
+  test("downloads a complete CSV matching the authenticated JSON snapshot", async ({ page }) => {
+    await signInAsLocalAdmin(page, fixture.users[0]);
+    const query = "from=2024-01-01&to=2024-01-31";
+    const json = await page.request.get(`/api/admin/exports/academic?format=json&${query}`);
+    expect(json.ok()).toBe(true);
+    const { evidence } = await json.json();
+    expect(JSON.stringify(evidence)).not.toMatch(/PRIVATE|private@example/);
+    expect(JSON.stringify(evidence)).not.toContain(fixture.users[2].tenantId);
+    expect(evidence).toMatchObject({ schemaVersion: "academic-v2", totals: { telemetry: 2001, aiUsage: 2001, tokens: 6003 } });
+    await page.goto(`/dashboard?${query}`);
+    const pending = page.waitForEvent("download");
+    await page.locator('a[href*="format=csv"]').click();
+    const download = await pending;
+    expect(await download.failure()).toBeNull();
+    const stream = await download.createReadStream();
+    expect(stream).not.toBeNull();
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
+    const csv = Buffer.concat(chunks).toString("utf8");
+    expect(csv).not.toMatch(/PRIVATE|private@example/);
+    expect(csv).not.toContain(fixture.users[2].tenantId);
+    expect((csv.match(/^ai_usage,/gm) ?? [])).toHaveLength(2001);
+    expect((csv.match(/^telemetry_xapi,/gm) ?? [])).toHaveLength(2001);
+    expect(csv).toContain("'=formula");
+    expect(csv).not.toContain(",foreign,");
+    expect(evidence.aiUsage.some((row: { model: string }) => row.model === "=formula")).toBe(true);
+  });
+});

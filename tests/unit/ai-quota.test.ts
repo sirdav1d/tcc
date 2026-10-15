@@ -119,3 +119,11 @@ describe("monthly AI admission", () => {
     expect(rpc.mock.calls.map(([name]) => name)).toEqual(["admit_ai_attempt", "cancel_uninvoked_ai_attempt"]);
   });
 });
+
+it("uses the preadmitted arena attempt exactly once without a second quota admission", async () => {
+  const preadmitted={attemptId:crypto.randomUUID(),turnId:crypto.randomUUID(),model:options.model};
+  const result=await runGuardedAiAttempt({...options,preadmitted},async()=>({value:"reply",usage:{inputTokens:11,outputTokens:3},ttfbMs:9}));
+  expect(result.usage.attemptId).toBe(preadmitted.attemptId);
+  expect(rpc.mock.calls.map(([name])=>name)).toEqual(["settle_ai_attempt"]);
+  expect(rpc.mock.calls[0][1]).toMatchObject({p_attempt_id:preadmitted.attemptId,p_ttfb_ms:9});
+});

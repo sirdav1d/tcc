@@ -30,7 +30,7 @@ it.skipIf(process.env.RUN_LEVEL_ZERO_LIVE !== "true")("generates usable structur
     if (!result.ok) throw new Error(result.error);
     const material = buildLevelZeroMaterial(result.example);
     expect(material.questions).toHaveLength(6);
-    expect(material.crmExcerpts.pain).toContain(result.example.pain);
+    expect(material.crmDraft.pain).toContain(result.example.pain);
     console.info(JSON.stringify({ market: context.market, durationMs: Date.now() - started, example: result.example }));
   }
 }, 90000);

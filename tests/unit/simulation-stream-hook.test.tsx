@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { describe, expect, it } from "vitest";
+import { buildTurnResult } from "./support/attempt";
 import { useSimulationStream } from "@/hooks/use-simulation-stream";
 
 function streamedResponse(chunks: string[]) {
@@ -19,12 +20,12 @@ function streamedResponse(chunks: string[]) {
 function StreamHarness({ response }: { response: Response }) {
   const [events, setEvents] = useState<string[]>([]);
   const [terminal, setTerminal] = useState("pending");
-  const stream = useSimulationStream<Record<string, unknown>>({
+  const stream = useSimulationStream({
     onError: (message, status, aiUsage) => setEvents((current) => [
       ...current,
       `${status}:${message}:${aiUsage?.limit ?? "unknown"}:${aiUsage?.used ?? "unknown"}:${aiUsage?.renewsAt ?? "unknown"}`,
     ]),
-    onFinal: (payload) => setEvents((current) => [...current, `final:${payload.result}`]),
+    onFinal: (payload) => setEvents((current) => [...current, `final:${payload.evaluation.leadReplyText}`]),
     onReplace: (text) => setEvents((current) => [...current, `replace:${text}`]),
     onToken: (text) => setEvents((current) => [...current, `token:${text}`]),
   });
@@ -51,7 +52,7 @@ function StreamControllerHarness() {
   const firstController = useRef<AbortController | null>(null);
   const secondController = useRef<AbortController | null>(null);
   const [aborted, setAborted] = useState("pending");
-  const stream = useSimulationStream<Record<string, unknown>>({
+  const stream = useSimulationStream({
     onError: () => undefined,
     onFinal: () => undefined,
     onReplace: () => undefined,
@@ -107,7 +108,7 @@ describe("useSimulationStream", () => {
       <StreamHarness
         response={streamedResponse([
           'event: token\ndata: {"text":"Olá"}\n\nevent: replace\ndata: {"text":"Olá, Marina"}\n\nevent:',
-          ' final\ndata: {"result":"saved"}\n\n',
+          ` final\ndata: ${JSON.stringify({...buildTurnResult("22222222-2222-4222-8222-222222222222"), evaluation:{...buildTurnResult("22222222-2222-4222-8222-222222222222").evaluation,leadReplyText:"saved"}})}\n\n`,
         ])}
       />
     );
@@ -222,3 +223,5 @@ describe("useSimulationStream", () => {
     expect(screen.getByLabelText("cancelamento").textContent).toBe("false:true");
   });
 });
+
+it("rejects a structurally invalid final event",async()=>{render(<StreamHarness response={streamedResponse(['event: final\ndata: {"evaluation":{"currentPatience":100}}\n\n'])}/>);fireEvent.click(screen.getByRole("button",{name:"Ler stream"}));await waitFor(()=>expect(screen.getByLabelText("terminal").textContent).toBe("error"));expect(screen.getByLabelText("eventos").textContent).not.toContain("final:");});

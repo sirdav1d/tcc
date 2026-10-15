@@ -11,8 +11,8 @@ const progressConfig = {
   inProgress: { label: "Em progresso", color: "var(--chart-2)" },
 } satisfies ChartConfig;
 const patienceConfig = { average: { label: "Paciência média", color: "var(--chart-3)" } } satisfies ChartConfig;
-const gapsConfig = { value: { label: "Eventos", color: "var(--chart-1)" } } satisfies ChartConfig;
-const formatPercent = (value: unknown) => `${value}%`;
+const gapsConfig = { value: { label: "Tentativas com falha", color: "var(--chart-1)" } } satisfies ChartConfig;
+const formatPercent = (value: unknown) => value === null ? "Sem amostra" : `${value}%`;
 
 export function AnalyticsCharts({ analytics }: { analytics: AnalyticsSnapshot }) {
   return (
@@ -25,7 +25,7 @@ export function AnalyticsCharts({ analytics }: { analytics: AnalyticsSnapshot })
 }
 
 function ProgressChart({ data }: { data: AnalyticsSnapshot["progressByLevel"] }) {
-  const title = "Progresso por nível";
+  const title = "Progresso atual por nível";
   return (
     <ChartPanel title={title} config={progressConfig} empty={!data.length}>
       <BarChart accessibilityLayer aria-label={title} data={data} margin={{ left: 0, right: 8 }}>
@@ -45,7 +45,8 @@ function PatienceChart({ data }: { data: AnalyticsSnapshot["patienceTrend"] }) {
   const gradientId = `patience-${useId().replace(/:/g, "")}`;
   const title = "Retenção de paciência";
   return (
-    <ChartPanel title={title} config={patienceConfig} empty={!data.length}>
+    <ChartPanel title={title} config={patienceConfig} empty={!data.length}
+      table={<AnalyticsDataTable caption={title} headers={["Data", "Média", "Amostras"]} rows={data.map((row) => [row.day, formatPercent(row.average), row.samples ?? "—"])} />} >
       <AreaChart accessibilityLayer aria-label={title} data={data} margin={{ left: 0, right: 12 }}>
         <CartesianGrid vertical={false} />
         <XAxis dataKey="day" tickLine={false} axisLine={false} tickMargin={10} minTickGap={20} />
@@ -57,7 +58,7 @@ function PatienceChart({ data }: { data: AnalyticsSnapshot["patienceTrend"] }) {
             <stop offset="100%" stopColor="var(--color-average)" stopOpacity={0.03} />
           </linearGradient>
         </defs>
-        <Area dataKey="average" type="monotone" fill={`url(#${gradientId})`} stroke="var(--color-average)" strokeWidth={2} dot={data.length === 1} isAnimationActive={false} />
+        <Area connectNulls={false} dataKey="average" type="monotone" fill={`url(#${gradientId})`} stroke="var(--color-average)" strokeWidth={2} dot={data.length === 1} isAnimationActive={false} />
       </AreaChart>
     </ChartPanel>
   );
@@ -66,7 +67,8 @@ function PatienceChart({ data }: { data: AnalyticsSnapshot["patienceTrend"] }) {
 function GapsChart({ data }: { data: AnalyticsSnapshot["gaps"] }) {
   const title = "Gaps de competência";
   return (
-    <ChartPanel title={title} config={gapsConfig} empty={!data.length} className="lg:col-span-2">
+    <ChartPanel title={title} config={gapsConfig} empty={!data.length} className="lg:col-span-2"
+      table={<AnalyticsDataTable caption={title} headers={["Critério", "Incidência", "Tentativas com erro / avaliadas"]} rows={data.map((row) => [row.label, formatPercent(row.value), row.denominator === undefined ? "—" : `${row.numerator} / ${row.denominator}`])} />} >
       <BarChart accessibilityLayer aria-label={title} data={data} layout="vertical" margin={{ left: 0, right: 40 }}>
         <CartesianGrid horizontal={false} />
         <YAxis dataKey="label" type="category" tickLine={false} axisLine={false} width={160} tickMargin={8} />
@@ -80,8 +82,8 @@ function GapsChart({ data }: { data: AnalyticsSnapshot["gaps"] }) {
   );
 }
 
-function ChartPanel({ title, config, empty, className, children }: {
-  title: string; config: ChartConfig; empty: boolean; className?: string; children: ReactNode;
+function ChartPanel({ title, config, empty, className, children, table }: {
+  title: string; config: ChartConfig; empty: boolean; className?: string; children: ReactNode; table?: ReactNode;
 }) {
   return (
     <Card aria-label={title} role="region" className={className}>
@@ -92,7 +94,18 @@ function ChartPanel({ title, config, empty, className, children }: {
             {children}
           </ChartContainer>
         )}
+        {!empty && table}
       </CardContent>
     </Card>
   );
+}
+
+function AnalyticsDataTable({ caption, headers, rows }: { caption: string; headers: string[]; rows: Array<Array<string | number>> }) {
+  return <div className="mt-4 max-h-56 overflow-auto rounded border">
+    <table className="w-full text-left text-xs">
+      <caption className="p-2 text-left font-medium">{caption}: valores</caption>
+      <thead><tr>{headers.map((header) => <th className="p-2" scope="col" key={header}>{header}</th>)}</tr></thead>
+      <tbody>{rows.map((row, index) => <tr key={index}>{row.map((value, cell) => <td className="border-t p-2" key={cell}>{value}</td>)}</tr>)}</tbody>
+    </table>
+  </div>;
 }

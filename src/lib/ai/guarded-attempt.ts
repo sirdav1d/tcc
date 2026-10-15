@@ -1,14 +1,16 @@
+import type { AiTurnAdmission } from "@/types/simulation";
+import type { CurrentActor } from "@/types/auth";
 import "server-only";
 import { NoObjectGeneratedError } from "ai";
 import { AI_ATTEMPT_TIMEOUT_MS } from "@/constants/ai-usage";
 import { estimateAiCostUsd } from "@/helpers/ai/costs";
-import { getCurrentActor, type CurrentActor } from "@/lib/auth/current-user";
+import { getCurrentActor } from "@/lib/auth/current-user";
 import { admitAiAttempt, assertUsageActor, cancelUninvokedAiAttempt, markAiAttemptUncertain, settleAiAttempt } from "@/lib/supabase/ai-attempts";
 import { AiUsageError } from "@/lib/ai/usage-error";
 import type { AiActivity, AiAttemptUsage } from "@/types/ai-usage";
 
 type TokenUsage = { inputTokens?: number; outputTokens?: number } | undefined;
-type AttemptOptions = { actor?: CurrentActor; model: string; activity: AiActivity; sessionId?: string; abortSignal?: AbortSignal };
+type AttemptOptions = { preadmitted?: AiTurnAdmission; actor?: CurrentActor; model: string; activity: AiActivity; sessionId?: string; abortSignal?: AbortSignal };
 type AttemptResult<T> = { value: T; usage: TokenUsage; ttfbMs?: number | null };
 
 export async function runGuardedAiAttempt<T>(options: AttemptOptions,
@@ -16,9 +18,13 @@ export async function runGuardedAiAttempt<T>(options: AttemptOptions,
 ): Promise<{ value: T; usage: AiAttemptUsage }> {
   options.abortSignal?.throwIfAborted();
   const actor = options.actor ?? await getCurrentActor("sdr");
-  const context = { ...options, actor, attemptId: crypto.randomUUID() };
+  const context = { ...options, actor, attemptId: options.preadmitted?.attemptId ?? crypto.randomUUID() };
   assertUsageActor(actor);
-  await admitOrCancel(context);
+  if (options.preadmitted && options.preadmitted.model !== options.model) {
+    await cancelUninvokedAiAttempt({ ...context, model: options.preadmitted.model });
+    throw new AiUsageError("ai-usage-unavailable");
+  }
+  if (!options.preadmitted) await admitOrCancel(context);
   const started = Date.now();
   const timeout = AbortSignal.timeout(AI_ATTEMPT_TIMEOUT_MS);
   const signal = options.abortSignal ? AbortSignal.any([options.abortSignal, timeout]) : timeout;

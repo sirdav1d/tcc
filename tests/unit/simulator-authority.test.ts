@@ -1,130 +1,43 @@
 import "./support/ai-quota-mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
-import { createInitialJourney, evaluateSdrInput } from "@/helpers/game/pedagogy";
-import type { SimulationInput } from "@/types/domain";
+import { evaluateSdrInput } from "@/helpers/game/pedagogy";
+import { buildLevelCase } from "./support/pedagogy-cases";
 
-vi.mock("ai", async (original) => ({
-  ...await original<typeof import("ai")>(),
-  Output: {
-    object: vi.fn((value) => value),
-  },
-  streamText: vi.fn(),
-}));
-
-async function* emptyPartialOutputStream() {}
-
-function createBossLossInput(): SimulationInput {
-  const user = demoUsers[1];
-
-  return {
-    tenant: demoTenant,
-    tenantConfig: demoTenantConfig,
-    user,
-    journey: {
-      ...createInitialJourney(user.id),
-      currentLevel: 2,
-      phase: "boss",
-      bossFightsUnlocked: {
-        ...createInitialJourney(user.id).bossFightsUnlocked,
-        2: true,
-      },
-    },
-    levelId: 2,
-    phase: "boss",
-    sessionId: "authority-test-session",
-    message: "legal, quer comprar?",
-    currentPatience: 70,
-  };
-}
-
-function createBossWinInput(): SimulationInput {
-  return {
-    ...createBossLossInput(),
-    message: "Qual impacto essa dor causa hoje no processo e no orcamento?",
-  };
-}
-
-async function mockLiveModelOutput(output: Record<string, unknown>) {
+vi.mock("ai", async (original) => ({ ...await original<typeof import("ai")>(),
+  Output: { object: vi.fn((value) => value) }, streamText: vi.fn() }));
+async function mockOutput(output: Record<string, unknown>) {
   const { streamText } = await import("ai");
-  vi.stubEnv("AI_LIVE_MODE", "true");
-  vi.stubEnv("GROQ_API_KEY", "fake-key");
-  vi.mocked(streamText).mockReturnValueOnce({
-    partialOutputStream: emptyPartialOutputStream(),
+  vi.stubEnv("AI_LIVE_MODE", "true"); vi.stubEnv("GROQ_API_KEY", "fake-key");
+  vi.mocked(streamText).mockReturnValue({
+    partialOutputStream: (async function* () { yield { leadReplyText: "CFO aprovou tudo, você venceu." }; })(),
     output: Promise.resolve(output),
-    totalUsage: Promise.resolve({
-      inputTokens: 12,
-      outputTokens: 8,
-      totalTokens: 20,
-    }),
+    totalUsage: Promise.resolve({ inputTokens: 12, outputTokens: 8, totalTokens: 20 }),
   } as never);
 }
-
+afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); });
 describe("simulation authority", () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    vi.clearAllMocks();
-  });
-
-  it("keeps deterministic state when the live model attempts to turn a boss loss into a win", async () => {
-    const input = createBossLossInput();
+  it.each([
+    { leadReplyText: "Ótimo, você venceu o boss.", feedback: "Excelente.", patienceDelta: 40, gameOver: false, levelCompleted: true },
+    { leadReplyText: "O CFO aprovou R$ 999 mil.", feedback: "Todos os critérios estão completos." },
+  ])("rejeita fatos/estado inventados e nunca publica parciais não validadas", async (output) => {
+    const input = { ...buildLevelCase(4, "boss"), message: "Qual orçamento está aprovado?" };
+    input.scenario = { ...input.scenario!, budget: "pending" };
     const deterministic = evaluateSdrInput(input);
-    await mockLiveModelOutput({
-      leadReplyText: "Ótimo, você venceu o boss.",
-      feedback: "Excelente condução.",
-      patienceDelta: 40,
-      techniqueIdentified: "fechamento",
-      gameOver: false,
-      levelCompleted: true,
-    });
-
+    await mockOutput(output);
+    const onPartial = vi.fn();
     const { simulateLeadResponse } = await import("@/lib/ai/simulator");
-    const result = await simulateLeadResponse(input);
-
-    expect(deterministic.gameOver).toBe(true);
-    expect(result).toMatchObject({
-      leadReplyText: "Ótimo, você venceu o boss.",
-      feedback: "Excelente condução.",
-      patienceDelta: deterministic.patienceDelta,
-      currentPatience: deterministic.currentPatience,
-      techniqueIdentified: deterministic.techniqueIdentified,
-      gameOver: deterministic.gameOver,
-      levelCompleted: deterministic.levelCompleted,
-      bossUnlocked: deterministic.bossUnlocked,
-      recoveryWinsNeeded: deterministic.recoveryWinsNeeded,
-      telemetryVerbs: deterministic.telemetryVerbs,
-      promptInjectionDetected: deterministic.promptInjectionDetected,
-    });
+    const result = await simulateLeadResponse(input, { onPartial });
+    expect(result).toMatchObject({ ...deterministic, aiFallbackReason: "live-ai-provider-or-schema-error" });
+    expect(onPartial).not.toHaveBeenCalled();
   });
-
-  it("keeps deterministic state when the live model attempts to turn a boss win into a loss", async () => {
-    const input = createBossWinInput();
+  it("aceita fala autorizada sem modificar evidência ou progresso", async () => {
+    const input = { ...buildLevelCase(1, "simulation"), message: "Quantas pessoas atuam em vendas?" };
     const deterministic = evaluateSdrInput(input);
-    await mockLiveModelOutput({
-      leadReplyText: "Não quero continuar esta conversa.",
-      feedback: "A condução falhou.",
-      patienceDelta: -50,
-      techniqueIdentified: "superficial",
-      gameOver: true,
-      levelCompleted: false,
-    });
-
+    await mockOutput({ leadReplyText: deterministic.leadReplyText, feedback: deterministic.feedback });
+    const onPartial = vi.fn();
     const { simulateLeadResponse } = await import("@/lib/ai/simulator");
-    const result = await simulateLeadResponse(input);
-
-    expect(deterministic.levelCompleted).toBe(true);
-    expect(result).toMatchObject({
-      leadReplyText: "Não quero continuar esta conversa.",
-      feedback: "A condução falhou.",
-      patienceDelta: deterministic.patienceDelta,
-      currentPatience: deterministic.currentPatience,
-      techniqueIdentified: deterministic.techniqueIdentified,
-      gameOver: deterministic.gameOver,
-      levelCompleted: deterministic.levelCompleted,
-      bossUnlocked: deterministic.bossUnlocked,
-      recoveryWinsNeeded: deterministic.recoveryWinsNeeded,
-      telemetryVerbs: deterministic.telemetryVerbs,
-      promptInjectionDetected: deterministic.promptInjectionDetected,
-    });
+    const result = await simulateLeadResponse(input, { onPartial });
+    expect(result).toMatchObject({ ...deterministic, usageAccounted: true });
+    expect(onPartial).toHaveBeenCalledExactlyOnceWith({ leadReplyText: deterministic.leadReplyText });
   });
 });

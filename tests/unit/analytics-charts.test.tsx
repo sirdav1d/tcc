@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AnalyticsCharts } from "@/components/admin/analytics-charts";
 import { emptyAnalytics } from "@/helpers/analytics/snapshot";
+import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -10,6 +11,21 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("analytics chart interaction", () => {
+  it("formats numeric tooltip values for the application locale", async () => {
+    render(<AnalyticsCharts analytics={{ ...emptyAnalytics, progressByLevel: [{ level: "N1", completed: 1234, inProgress: 0 }] }} />);
+    const chart = screen.getByRole("application");
+    fireEvent.focus(chart); fireEvent.keyDown(chart, { key: "ArrowRight" });
+    await waitFor(() => expect(screen.getAllByRole("status").some(status => status.textContent?.includes("1.234"))).toBe(true));
+  });
+  it("honors consumer tooltip formatting and hides an inactive tooltip", () => {
+    const payload = [{ graphicalItemId: "completed-bar", name: "completed", value: 12, dataKey: "completed", payload: { completed: 12 } }];
+    const { rerender } = render(<ChartContainer config={{ completed: { label: "Concluídos" } }}>
+      <ChartTooltipContent active payload={payload} formatter={(value) => <output aria-label="Valor formatado">{Number(value) * 2}</output>} />
+    </ChartContainer>);
+    expect(screen.getByLabelText("Valor formatado").textContent).toBe("24");
+    rerender(<ChartContainer config={{ completed: { label: "Concluídos" } }}><ChartTooltipContent active={false} payload={payload} /></ChartContainer>);
+    expect(screen.queryByLabelText("Valor formatado")).toBeNull();
+  });
   it("exposes all three datasets as named charts and keeps their values available by keyboard", async () => {
     render(<AnalyticsCharts analytics={{
       ...emptyAnalytics,
@@ -40,4 +56,16 @@ describe("analytics chart interaction", () => {
     expect(screen.queryAllByRole("application")).toHaveLength(0);
     expect(screen.getAllByRole("status")).toHaveLength(3);
   });
+});
+
+it("exposes real calendar samples and missing values in an accessible data table", () => {
+  render(<AnalyticsCharts analytics={{ ...emptyAnalytics,
+    patienceTrend: [{ day: "2024-01-01", average: 70, samples: 2 }, { day: "2024-01-02", average: null, samples: 0 }],
+    gaps: [{ code: "n5.handoff-complete", label: "Handoff", value: 50, numerator: 1, denominator: 2 }],
+  }} />);
+  const tables = screen.getAllByRole("table");
+  expect(tables).toHaveLength(2);
+  expect(within(tables[0]).getByRole("cell", { name: "2024-01-02" })).toBeTruthy();
+  expect(within(tables[0]).getByRole("cell", { name: "70%" })).toBeTruthy();
+  expect(within(tables[1]).getByRole("cell", { name: "1 / 2" })).toBeTruthy();
 });

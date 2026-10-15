@@ -83,7 +83,7 @@ indicada e a ação de sair permanece no rodapé. O Nível 0 mantém sua experi�
 guiada em modal, sem adicionar a navegação ao treino inicial.
 O item ativo usa fundo azul-escuro com texto e ícone claros, inclusive no
 estado recolhido e durante hover, preservando o indicador de foco por teclado.
-Dashboard, configuração, simulador e perfil usam o mesmo cabeçalho compacto,
+Dashboard, Contexto da empresa, simulador e perfil usam o mesmo cabeçalho compacto,
 com o título da página junto ao controle da sidebar e altura alinhada à marca.
 O título principal não se repete no corpo. O título do nível no simulador é
 uma seção abaixo do título da página. Login, landing e modal do Nível 0
@@ -103,11 +103,11 @@ Elementos esperados:
 - evidências de analytics e segurança multi-tenant;
 - SEO técnico com metadados do Next.js.
 
-Na configuração do treino, o gestor conversa com a IA à direita e acompanha
+Em Contexto da empresa (`/contexto-da-empresa`), o gestor conversa com a IA à direita e acompanha
 um resumo consolidado da empresa à esquerda. A composição reutiliza o
 configurador e os componentes AI Elements. No desktop, as duas colunas ocupam
 a área abaixo do cabeçalho, com a mesma largura e altura. Os dados do resumo
-têm rolagem independente; o botão Salvar permanece na base, alinhado à borda
+têm rolagem independente; o botão Salvar contexto permanece na base, alinhado à borda
 inferior do chat. O chat permanece visível, com rolagem interna das mensagens
 e o campo de resposta no rodapé.
 O título fica no cabeçalho compacto, junto ao controle da navegação lateral.
@@ -115,8 +115,22 @@ No celular, a conversa aparece primeiro e o resumo pode ser expandido.
 O histórico não aparece na página nem é consultado para renderizá-la; seus
 registros e a gravação da auditoria permanecem no banco.
 
-A conversa começa diretamente pela pergunta, sem cabeçalho explicativo
-duplicado. O resumo usa rótulos menores e discretos, com respostas maiores e
+Menu e cabeçalho usam o nome Contexto da empresa; a seção dos dados se chama
+Resumo. A descrição da página explica que os dados personalizam os treinos,
+e a área de conversa orienta a preencher ou atualizar as informações da empresa.
+O endereço antigo `/dashboard/configuracao` redireciona permanentemente para a
+nova rota, que mantém acesso exclusivo de administradores. Links de edição e
+registros de consumo usam a mesma nomenclatura, centralizada junto à rota.
+Ao completar o resumo, a conversa pede revisão e clique em Salvar contexto,
+sem confirmação adicional pelo chat ou promessa de gravação automática.
+Após cada envio, o foco retorna ao campo de resposta, inclusive em caso de erro.
+Após a confirmação de gravação no banco, um modal celebra o contexto salvo e
+oferece Ir para o treino, levando a `/sdr` na etapa atual da jornada. O modal
+pode ser fechado para continuar na página, com retorno do foco ao campo de
+resposta. Erros e modo de demonstração não exibem celebração; os confetes
+respeitam a preferência de movimento reduzido. Salvar o contexto não avança
+nem reinicia a jornada.
+O resumo usa rótulos menores e discretos, com respostas maiores e
 de maior contraste, sem caixa externa ou divisórias entre campos.
 Orientações de revisão e preenchimento aparecem
 quando há alterações no rascunho; erros e instruções para retomar a conversa
@@ -198,24 +212,40 @@ implementação.
 
 - Sandbox permanente sem punição.
 - Ensina o papel de SDR e closer, CRM, personas DiSC e os quatro critérios BANT.
-- O rascunho de CRM apresenta uma pergunta por vez, com apenas o trecho
-  correspondente do caso e uma orientação curta. As respostas são preservadas
-  ao voltar e podem ser editadas na revisão final, antes de continuar para BANT.
-  O preenchimento não recebe aprovação semântica automática.
+- O CRM apresenta o briefing da conversa ao lado de um formulário já preenchido
+  com os dados do mesmo caso. Os valores destacados em negrito no briefing
+  correspondem aos campos do formulário. No celular, as duas seções ficam
+  empilhadas. A tela usa título sem subtítulo, texto conciso e espaçamentos
+  compactos, preservando os fatos do caso e a leitura dos campos. O usuário
+  pode avançar diretamente ou ajustar o registro; as
+  alterações são preservadas ao voltar, e campos incompletos impedem o avanço.
+  O exemplo demonstra o registro de fatos e pendências, sem exigir sua cópia
+  manual nem atribuir aprovação semântica às edições.
 - Inclui seis situações de associação e tomada de decisão,
-  com explicações e tentativas ilimitadas. Cargo não comprova autoridade;
+  apresentadas uma por vez, com ícone, título e etapas numeradas de 1 a 6.
+  Cada resposta deve ser conferida e corrigida antes de avançar. Voltar preserva
+  respostas e conferências; editar uma resposta exige conferi-la novamente.
+  A prática oferece explicações e tentativas ilimitadas. Cargo não comprova autoridade;
   orçamento desconhecido é uma pendência; data de reunião não é prazo de compra.
-- A conclusão exige revisão dos cards, preenchimento do rascunho e respostas
+- A conclusão exige revisão dos cards, um registro de CRM completo e respostas
   corretas verificadas no servidor. Contadores e pontuação enviados pelo cliente
   não autorizam progressão. O rascunho não tem correção semântica automática;
   a checagem de entendimento ocorre nas situações guiadas.
 - Não possui boss fight.
 - Explica cada conceito antes da prática, com linguagem de primeiro contato.
-  Ao escolher `Preparar meu treino`, gera por IA um caso fictício baseado no
+  Ao abrir o Nível 0, gera por IA, em segundo plano, um caso fictício baseado no
   mercado, perfil de cliente, dores, objeções e critérios cadastrados da empresa.
   O mesmo caso orienta o rascunho de CRM e a prática BANT durante a atividade.
-  Os cards DiSC apresentam orientações curtas, sem exemplos específicos do caso.
-  Abrir a revisão não dispara geração automaticamente.
+  Os cards DiSC e BANT apresentam orientações curtas, sem repetir o caso do
+  briefing. Ambos usam a mesma altura de referência; os exemplos personalizados
+  permanecem no CRM e nas perguntas da prática.
+  O avanço pelas explicações de SDR, DiSC e CRM é imediato, independentemente
+  dessa geração. Se o caso ainda não estiver pronto ao abrir o formulário,
+  somente essa etapa exibe a espera e permite voltar às explicações. Quando
+  os dados chegam, o briefing e o formulário aparecem automaticamente, sem
+  mudar a etapa se o usuário já tiver voltado. Falhas, limites de uso e a
+  opção de tentar novamente são apresentados junto ao CRM. A mesma abertura
+  reutiliza o caso, sem novas gerações ao navegar entre as etapas.
 - Conceitos, orientações, respostas corretas e progressão continuam
   determinísticos. A IA fornece apenas os dados do caso,
   com saída estruturada validada no servidor; não decide notas nem desbloqueios.
@@ -231,6 +261,13 @@ implementação.
   reinicia níveis. A geração solicitada registra apenas o consumo técnico.
   Para SDRs, o seletor permite apenas revisar o Nível 0 ou permanecer no nível
   atual. A primeira conclusão continua obrigatória.
+- Administradores podem abrir o Nível 0 para revisão desde o primeiro acesso e
+  selecionar qualquer nível de 1 a 5, nas fases de briefing, aquecimento,
+  simulação e boss. Os controles ficam disponíveis antes e durante a tentativa;
+  a autorização é validada no servidor e altera somente a própria jornada.
+  Trocar de nível ou fase salva o CRM antes de encerrar a tentativa atual; uma
+  falha de salvamento impede a troca. Esse acesso não registra conclusões de
+  níveis nem altera a progressão obrigatória dos SDRs.
 
 ### Nível 1 — Triagem
 
@@ -259,6 +296,9 @@ implementação.
 - Trabalhar urgência e passagem de bastão para o closer.
 - Registrar agendamento no CRM simulado.
 - Boss: perfil extremo com paciência passiva decrescente e pressão de tempo.
+- Calibração inicial proposta: o boss perde 1 ponto de paciência a cada 10
+  segundos ativos. O relógio continua com a aba fechada, pausa enquanto o
+  servidor processa um turno e deve ser revisto com evidência pedagógica.
 
 ## Requisitos funcionais principais
 
@@ -296,7 +336,8 @@ implementação.
 - O administrador acessa gestão e também pode testar a experiência SDR.
 - O cadastro cria o tenant, o perfil administrativo e a configuração inicial.
 - RLS permanece habilitado e forçado em todas as tabelas públicas.
-- `record_ai_usage` registra o uso técnico de IA em uma RPC autenticada.
+- Chamadas novas usam admissão e conciliação por RPCs exclusivas do servidor;
+  `record_ai_usage` permanece para compatibilidade histórica.
 - O projeto não usa Docker para o Supabase.
 
 ## Modelo de dados atual
@@ -341,6 +382,21 @@ Registra nível, fase, desbloqueios, vitórias consecutivas e níveis concluído
 
 Registra estado operacional, paciência, CRM, seed e contexto comportamental da
 tentativa.
+
+Uma sessão v2 abrange toda a tentativa, não uma mensagem. `state_version` e
+`crm_version` controlam concorrência separadamente; fatos ocultos e critérios
+ficam no contexto privado. Sessões v1 preservam seus resultados originais e
+não recebem evidência pedagógica v2 inferida.
+
+### `simulation_turns` e `ai_generation_attempts`
+
+Turnos possuem UUID idempotente e estados `reserved`, `committed`, `failed`
+ou `uncertain`.
+Somente o histórico confirmado entra no contexto da próxima resposta. Cada
+chamada real ao provider possui outro UUID e relaciona-se ao turno por
+`related_turn_id`, e à sessão por `related_session_id`. Um fallback pode gerar
+mais de uma chamada técnica no mesmo turno; tokens são somados por chamada,
+sem duplicar a sessão ou usar marcadores contábeis como consumo.
 
 ### `telemetry_xapi`
 
@@ -402,7 +458,8 @@ verdade para progresso, jornada ou persistência.
 ## Segurança e privacidade
 
 - Dados de um tenant nunca podem alimentar simulações de outro tenant.
-- Consultas sensíveis usam o tenant associado ao JWT autenticado.
+- Consultas sensíveis usam tenant e papel de `public.users`, depois de validar
+  a sessão; claims ou IDs enviados pelo cliente não são autoridade de domínio.
 - RLS é obrigatória no Supabase.
 - Telemetria evita exposição desnecessária de dados pessoais e valores brutos do
   CRM.
@@ -435,8 +492,18 @@ e gaps de competência em barras horizontais. Cores, legendas e tooltips usam
 os tokens da marca; contagens permanecem inteiras e percentuais são identificados
 na escala e no tooltip. Os gráficos permitem consultar valores pelo teclado,
 e listas vazias apresentam um estado sem dados. Filtros de período e exportações
-ficam em uma faixa compacta abaixo do cabeçalho. Os cálculos e fontes dos dados
-permanecem inalterados.
+ficam em uma faixa compacta abaixo do cabeçalho. O intervalo é inclusivo na data
+inicial e exclusivo no fim em America/Sao_Paulo. Lacunas não viram valores zero.
+Gaps contam violações ou critérios ausentes em derrota terminal por sessão e
+critério; uma evidência ainda pendente ou um acerto não é gap. A cobertura
+legada/v2 é explícita, e progresso representa o estado atual da jornada.
+
+O export `academic-v2` materializa cinco fontes em um snapshot SQL imutável,
+pagina sem truncamento silencioso e verifica contagens/tokens antes de entregar
+JSON ou CSV. Exclui mensagens, CRM livre, credenciais e extensões desconhecidas;
+preserva a proveniência histórica. A metodologia está em
+[analytics-metrics.md](analytics-metrics.md) e o contrato em
+[xapi-sg-schema.md](xapi-sg-schema.md).
 
 O projeto deve permitir avaliar viabilidade técnica, latência de streaming,
 custo operacional de IA, eficácia do loop anti-chute e evolução da aprendizagem.

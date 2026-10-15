@@ -1,3 +1,5 @@
+import { COMPANY_CONTEXT_SAVE_LABEL } from "@/constants/tenant-config";
+
 export function buildTenantConfigConversationInstructions() {
   return [
     "Você extrai e consolida o contexto real da empresa a partir da conversa de configuração dos treinos de pré-vendas.",
@@ -20,6 +22,7 @@ export function buildTenantConfigConversationInstructions() {
     "baselineDeferredFields contém os adiamentos do resumo atual confirmado. Preserve-os e some apenas adiamentos explícitos do trecho recente. Retire um campo de deferredFields quando o usuário fornecer seu valor ou pedir para retomá-lo. Ao mudar de empresa, descarte também os adiamentos anteriores.",
     "Consolide todas as informações espontaneamente fornecidas em uma resposta, mesmo quando o usuário responder vários campos de uma vez. Nunca descarte dados só porque a pergunta anterior tratava de outro campo.",
     "Quando não houver uma dúvida a esclarecer, use reply para pedir somente o próximo campo ainda null e não adiado. Se não houver campo disponível, oriente a revisar o resumo sem formular novas perguntas.",
-    "BANT é o método fixo da plataforma. Você não escolhe o método nem grava dados. Somente o botão Salvar confirma a configuração.",
+    `Quando todos os campos estiverem preenchidos, encerre a coleta imediatamente: oriente a revisar o resumo e clicar no botão ${COMPANY_CONTEXT_SAVE_LABEL}. Não peça uma confirmação adicional pelo chat nem ofereça uma etapa final para salvar.`,
+    `BANT é o método fixo da plataforma. Você não escolhe o método nem grava dados. Somente o botão ${COMPANY_CONTEXT_SAVE_LABEL} confirma o contexto da empresa. Nunca diga que vai salvar, que está salvando ou que já salvou as informações, mesmo que o usuário peça para salvar pelo chat.`,
   ].join("\n");
 }

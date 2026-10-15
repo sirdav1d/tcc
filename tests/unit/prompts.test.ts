@@ -13,8 +13,7 @@ describe("live AI model selection", () => {
 
   it("selects only the free OpenRouter fallback when the primary provider is absent", () => {
     vi.stubEnv("GROQ_API_KEY", "");
-    vi.stubEnv("OPENROUTER_API_KEY", "openrouter-test-key");
-    vi.stubEnv("OPENROUTER_MODEL", "openai/gpt-oss-20b:free");
+    stubOpenRouterFallback();
 
     expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
       "openrouter/openai/gpt-oss-20b:free",
@@ -26,8 +25,7 @@ describe("live AI model selection", () => {
   it("skips an incompatible primary model and retains the compatible free fallback", () => {
     vi.stubEnv("GROQ_API_KEY", "groq-test-key");
     vi.stubEnv("GROQ_MODEL", "llama-3.3-70b-versatile");
-    vi.stubEnv("OPENROUTER_API_KEY", "openrouter-test-key");
-    vi.stubEnv("OPENROUTER_MODEL", "openai/gpt-oss-20b:free");
+    stubOpenRouterFallback();
 
     expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
       "openrouter/openai/gpt-oss-20b:free",
@@ -46,8 +44,7 @@ describe("live AI model selection", () => {
   it("keeps Groq first and validates the maximum structured output size", () => {
     vi.stubEnv("GROQ_API_KEY", "groq-test-key");
     vi.stubEnv("GROQ_MODEL", "openai/gpt-oss-20b");
-    vi.stubEnv("OPENROUTER_API_KEY", "openrouter-test-key");
-    vi.stubEnv("OPENROUTER_MODEL", "openai/gpt-oss-20b:free");
+    stubOpenRouterFallback();
     vi.stubEnv("AI_MAX_OUTPUT_TOKENS", "1200");
 
     expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
@@ -74,3 +71,16 @@ describe("live AI model selection", () => {
     ]);
   });
 });
+
+it("keeps the previous confirmed question for a short reply and only includes revealed summary", async () => {
+ const {buildSimulationUserPrompt}=await import("@/helpers/ai/prompts");
+ const {buildSimulationEvaluation}=await import("./support/simulation");
+ const prompt=buildSimulationUserPrompt({message:"Sim, dez.",deterministicEvaluation:buildSimulationEvaluation(),
+ confirmedHistory:[{role:"assistant",content:"Quantas pessoas trabalham na equipe?"}],revealedSummary:JSON.stringify({teamSize:10})});
+ expect(prompt).toContain("Quantas pessoas trabalham na equipe?");expect(prompt).toContain("Sim, dez.");expect(prompt).toContain('"teamSize":10');
+});
+
+function stubOpenRouterFallback() {
+  vi.stubEnv("OPENROUTER_API_KEY", "openrouter-test-key");
+  vi.stubEnv("OPENROUTER_MODEL", "openai/gpt-oss-20b:free");
+}

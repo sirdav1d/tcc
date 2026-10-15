@@ -1,5 +1,5 @@
 import "server-only";
-import type { CurrentActor } from "@/lib/auth/current-user";
+import type { CurrentActor } from "@/types/auth";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin-client";
 import { createXapiStatement } from "@/lib/telemetry/xapi";
 import type { LevelZeroAiUsage } from "@/types/level-zero";

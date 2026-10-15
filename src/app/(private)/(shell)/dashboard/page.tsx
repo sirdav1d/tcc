@@ -3,7 +3,8 @@ import Link from "next/link";
 import { AnalyticsCharts } from "@/components/admin/analytics-charts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { parseAnalyticsDateRange, type AnalyticsDateRange } from "@/helpers/analytics/filters";
+import { AnalyticsRangeError, parseAnalyticsDateRange } from "@/helpers/analytics/filters";
+import type { AnalyticsDateRange } from "@/types/analytics";
 import { requirePageActor } from "@/lib/auth/page-guard";
 import { getAnalyticsForActor } from "@/lib/supabase/store";
 
@@ -16,13 +17,14 @@ export default async function DashboardPage({
 }) {
   const actor = await requirePageActor("admin", "/dashboard");
   const params = await searchParams;
-  const range = parseAnalyticsDateRange(params);
+  const range = dashboardRange(params);
+  if (!range) return <main className="p-6"><p role="alert">Período inválido. Informe datas válidas em ordem cronológica.</p><Link href="/dashboard">Voltar aos filtros</Link></main>;
   const analytics = await getAnalyticsForActor(actor, range);
   const currentPeriod = typeof params.period === "string" ? params.period : !params.from && !params.to ? "7d" : undefined;
   const learningMetrics: Array<{ label: string; value: string | number; icon: LucideIcon }> = [
     { label: "SDRs ativos", value: analytics.activeSdrs, icon: Activity },
-    { label: "Retenção de paciência", value: `${analytics.averagePatienceRetention}%`, icon: Gauge },
-    { label: "Boss vencidos", value: `${analytics.bossWinRate}%`, icon: Trophy },
+    { label: "Retenção de paciência", value: analytics.averagePatienceRetention === null ? "Sem amostra" : `${analytics.averagePatienceRetention}%`, icon: Gauge },
+    { label: "Boss vencidos", value: analytics.bossWinRate === null ? "Sem tentativas" : `${analytics.bossWinRate}%`, icon: Trophy },
   ];
 
   return (
@@ -40,6 +42,11 @@ export default async function DashboardPage({
             );
           })}
         </section>
+        <p className="mb-3 text-sm text-muted-foreground">Progresso: estado atual da jornada. Paciência e vitórias: tentativas encerradas no período, no calendário de São Paulo.</p>
+        <p className="mb-3 text-sm text-muted-foreground">Gaps: tentativas com violação explícita ou critério ausente na derrota, divididas pelas tentativas avaliadas em que o critério se aplica. Pendências durante a conversa não são falhas. Os percentuais podem se sobrepor.</p>
+        {analytics.coverage && <p className="mb-4 text-sm text-muted-foreground">
+          Base do período: {analytics.coverage.assessedV2Sessions} tentativas com avaliação v2; {analytics.coverage.legacySessions} tentativas legadas encerradas, sem inferência de gaps.
+        </p>}
         <AnalyticsCharts analytics={analytics} />
       </main>
   );
@@ -52,11 +59,11 @@ function DashboardFilters({ range, currentPeriod }: { range: AnalyticsDateRange;
       <form className="flex min-w-0 flex-wrap items-end gap-2" method="get" key={range.query}>
         <label className="grid gap-1 text-xs font-medium text-muted-foreground">
           De
-          <Input className="w-36 text-foreground" defaultValue={range.from?.slice(0, 10)} name="from" type="date" />
+          <Input className="w-36 text-foreground" defaultValue={range.fromDate} name="from" type="date" />
         </label>
         <label className="grid gap-1 text-xs font-medium text-muted-foreground">
           Até
-          <Input className="w-36 text-foreground" defaultValue={range.to?.slice(0, 10)} name="to" type="date" />
+          <Input className="w-36 text-foreground" defaultValue={range.toDateInclusive} name="to" type="date" />
         </label>
         <Button type="submit" variant="outline">Aplicar período</Button>
       </form>
@@ -74,4 +81,9 @@ function DashboardFilters({ range, currentPeriod }: { range: AnalyticsDateRange;
       </div>
     </section>
   );
+}
+
+function dashboardRange(params: Record<string, string | string[] | undefined>) {
+  try { return parseAnalyticsDateRange(params); }
+  catch (error) { if (error instanceof AnalyticsRangeError) return null; throw error; }
 }

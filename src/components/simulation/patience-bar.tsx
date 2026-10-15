@@ -33,6 +33,14 @@ export function PatienceBar({ value }: { value: number }) {
           style={{ width: `${clampedValue}%` }}
         />
       </div>
+      <span
+        aria-label="Estado da paciência"
+        aria-live="polite"
+        className="sr-only"
+        role="status"
+      >
+        {clampedValue === 0 ? "A paciência do lead acabou." : ""}
+      </span>
     </div>
   );
 }
