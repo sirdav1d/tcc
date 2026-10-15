@@ -59,5 +59,5 @@ estão documentados em `docs/design-system.md`.
 - Simulação de chat e CRM simulado.
 - Nível, progressão e estado de boss fight.
 - Barra de paciência e retomada orientada.
-- Gaps de competência, analytics e validação TAM.
+- Gaps de competência, analytics e evidências acadêmicas de treino.
 - Isolamento multi-tenant, telemetria xAPI-SG e export acadêmico.

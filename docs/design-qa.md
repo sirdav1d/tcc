@@ -2,6 +2,37 @@
 
 **final result: passed**
 
+## Ajustes da arena de 15/10/2026
+
+- Painéis alinhados pelo topo: o painel lateral ocupa a altura do conteúdo,
+  sem acompanhar os 680px mínimos do chat.
+- Títulos usam Inter Tight; a arena mantém um único `h1`, com o título do
+  nível em `h2`. Seletores, textarea e campos do CRM usam os componentes
+  compartilhados do design system.
+- O nome do boss aparece somente na fase `boss`; nas demais fases, o painel
+  apresenta a fase atual.
+- Colunas e mensagens podem encolher e quebrar conteúdo longo. A largura
+  mínima fixa do body foi removida para evitar overflow em 320px com scrollbar.
+  Navegação compacta até tablet mantém os três destinos visíveis.
+
+Inspeção no navegador da arena autenticada em Nível 1 / Simulação: 320, 390,
+768, 1024 e 1440px, sem overflow horizontal da página ou da navegação.
+Em 1440px, o painel lateral mede 280 × 328px e o chat, 948 × 680px.
+Fontes confirmadas por estilos computados. O seletor de níveis abre dentro
+da tela em 320px; abrir e fechar a lista preservou a jornada.
+
+Capturas locais em `.codex/design-qa/arena-320.jpg`, `arena-mobile.jpg` e
+`arena-desktop.jpg`. A aba original e seu rascunho foram preservados.
+
+Validação: lint, TypeScript e build; 356 testes unitários em 57 arquivos e
+6 cenários E2E de demonstração. Os testes dos seletores cobrem teclado,
+persistência bem-sucedida e falha sem alteração da seleção. A suíte
+autenticada que grava no Supabase não foi executada; CRM de níveis 4 e 5
+foi coberto pelos testes unitários, sem inspeção visual desses estados.
+Nenhuma mensagem foi enviada, nenhum dado remoto foi alterado e o `.env`
+foi preservado. As correções funcionais do plano de remediação permanecem
+fora desta entrega visual.
+
 ## Refinamento de 14/10/2026
 
 O refinamento atual aplica header fixo, menos texto, ilustrações originais,
@@ -23,8 +54,7 @@ esta seção descreve a implementação atual.
 - Ícones computados: `#646463` em claro/amarelo e `#c6c6c1` em carvão.
   Ícones do link atual e de CTAs amarelos usam o cinza escuro.
 - Landing e acesso têm copy reduzida; instruções, formulários e avaliação
-  acadêmica permanecem funcionais. O texto das perguntas TAM só recebeu
-  espaços inquebráveis para preservar as palavras finais na mesma linha.
+  acadêmica permanecem funcionais.
 
 ### Quebras e responsividade
 
@@ -37,13 +67,11 @@ descrições e listas de dados, combinada com capturas do navegador:
 | Acesso | 320, 390, 768, 1024, 1440px | Sem palavra órfã final ou overflow da página |
 | Dashboard | 320, 390, 768, 1024, 1440px | Sem palavra órfã final ou overflow da página |
 | Configuração | 320, 390, 768, 1024, 1440px | Sem palavra órfã final ou overflow da página |
-| TAM | 320, 390, 768, 1024, 1440px | Sem palavra órfã final ou overflow da página |
 | Onboarding inicial | 320px | Ilustração e controles visíveis; sem palavra órfã final |
 
 Correções motivadas pela inspeção: escala do hero em 320px, duas linhas
 estáveis no header público, reserva maior para navegação interna mobile,
-grade do dashboard com menos colunas em tablet e união das palavras finais
-nas perguntas TAM. Conteúdo dinâmico mantém `text-wrap: pretty`; textos de
+grade do dashboard com menos colunas em tablet. Conteúdo dinâmico mantém `text-wrap: pretty`; textos de
 usuários e payloads não são modificados para fins de layout.
 
 ### Capturas e validação
@@ -51,7 +79,7 @@ usuários e payloads não são modificados para fins de layout.
 Capturas atuais em `.codex/design-qa/`, ignoradas pelo Git:
 `refinement-desktop.png`, `refinement-desktop-full.png`,
 `refinement-mobile.png`, `refinement-evidence-desktop.png`,
-`refinement-config-mobile.png`, `refinement-tam-mobile.png` e
+`refinement-config-mobile.png` e
 `refinement-auth-mobile.png`.
 
 - Lint, TypeScript e build passaram após os ajustes finais.

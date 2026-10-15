@@ -5,11 +5,9 @@ import {
 } from "@/helpers/academic/export";
 import {
   mapAnalyticsSourceRows,
-  mapTamSourceRows,
   type AiUsageSourceRow,
   type JourneySourceRow,
   type SessionSourceRow,
-  type TamSourceRow,
   type TelemetrySourceRow,
 } from "@/helpers/analytics/source-rows";
 import { buildLiveAnalyticsSnapshot, emptyAnalytics } from "@/helpers/analytics/snapshot";
@@ -32,7 +30,7 @@ export async function getAcademicEvidenceForActor(actor: CurrentActor, range?: A
       tenantId: actor.tenant.id,
       generatedAt: new Date().toISOString(),
       telemetry: demoTelemetry.map((record) => ({ ...record, tenantId: actor.tenant.id })),
-      aiUsage: [], journeys: [], sessions: [], tamResponses: [],
+      aiUsage: [], journeys: [], sessions: [],
     });
   }
   const rows = await loadTenantRows(actor.tenant.id, range, 2000, true);
@@ -40,7 +38,6 @@ export async function getAcademicEvidenceForActor(actor: CurrentActor, range?: A
     tenantId: actor.tenant.id,
     generatedAt: new Date().toISOString(),
     ...mapAnalyticsSourceRows(rows),
-    tamResponses: mapTamSourceRows(rows.tamResponses),
   });
 }
 
@@ -79,38 +76,27 @@ async function loadTenantRows(
     range,
     limit
   );
-  const tamResponses = includeAcademicEvidence
-    ? queryTenantRows<TamSourceRow>(
-        supabase,
-        "tam_responses",
-        "id, tenant_id, user_id, perceived_usefulness, perceived_ease_of_use, behavioral_intention, comments, created_at",
-        tenantId,
-        "created_at",
-        range,
-        limit
-      )
-    : Promise.resolve({ data: [] as TamSourceRow[], error: null });
-  const [telemetryResult, aiUsageResult, journeys, sessionsResult, tamResult] = await Promise.all([
+  const [telemetryResult, aiUsageResult, journeys, sessionsResult] = await Promise.all([
     telemetry, aiUsage,
     supabase
       .from("user_journey")
       .select("user_id, current_level, completed_levels")
       .eq("tenant_id", tenantId)
       .returns<JourneySourceRow[]>(),
-    sessions, tamResponses,
+    sessions,
   ]);
-  for (const result of [telemetryResult, aiUsageResult, journeys, sessionsResult, tamResult]) {
+  for (const result of [telemetryResult, aiUsageResult, journeys, sessionsResult]) {
     if (result.error) throw new Error(result.error.message);
   }
   return {
     telemetry: telemetryResult.data ?? [], aiUsage: aiUsageResult.data ?? [],
-    journeys: journeys.data ?? [], sessions: sessionsResult.data ?? [], tamResponses: tamResult.data ?? [],
+    journeys: journeys.data ?? [], sessions: sessionsResult.data ?? [],
   };
 }
 
 function queryTenantRows<T>(
   supabase: Awaited<ReturnType<typeof createServerSupabaseClient>>,
-  table: "telemetry_xapi" | "ai_usage" | "simulation_sessions" | "tam_responses",
+  table: "telemetry_xapi" | "ai_usage" | "simulation_sessions",
   columns: string,
   tenantId: string,
   dateColumn: string,

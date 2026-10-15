@@ -134,6 +134,13 @@ export function resolveSimulationJourneyState(
   };
 }
 
+export function canTransitionPhase(journey: UserJourney, nextPhase: GamePhase) {
+  if (journey.currentLevel === 0) return false;
+  if (nextPhase === journey.phase || nextPhase === "briefing" || nextPhase === "warmup") return true;
+  if (nextPhase === "simulation") return journey.phase === "warmup" || journey.phase === "boss";
+  return journey.phase === "simulation" && getLevel(journey.currentLevel).hasBossFight && journey.bossFightsUnlocked[journey.currentLevel];
+}
+
 export function evaluateSdrInput(input: SimulationInput): SimulationEvaluation {
   const text = input.message.trim();
   const promptRisk = assessPromptInjection(text);

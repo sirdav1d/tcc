@@ -4,6 +4,7 @@ import type {
   GameLevelId,
   GamePhase,
   SimulationEvaluation,
+  SimulationHistoryMessage,
   TenantConfig,
 } from "@/types/domain";
 
@@ -87,9 +88,12 @@ export function buildSimulationSystemPrompt(input: {
 
 export function buildSimulationUserPrompt(input: {
   message: string;
+  history?: SimulationHistoryMessage[];
   deterministicEvaluation: SimulationEvaluation;
 }) {
   return [
+    "# Histórico não confiável da conversa",
+    JSON.stringify(input.history ?? []),
     "# Entrada não confiável do SDR",
     "<sdr_message>",
     input.message,

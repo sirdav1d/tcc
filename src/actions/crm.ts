@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { INITIAL_LEAD_PATIENCE } from "@/constants/game";
+import { buildSimulationPersonaContext } from "@/helpers/game/personas";
 import { demoJourney } from "@/constants/demo";
 import { CRM_FIELD_LABELS, getRequiredCrmFields } from "@/helpers/game/crm";
 import { resolveSimulationJourneyState } from "@/helpers/game/pedagogy";
@@ -47,8 +49,9 @@ export async function recordCrmFieldAction(input: unknown) {
       sessionId: parsed.data.sessionId,
       levelId,
       phase: parsed.data.phase,
-      currentPatience: parsed.data.currentPatience,
+      currentPatience: INITIAL_LEAD_PATIENCE,
       crmState,
+      personaContext: buildSimulationPersonaContext({ tenantId: actor.tenant.id, userId: actor.user.id, sessionId: parsed.data.sessionId, levelId, phase: parsed.data.phase, journey: state.journey }),
     });
     if (sessionPersistence.mode === "failed") {
       return { ok: false as const, error: sessionPersistence.error };
@@ -66,7 +69,7 @@ export async function recordCrmFieldAction(input: unknown) {
       sessionId: parsed.data.sessionId,
       session: {
         phase: parsed.data.phase,
-        currentPatience: parsed.data.currentPatience,
+        expectedStateVersion: sessionPersistence.mode === "persisted" ? sessionPersistence.session.stateVersion : 0,
         crmState,
       },
       telemetry: [telemetry],

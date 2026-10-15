@@ -193,7 +193,7 @@ describe("useSimulationStream", () => {
     fireEvent.click(screen.getByRole("button", { name: "Limpar primeira" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
 
-    expect(screen.getByLabelText("estado controlador").textContent).toBe("streaming");
+    expect(screen.getByLabelText("estado controlador").textContent).toBe("interrupted");
     expect(screen.getByLabelText("cancelamento").textContent).toBe("false:true");
   });
 });

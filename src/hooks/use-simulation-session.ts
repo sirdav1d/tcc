@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type SetStateAction } from "react";
 import { INITIAL_LEAD_PATIENCE } from "@/constants/game";
 import type { CrmState, GameLevelId, GamePhase, UserJourney } from "@/types/domain";
 import type { ChatMessage } from "@/types/simulation-ui";
@@ -30,13 +30,25 @@ export function useSimulationSession(initialJourney: UserJourney) {
   const [journey, setJourney] = useState<UserJourney>(initialArenaJourney);
   const [levelId, setLevelId] = useState<GameLevelId>(initialArenaJourney.currentLevel);
   const [phase, setPhase] = useState<GamePhase>(initialArenaJourney.phase);
-  const [crm, setCrm] = useState<CrmState>(initialCrm);
+  const [crm, setCrmState] = useState<CrmState>(initialCrm);
   const [lastCrmTelemetry, setLastCrmTelemetry] = useState<Record<string, string>>({});
   const [feedback, setFeedback] = useState("Execute o método do nível e preserve a paciência do lead.");
   const [input, setInput] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([introMessage]);
   const [patience, setPatience] = useState(INITIAL_LEAD_PATIENCE);
   const [sessionId, setSessionId] = useState("");
+  const crmRef = useRef(crm);
+  const journeyRef = useRef(initialArenaJourney);
+
+  function setCrm(update: SetStateAction<CrmState>) {
+    const next = typeof update === "function" ? update(crmRef.current) : update;
+    crmRef.current = next;
+    setCrmState(next);
+  }
+
+  function getCurrentCrm() { return crmRef.current; }
+  function getCurrentJourney() { return journeyRef.current; }
+
 
   function getOrCreateSessionId() {
     if (!sessionIdRef.current) {
@@ -88,6 +100,7 @@ export function useSimulationSession(initialJourney: UserJourney) {
 
     sessionIdRef.current = nextSessionId;
     setSessionId(nextSessionId);
+    journeyRef.current = arenaJourney;
     setJourney(arenaJourney);
     setLevelId(arenaJourney.currentLevel);
     setPhase(arenaJourney.phase);
@@ -109,6 +122,7 @@ export function useSimulationSession(initialJourney: UserJourney) {
 
   function applyJourney(nextJourney: UserJourney) {
     const arenaJourney = normalizeArenaJourney(nextJourney);
+    journeyRef.current = arenaJourney;
     setJourney(arenaJourney);
     setLevelId(arenaJourney.currentLevel);
     setPhase(arenaJourney.phase);
@@ -123,6 +137,8 @@ export function useSimulationSession(initialJourney: UserJourney) {
     crm,
     feedback,
     getOrCreateSessionId,
+    getCurrentCrm,
+    getCurrentJourney,
     input,
     journey,
     lastCrmTelemetry,

@@ -1,10 +1,21 @@
 "use client";
 
+import { useId, useState } from "react";
 import { ArrowUp, ClipboardList, RotateCcw, Square, Swords } from "lucide-react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { PatienceBar } from "@/components/simulation/patience-bar";
 import { SimulationBriefing } from "@/components/simulation/simulation-briefing";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { getCrmFieldLabel } from "@/helpers/game/crm";
 import { getPhaseLabel, LEVELS } from "@/helpers/game/levels";
 import type {
@@ -31,12 +42,18 @@ type SidebarModel = {
 
 export function SimulationSidebar({ model }: { model: SidebarModel }) {
   return (
-    <aside className="rounded-lg border bg-card p-5">
+    <aside className="min-w-0 rounded-lg border bg-card p-5">
       <div className="mb-5">
-        <p className="text-sm text-muted-foreground">Lead virtual</p>
-        <p className="font-semibold">{model.level.boss?.title ?? "Sandbox"}</p>
+        <p className="text-sm text-muted-foreground">
+          {model.phase === "boss" ? "Boss fight" : "Lead virtual"}
+        </p>
+        <p className="font-heading font-semibold">
+          {model.phase === "boss"
+            ? model.level.boss?.title ?? model.level.title
+            : getPhaseLabel(model.phase)}
+        </p>
       </div>
-      <PatienceBar value={model.patience} />
+      {model.phase === "simulation" || model.phase === "boss" ? <PatienceBar value={model.patience} /> : null}
 
       <div className="mt-6 grid gap-3">
         {model.canEditJourney ? (
@@ -57,43 +74,53 @@ export function SimulationSidebar({ model }: { model: SidebarModel }) {
 }
 
 function EditableJourneyControls({ model }: { model: SidebarModel }) {
+  const id = useId();
+
   return (
     <>
-      <label className="grid gap-2 text-sm font-medium">
-        Nível
-        <select
-          className="h-10 rounded-md border bg-background px-3"
+      <div className="grid gap-2 text-sm font-medium">
+        <label htmlFor={`${id}-level`}>Nível</label>
+        <Select
           disabled={model.isBusy}
-          onChange={(event) => {
-            model.onLevelChange(Number(event.target.value) as GameLevelId);
-          }}
-          value={model.levelId}
+          onValueChange={(value) => model.onLevelChange(Number(value) as GameLevelId)}
+          value={String(model.levelId)}
         >
-          {Object.values(LEVELS)
-            .filter((item) => item.id > 0)
-            .map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.title}
-              </option>
-            ))}
-        </select>
-      </label>
-      <label className="grid gap-2 text-sm font-medium">
-        Fase
-        <select
-          className="h-10 rounded-md border bg-background px-3"
+          <SelectTrigger className="w-full" id={`${id}-level`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent position="popper">
+            <SelectGroup>
+              {Object.values(LEVELS)
+                .filter((item) => item.id > 0)
+                .map((item) => (
+                  <SelectItem key={item.id} value={String(item.id)}>
+                    {item.title}
+                  </SelectItem>
+                ))}
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="grid gap-2 text-sm font-medium">
+        <label htmlFor={`${id}-phase`}>Fase</label>
+        <Select
           disabled={model.isBusy}
-          onChange={(event) => {
-            model.onPhaseChange(event.target.value as GamePhase);
-          }}
+          onValueChange={(value) => model.onPhaseChange(value as GamePhase)}
           value={model.phase}
         >
-          <option value="briefing">Briefing</option>
-          <option value="warmup">Aquecimento</option>
-          <option value="simulation">Simulação</option>
-          <option value="boss">Boss fight</option>
-        </select>
-      </label>
+          <SelectTrigger className="w-full" id={`${id}-phase`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent position="popper">
+            <SelectGroup>
+              <SelectItem value="briefing">Briefing</SelectItem>
+              <SelectItem value="warmup">Aquecimento</SelectItem>
+              <SelectItem value="simulation">Simulação</SelectItem>
+              <SelectItem value="boss">Boss fight</SelectItem>
+            </SelectGroup>
+          </SelectContent>
+        </Select>
+      </div>
     </>
   );
 }
@@ -113,8 +140,29 @@ function ReadonlyJourneyControls({ model }: { model: SidebarModel }) {
           {getPhaseLabel(model.phase)}
         </div>
       </div>
+      <JourneyPhaseActions model={model} />
     </>
   );
+}
+
+function JourneyPhaseActions({ model }: { model: SidebarModel }) {
+  const next = model.phase === "briefing" ? "warmup" : model.phase === "warmup" ? "simulation" : "boss";
+  const label = next === "warmup" ? "Iniciar aquecimento" : next === "simulation" ? "Iniciar simulação" : "Enfrentar boss";
+  return <>
+    {model.phase !== "boss" ? <Button disabled={model.isBusy || (next === "boss" && !model.journey.bossFightsUnlocked[model.levelId])} onClick={() => model.onPhaseChange(next)} type="button">{label}</Button> : null}
+    {model.phase !== "briefing" ? <Button disabled={model.isBusy} onClick={() => model.onPhaseChange("briefing")} type="button" variant="ghost">Revisar briefing</Button> : null}
+  </>;
+}
+
+function GuidedWarmup({ level }: { level: LevelDefinition }) {
+  const [answers, setAnswers] = useState<Record<number, string>>({});
+  return <div className="grid gap-5">
+    {level.warmup.map((exercise, index) => <label className="grid gap-2 text-sm font-medium" key={exercise}>
+      {exercise}
+      <Textarea onChange={(event) => setAnswers((current) => ({ ...current, [index]: event.target.value }))} value={answers[index] ?? ""} />
+    </label>)}
+    <p className="text-sm text-muted-foreground">{level.briefing?.expectedBehavior}</p>
+  </div>;
 }
 
 type ChatModel = {
@@ -136,10 +184,10 @@ export function SimulationChat({ model }: { model: ChatModel }) {
   const sendDisabled = (!model.isStreaming && !model.input.trim()) || model.bossLocked;
 
   return (
-    <section className="flex min-h-[680px] flex-col rounded-lg border bg-card">
+    <section className="flex min-h-[680px] min-w-0 flex-col rounded-lg border bg-card">
       <div className="border-b p-5">
         <p className="text-sm text-muted-foreground">{model.level.focus}</p>
-        <h1 className="text-xl font-semibold">{model.level.title}</h1>
+        <h2 className="font-heading text-xl font-semibold tracking-tight">{model.level.title}</h2>
       </div>
       <div className="flex-1 space-y-4 overflow-y-auto p-5">
         {model.phase === "briefing" && model.level.briefing ? (
@@ -148,16 +196,17 @@ export function SimulationChat({ model }: { model: ChatModel }) {
             objective={model.level.objective}
           />
         ) : null}
-        {model.messages.map((message) => (
+        {model.phase === "warmup" ? <GuidedWarmup key={model.level.id} level={model.level} /> : null}
+        {model.phase !== "warmup" && model.messages.map((message) => (
           <ChatMessageBubble key={message.id} message={message} />
         ))}
       </div>
-      <div className="border-t p-4">
+      {model.phase === "simulation" || model.phase === "boss" ? <div className="border-t p-4">
         <div className="mb-3 rounded-md bg-muted p-3 text-sm">{model.feedback}</div>
         <StreamFeedback state={model.streamState} />
         <div className="flex gap-2">
-          <textarea
-            className="min-h-16 flex-1 rounded-md border bg-background p-3 text-sm outline-none ring-ring/40 focus:ring-2"
+          <Textarea
+            className="min-w-0 flex-1"
             disabled={model.isBusy || model.bossLocked}
             onChange={(event) => model.onInputChange(event.target.value)}
             onKeyDown={(event) => {
@@ -170,7 +219,7 @@ export function SimulationChat({ model }: { model: ChatModel }) {
           />
           <Button
             aria-label={model.isStreaming ? "Interromper resposta" : "Enviar mensagem"}
-            className="h-16 w-16"
+            className="size-16"
             disabled={sendDisabled}
             onClick={model.isStreaming ? model.onCancel : model.onSubmit}
             type="button"
@@ -183,7 +232,7 @@ export function SimulationChat({ model }: { model: ChatModel }) {
             )}
           </Button>
         </div>
-      </div>
+      </div> : null}
     </section>
   );
 }
@@ -191,8 +240,8 @@ export function SimulationChat({ model }: { model: ChatModel }) {
 function ChatMessageBubble({ message }: { message: ChatMessage }) {
   const className =
     message.role === "user"
-      ? "ml-auto max-w-[78%] rounded-md bg-primary p-3 text-sm text-primary-foreground"
-      : "max-w-[82%] rounded-md bg-background p-3 text-sm";
+      ? "ml-auto max-w-[78%] rounded-md bg-primary p-3 text-sm text-primary-foreground [overflow-wrap:anywhere]"
+      : "max-w-[82%] rounded-md bg-background p-3 text-sm [overflow-wrap:anywhere]";
 
   return (
     <div className={className}>
@@ -230,10 +279,10 @@ type CrmModel = {
 
 export function SimulationCrm({ model }: { model: CrmModel }) {
   return (
-    <aside className="rounded-lg border bg-card p-5">
+    <aside className="min-w-0 rounded-lg border bg-card p-5">
       <div className="mb-4 flex items-center gap-2">
         <ClipboardList className="size-5 text-muted-foreground" />
-        <h2 className="font-semibold">CRM simulado</h2>
+        <h2 className="font-heading font-semibold">CRM simulado</h2>
       </div>
       <div className="grid gap-3">
         {Object.entries(model.crm).map(([key, value]) => {
@@ -242,8 +291,7 @@ export function SimulationCrm({ model }: { model: CrmModel }) {
           return (
             <label className="grid gap-1 text-sm font-medium" key={key}>
               {getCrmFieldLabel(key)}
-              <input
-                className="h-9 rounded-md border bg-background px-3 text-sm"
+              <Input
                 onBlur={(event) => model.onFieldBlur(field, event.target.value)}
                 onChange={(event) => model.onFieldChange(field, event.target.value)}
                 type={key === "scheduledAt" ? "datetime-local" : "text"}

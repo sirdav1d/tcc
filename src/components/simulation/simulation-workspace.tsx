@@ -1,6 +1,7 @@
 "use client";
 
-import { useTransition } from "react";
+import { useRef, useTransition } from "react";
+import { MAX_SIMULATION_HISTORY_MESSAGES } from "@/constants/game";
 import { recordCrmFieldAction } from "@/actions/crm";
 import { setPhaseAction } from "@/actions/game";
 import {
@@ -16,6 +17,7 @@ import type {
   GameLevelId,
   GamePhase,
   SimulationEvaluation,
+  SimulationHistoryMessage,
   UserRole,
   UserJourney,
 } from "@/types/domain";
@@ -23,6 +25,7 @@ import type {
 type FinalPayload = {
   evaluation: SimulationEvaluation;
   journey: UserJourney;
+  sessionStatus?: "active" | "completed" | "game_over";
 };
 
 type SimulationWorkspaceProps = {
@@ -38,6 +41,8 @@ export function SimulationWorkspace({
 }: SimulationWorkspaceProps) {
   const session = useSimulationSession(initialJourney);
   const [isPending, startTransition] = useTransition();
+  const queuedCrm = useRef(new Map<keyof CrmState, string>());
+  const crmFlush = useRef<Promise<boolean> | null>(null);
   const stream = useSimulationStream<FinalPayload>({
     onError: (message) => {
       session.setFeedback(message);
@@ -48,7 +53,10 @@ export function SimulationWorkspace({
       session.setPatience(payload.evaluation.currentPatience);
       session.setFeedback(payload.evaluation.feedback);
       session.applyJourney(payload.journey);
-      session.clearSessionId();
+      if (payload.sessionStatus && payload.sessionStatus !== "active") {
+        session.startNewAttempt(payload.journey, payload.evaluation.feedback);
+        session.setCrm((current) => ({ ...current, ...Object.fromEntries(queuedCrm.current) }));
+      }
     },
     onReplace: session.replaceStreamingMessage,
     onToken: session.appendStreamingToken,
@@ -67,23 +75,28 @@ export function SimulationWorkspace({
     session.setInput("");
     session.appendUserMessage(message);
     const controller = stream.start();
-    startTransition(() =>
-      runSimulationRequest({
+    startTransition(async () => {
+      if (!await flushCrmQueue()) { stream.cancel(); return; }
+      await runSimulationRequest({
         controller,
         crm: session.crm,
-        currentPatience: session.patience,
+        currentPatience: demoMode ? session.patience : undefined,
         journey: session.journey,
         levelId: session.levelId,
         message,
         phase: session.phase,
         sessionId: activeSessionId,
+        turnId: crypto.randomUUID(),
+        history: demoMode ? session.messages.filter((item) => item.id !== "intro" && item.id !== "streaming").slice(-MAX_SIMULATION_HISTORY_MESSAGES).map(({ role, content }) => ({ role, content })) : undefined,
         stream,
-      })
-    );
+      });
+      await flushCrmQueue();
+    });
   }
 
   function startLevelAttempt(nextJourney: UserJourney) {
     stream.cancel();
+    queuedCrm.current.clear();
     const nextLevel = LEVELS[nextJourney.currentLevel];
     session.startNewAttempt(
       nextJourney,
@@ -125,7 +138,7 @@ export function SimulationWorkspace({
 
   function changePhase(nextPhase: GamePhase) {
     if (demoMode) {
-      session.setPhase(nextPhase);
+      startLevelAttempt({ ...session.journey, phase: nextPhase });
       return;
     }
 
@@ -141,8 +154,9 @@ export function SimulationWorkspace({
         return;
       }
 
-      session.applyJourney(result.journey);
-      session.setFeedback(`Fase atualizada para ${getPhaseLabel(nextPhase)}.`);
+      stream.cancel();
+      queuedCrm.current.clear();
+      session.startNewAttempt(result.journey, `Fase atualizada para ${getPhaseLabel(nextPhase)}.`);
     });
   }
 
@@ -151,42 +165,44 @@ export function SimulationWorkspace({
   }
 
   function blurCrmField(field: keyof CrmState, value: string) {
-    const nextCrm = { ...session.crm, [field]: value };
-    if (!shouldRecordCrmTelemetry({
-      field,
-      isBusy,
-      lastTelemetry: session.lastCrmTelemetry,
-      levelId: session.levelId,
-      levelRequiresCrm: level.crmRequired,
-      sessionId: session.sessionId,
-      value,
-    })) return;
+    if (!level.crmRequired || (session.phase !== "simulation" && session.phase !== "boss")) return;
+    const activeSessionId = session.getOrCreateSessionId();
+    if (!shouldRecordCrmTelemetry({ field, isBusy: false, lastTelemetry: session.lastCrmTelemetry,
+      levelId: session.levelId, levelRequiresCrm: true, sessionId: activeSessionId, value })) return;
+    queuedCrm.current.set(field, value);
+    if (!isBusy) startTransition(async () => { await flushCrmQueue(); });
+  }
 
-    startTransition(async () => {
+  function flushCrmQueue(): Promise<boolean> {
+    if (crmFlush.current) return crmFlush.current;
+    const pending = persistCrmQueue();
+    crmFlush.current = pending;
+    void pending.finally(() => { crmFlush.current = null; });
+    return pending;
+  }
+
+  async function persistCrmQueue() {
+    const currentJourney = session.getCurrentJourney();
+    if (currentJourney.phase !== "simulation" && currentJourney.phase !== "boss") return true;
+    const activeSessionId = session.getOrCreateSessionId();
+    for (const [field, value] of queuedCrm.current) {
       const result = await recordCrmFieldAction({
-        sessionId: session.sessionId,
-        levelId: session.levelId,
-        phase: session.phase,
-        currentPatience: session.patience,
-        field,
-        valueLength: value.trim().length,
-        crmState: nextCrm,
+        sessionId: activeSessionId,
+        levelId: currentJourney.currentLevel,
+        phase: currentJourney.phase,
+        field, valueLength: value.trim().length,
+        crmState: session.getCurrentCrm(),
       });
-
-      if (!result.ok) {
-        session.setFeedback(result.error);
-        return;
-      }
-
-      session.setLastCrmTelemetry((current) => ({
-        ...current,
-        [getTelemetryKey(session.sessionId, field)]: value.trim(),
-      }));
-    });
+      if (!result.ok) { session.setFeedback(result.error); return false; }
+      session.setLastCrmTelemetry((current) => ({ ...current, [getTelemetryKey(activeSessionId, field)]: value.trim() }));
+      if (queuedCrm.current.get(field) === value) queuedCrm.current.delete(field);
+    }
+    return true;
   }
 
   function restartSession() {
     stream.cancel();
+    queuedCrm.current.clear();
     session.restartSession();
   }
 
@@ -194,8 +210,8 @@ export function SimulationWorkspace({
     <div
       className={
         level.crmRequired
-          ? "grid gap-5 xl:grid-cols-[280px_1fr_340px]"
-          : "grid gap-5 xl:grid-cols-[280px_minmax(0,1fr)]"
+          ? "grid min-w-0 items-start gap-5 xl:grid-cols-[280px_minmax(0,1fr)_340px]"
+          : "grid min-w-0 items-start gap-5 xl:grid-cols-[280px_minmax(0,1fr)]"
       }
     >
       <SimulationSidebar
@@ -254,16 +270,20 @@ async function runSimulationRequest({
   message,
   phase,
   sessionId,
+  turnId,
+  history,
   stream,
 }: {
   controller: AbortController;
   crm: CrmState;
-  currentPatience: number;
+  currentPatience?: number;
   journey: UserJourney;
   levelId: GameLevelId;
   message: string;
   phase: GamePhase;
   sessionId: string;
+  turnId: string;
+  history?: SimulationHistoryMessage[];
   stream: ReturnType<typeof useSimulationStream<FinalPayload>>;
 }) {
   try {
@@ -276,12 +296,15 @@ async function runSimulationRequest({
         levelId,
         phase,
         sessionId,
+        turnId,
+        history,
         currentPatience,
         journey,
         crmState: crm,
       }),
     });
 
+    if (!stream.isCurrentController(controller)) return;
     if (!response.ok) {
       stream.failStream(await readResponseError(response));
       return;
@@ -292,6 +315,7 @@ async function runSimulationRequest({
       stream.failStream("A resposta foi interrompida antes da avaliacao final.", "interrupted");
     }
   } catch (error) {
+    if (!stream.isCurrentController(controller)) return;
     stream.failStream(
       error instanceof DOMException && error.name === "AbortError"
         ? "Resposta interrompida pelo usuário."

@@ -95,19 +95,21 @@ estruturada exige resposta completa; o SDK adapta essa resposta ao fluxo do simu
 
 ## Supabase
 
-O schema de instalação limpa está consolidado na baseline, seguida por uma
-migration incremental que alinha bancos onde a versão antiga já havia sido
-aplicada:
+O schema de instalação limpa está consolidado na baseline, seguida por
+migrations incrementais de alinhamento, hardening e remoção:
 
 ```text
 supabase/migrations/20260801003737_consolidated_baseline.sql
 supabase/migrations/20260801045440_remove_legacy_billing_and_align_ai_usage.sql
 supabase/migrations/20260811023337_harden_domain_mutations.sql
+supabase/migrations/20261015041546_remove_tam_module.sql
 ```
 
 A baseline cria dois enums e nove tabelas da aplicação, além de índices,
 triggers, políticas RLS e privilégios mínimos. O cadastro provisiona um tenant
-gratuito e o primeiro usuário como `admin`. O RPC `record_ai_usage` registra
+gratuito e o primeiro usuário como `admin`. Após todas as migrations, permanecem
+oito tabelas: a última remove o questionário de aceitação tecnológica e seus registros. A migration de remoção ainda precisa
+ser aplicada ao banco hospedado. O RPC `record_ai_usage` registra
 provider, modelo, tokens, TTFB e custo técnico estimado sem limitar simulações.
 
 A migration incremental remove tabelas, colunas, enum e funções remanescentes
@@ -182,7 +184,7 @@ npm run build
 
 `test:e2e` valida a landing em desktop e mobile no modo demo isolado.
 `test:authenticated` usa a interface contra o Supabase real para validar
-autenticação, configuração do tenant, TAM, Nível 0 sem IA, CRM, loop anti-chute,
+autenticação, configuração do tenant, Nível 0 sem IA, CRM, loop anti-chute,
 uso técnico de IA e export acadêmico. Ele observa apenas o SSE da simulação como
 contrato HTTP interno e força o fallback determinístico para não chamar
 provedores externos. `test:coverage` gera `coverage/coverage-final.json`, usado
@@ -195,5 +197,4 @@ como entrada da análise Fallow.
 - `/dashboard`: analytics gerencial
 - `/dashboard/configuracao`: configuração comercial do tenant
 - `/sdr`: simulador com chat, paciência, CRM e boss fights
-- `/validacao-tam`: questionário acadêmico TAM
 - `/api/admin/exports/academic?format=json|csv`: export acadêmico protegido

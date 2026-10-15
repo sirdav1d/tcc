@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { AppShell } from "@/components/layout/app-shell";
 
@@ -27,9 +27,7 @@ describe("AppShell", () => {
     expect(screen.getByRole("link", { name: "Simulador" }).getAttribute("href")).toBe(
       "/sdr",
     );
-    expect(screen.getByRole("link", { name: "Validação" }).getAttribute("href")).toBe(
-      "/validacao-tam",
-    );
+    expect(within(screen.getByRole("navigation")).getAllByRole("link")).toHaveLength(3);
     expect(
       screen.getByRole("link", { name: "Performance" }).getAttribute("aria-current"),
     ).toBe("page");

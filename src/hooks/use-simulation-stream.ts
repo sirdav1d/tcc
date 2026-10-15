@@ -83,6 +83,7 @@ export function useSimulationStream<FinalPayload>(
       return "error" as const;
     }
 
+    const controller = streamControllerRef.current;
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
@@ -90,6 +91,7 @@ export function useSimulationStream<FinalPayload>(
 
     while (terminal === null) {
       const { done, value } = await reader.read();
+      if (controller?.signal.aborted || streamControllerRef.current !== controller) { await reader.cancel(); return "error" as const; }
       if (done) break;
 
       buffer += decoder.decode(value, { stream: true });
@@ -113,7 +115,10 @@ export function useSimulationStream<FinalPayload>(
   }
 
   function cancel() {
-    streamControllerRef.current?.abort();
+    const controller = streamControllerRef.current;
+    streamControllerRef.current = null;
+    controller?.abort();
+    if (controller) failStream("Resposta interrompida pelo usuário.", "interrupted");
   }
 
   function clearController(controller: AbortController) {
@@ -127,6 +132,7 @@ export function useSimulationStream<FinalPayload>(
     clearController,
     failStream,
     readResponse,
+    isCurrentController: (controller: AbortController) => streamControllerRef.current === controller,
     start,
     streamState,
   };

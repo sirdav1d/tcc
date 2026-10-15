@@ -137,7 +137,7 @@ describe("academic analytics exports", () => {
     ]);
   });
 
-  it("exports telemetry, AI usage and TAM rows as normalized CSV", () => {
+  it("exports telemetry and AI usage as normalized CSV", () => {
     const statement = createXapiStatement({
       tenantId: "tenant-demo",
       userId: "user-demo",
@@ -183,26 +183,19 @@ describe("academic analytics exports", () => {
       ],
       journeys: [],
       sessions: [],
-      tamResponses: [
-        {
-          id: "tam-1",
-          tenantId: "tenant-demo",
-          userId: "user-demo",
-          perceivedUsefulness: 5,
-          perceivedEaseOfUse: 4,
-          behavioralIntention: 5,
-          comments: null,
-          createdAt: "2026-06-27T00:00:00.000Z",
-        },
-      ],
     });
 
-    expect(csv).toContain("source_type,tenant_id,user_id");
+    expect(csv.split("\n")[0].split(",")).toEqual([
+      "source_type", "tenant_id", "user_id", "session_id", "level_id", "phase",
+      "event_id", "verb_id", "object_id", "success", "score", "technique", "patience",
+      "patience_delta", "ai_provider", "ai_model", "prompt_tokens", "completion_tokens",
+      "total_tokens", "estimated_cost_usd", "ttfb_ms", "model_latency_ms", "crm_field",
+      "crm_required", "attempt_seed", "persona_name", "persona_mood", "boss_title", "created_at",
+    ]);
     expect(csv).toContain("telemetry_xapi");
     expect(csv).toContain("ai_usage");
     expect(csv).toContain("ai_provider,ai_model,prompt_tokens,completion_tokens,total_tokens");
     expect(csv).toContain("groq,llama-3.3-70b-versatile,120,48,168");
-    expect(csv).toContain("tam_response");
     expect(csv).toContain("filled-crm-field");
     expect(csv).not.toContain("rawValue");
   });
@@ -242,7 +235,6 @@ describe("academic analytics exports", () => {
           startedAt: "2026-06-26T00:00:00.000Z",
         },
       ],
-      tamResponses: [],
     });
 
     expect(csv).toContain("simulation_session,tenant-demo,user-demo,,2,boss");
@@ -258,7 +250,6 @@ describe("academic analytics exports", () => {
       aiUsage: [],
       journeys: [],
       sessions: [],
-      tamResponses: [],
     });
 
     expect(csv.trimEnd().split("\n")).toHaveLength(1);
@@ -328,18 +319,6 @@ describe("academic analytics exports", () => {
           startedAt: "2026-06-27T00:00:00.000Z",
         },
       ],
-      tamResponses: [
-        {
-          id: "tam-optional",
-          tenantId: "tenant-demo",
-          userId: null,
-          perceivedUsefulness: 0,
-          perceivedEaseOfUse: 0,
-          behavioralIntention: 0,
-          comments: null,
-          createdAt: "2026-06-27T00:00:00.000Z",
-        },
-      ],
     });
 
     expect(csv).toContain("tenant-fallback,user-fallback,session-fallback");
@@ -350,7 +329,6 @@ describe("academic analytics exports", () => {
     );
     expect(csv).toContain("ai_usage,tenant-demo,,,");
     expect(csv).toContain("simulation_session,tenant-demo,user-fallback,,0,warmup");
-    expect(csv).toContain("tam_response,tenant-demo,,,,,tam-optional");
   });
 });
 
@@ -423,7 +401,6 @@ function mockAcademicExportRoute() {
     aiUsage: [],
     journeys: [],
     sessions: [],
-    tamResponses: [],
   };
   const getAcademicEvidenceForActor = vi.fn().mockResolvedValue(evidence);
 

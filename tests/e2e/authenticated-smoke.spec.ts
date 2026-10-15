@@ -88,28 +88,6 @@ test.describe.serial("Authenticated Supabase smoke", () => {
     expect(Number(config.average_ticket)).toBe(42000);
   });
 
-  test("records TAM response for the authenticated tenant", async ({ page }) => {
-    await signInAsLocalAdmin(page, localAdminCredentials);
-
-    const before = await countRows("tam_responses");
-    await page.goto("/validacao-tam");
-    await expect(page.getByRole("heading", { name: "Questionário TAM" })).toBeVisible();
-
-    await chooseLikert(page, "A plataforma melhora minha capacidade de treinar vendas.", "5");
-    await chooseLikert(page, "A plataforma é fácil de usar durante as simulações.", "4");
-    await chooseLikert(
-      page,
-      "Eu usaria a plataforma como parte recorrente do treinamento.",
-      "5"
-    );
-    await page.getByLabel("Comentários").fill("Smoke autenticado TAM");
-    await page.getByRole("button", { name: /Enviar resposta TAM/ }).click();
-    await expect(page.getByText("Resposta registrada para validação do TCC.")).toBeVisible();
-
-    const after = await countRows("tam_responses");
-    expect(after).toBe(before + 1);
-  });
-
   test("completes authenticated level zero without calling AI", async ({ page }) => {
     await resetUserJourney();
     const aiUsageBefore = await countRows("ai_usage");
@@ -210,15 +188,17 @@ test.describe.serial("Authenticated Supabase smoke", () => {
     await page.goto("/sdr");
 
     await expect(page.getByText("CRM simulado")).toHaveCount(0);
-    await page.getByRole("combobox", { name: "Nível", exact: true }).selectOption("4");
+    await page.getByRole("combobox", { name: "Nível", exact: true }).click();
+    await page.getByRole("option", { name: "Nível 4: O Labirinto", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Nível 4: O Labirinto" })).toBeVisible();
-    await expect(page.getByLabel("Fase")).toHaveValue("briefing");
+    await expect(page.getByRole("combobox", { name: "Fase", exact: true })).toHaveText("Briefing");
     await expect(page.getByText("CRM simulado")).toBeVisible();
     await expect(page.getByRole("region", { name: "Briefing do nível" })).toBeVisible();
 
-    await page.getByRole("combobox", { name: "Nível", exact: true }).selectOption("2");
+    await page.getByRole("combobox", { name: "Nível", exact: true }).click();
+    await page.getByRole("option", { name: "Nível 2: Dor", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Nível 2: Dor" })).toBeVisible();
-    await expect(page.getByLabel("Fase")).toHaveValue("briefing");
+    await expect(page.getByRole("combobox", { name: "Fase", exact: true })).toHaveText("Briefing");
     await expect(page.getByText("CRM simulado")).toHaveCount(0);
     await expect(page.getByText(/A rampagem passa de três meses/)).toBeVisible();
   });
@@ -413,7 +393,8 @@ test.describe.serial("Authenticated Supabase smoke", () => {
 
     await page.goto("/sdr");
     await expect(page.getByRole("heading", { name: "Nível 2: Dor" })).toBeVisible();
-    await page.getByLabel("Fase").selectOption("boss");
+    await page.getByRole("combobox", { name: "Fase", exact: true }).click();
+    await page.getByRole("option", { name: "Boss fight", exact: true }).click();
     await expect(page.getByText("Boss fight bloqueada pela jornada atual.")).toBeVisible();
 
     const recoveryMessage =
@@ -433,7 +414,8 @@ test.describe.serial("Authenticated Supabase smoke", () => {
     expect(secondRecovery.journey.bossFightsUnlocked[2]).toBe(true);
 
     await page.goto("/sdr");
-    await page.getByLabel("Fase").selectOption("boss");
+    await page.getByRole("combobox", { name: "Fase", exact: true }).click();
+    await page.getByRole("option", { name: "Boss fight", exact: true }).click();
     await expect(page.getByText("Fase atualizada para Boss fight.")).toBeVisible();
 
     const finalJourney = await readUserJourneyState();
@@ -472,18 +454,6 @@ test.describe.serial("Authenticated Supabase smoke", () => {
     );
     expect(simulation.evaluation.modelUsed).toBe("deterministic-fallback");
 
-    await page.goto("/validacao-tam");
-    await chooseLikert(page, "A plataforma melhora minha capacidade de treinar vendas.", "5");
-    await chooseLikert(page, "A plataforma é fácil de usar durante as simulações.", "5");
-    await chooseLikert(
-      page,
-      "Eu usaria a plataforma como parte recorrente do treinamento.",
-      "5"
-    );
-    await page.getByLabel("Comentários").fill("Amostra export academico autenticado");
-    await page.getByRole("button", { name: /Enviar resposta TAM/ }).click();
-    await expect(page.getByText("Resposta registrada para validação do TCC.")).toBeVisible();
-
     await page.goto("/dashboard?period=7d");
     await page.getByRole("link", { name: "JSON" }).click();
     const jsonPayload = JSON.parse((await page.locator("body").textContent()) ?? "{}") as {
@@ -491,7 +461,6 @@ test.describe.serial("Authenticated Supabase smoke", () => {
       evidence: {
         aiUsage: Array<{ model: string }>;
         sessions: Array<{ levelId: number; phase: string }>;
-        tamResponses: Array<{ perceivedUsefulness: number }>;
         telemetry: Array<{
           xapiStatement: {
             verb?: { id?: string };
@@ -511,7 +480,6 @@ test.describe.serial("Authenticated Supabase smoke", () => {
     expect(jsonPayload.evidence.sessions.some(
       (row) => row.levelId === 5 && row.phase === "simulation"
     )).toBe(true);
-    expect(jsonPayload.evidence.tamResponses.length).toBeGreaterThan(0);
     expect(JSON.stringify(jsonPayload.evidence)).not.toContain(scheduledAt);
 
     await page.goto("/dashboard?period=7d");
@@ -524,20 +492,11 @@ test.describe.serial("Authenticated Supabase smoke", () => {
     expect(csv).toContain("telemetry_xapi");
     expect(csv).toContain("simulation_session");
     expect(csv).toContain("user_journey");
-    expect(csv).toContain("tam_response");
     expect(csv).toContain("ai_usage");
     expect(csv).toContain("scheduled-closer-meeting");
     expect(csv).not.toContain(scheduledAt);
   });
 });
-
-async function chooseLikert(page: Page, question: string, value: string) {
-  await page
-    .locator("fieldset")
-    .filter({ hasText: question })
-    .getByText(value, { exact: true })
-    .click();
-}
 
 async function resetUserJourney() {
   const { tenantId, userId } = await getTestProfile();
@@ -634,7 +593,7 @@ async function readTenantConfig() {
   return data;
 }
 
-async function countRows(table: "tenant_config_audit" | "tam_responses" | "ai_usage") {
+async function countRows(table: "tenant_config_audit" | "ai_usage") {
   const { tenantId } = await getTestProfile();
   const { count, error } = await adminClient()
     .from(table)

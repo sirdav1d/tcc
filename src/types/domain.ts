@@ -110,6 +110,33 @@ export type CrmState = {
   notes: string;
 };
 
+export type SimulationPersonaContext = {
+  attemptSeed: string;
+  persona: LeadPersona;
+  behaviorDirectives: string[];
+  bossContext?: {
+    title: string;
+    bias: string;
+    failureTrap: string;
+    successSignal: string;
+    antiMemorizationVariable: string;
+  };
+};
+
+export type SimulationHistoryMessage = { role: "user" | "assistant"; content: string };
+
+export type StoredSimulationSession = {
+  id: string;
+  levelId: GameLevelId;
+  phase: GamePhase;
+  status: string;
+  currentPatience: number;
+  stateVersion: number;
+  messageHistory: SimulationHistoryMessage[];
+  crmState: Partial<CrmState>;
+  personaContext?: SimulationPersonaContext;
+};
+
 export type SimulationInput = {
   tenant: Tenant;
   tenantConfig: TenantConfig;
@@ -119,6 +146,7 @@ export type SimulationInput = {
   phase: GamePhase;
   sessionId: string;
   message: string;
+  history?: SimulationHistoryMessage[];
   currentPatience?: number;
   crmState?: Partial<CrmState>;
 };

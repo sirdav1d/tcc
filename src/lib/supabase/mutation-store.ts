@@ -1,3 +1,4 @@
+import { INITIAL_LEAD_PATIENCE } from "@/constants/game";
 import { demoTenantConfig } from "@/constants/demo";
 import type { SimulationPersonaContext } from "@/helpers/game/personas";
 import type { CurrentActor } from "@/lib/auth/current-user";
@@ -8,11 +9,16 @@ import {
   tenantConfigPayloadSchema,
   type TenantConfigPayload,
 } from "@/lib/validation/tenant-config";
-import type { CrmState, GameLevelId, GamePhase, UserJourney } from "@/types/domain";
+import type { CrmState, GameLevelId, GamePhase, StoredSimulationSession, SimulationHistoryMessage, UserJourney } from "@/types/domain";
 
 export type PersistenceResult =
   | { mode: "demo" }
   | { mode: "persisted" }
+  | { mode: "failed"; error: string };
+
+export type SimulationSessionResult =
+  | { mode: "demo" }
+  | { mode: "persisted"; session: StoredSimulationSession }
   | { mode: "failed"; error: string };
 
 type JourneyPayload = Pick<
@@ -33,6 +39,9 @@ type SessionPayload = {
   attemptSeed?: string;
   personaContext?: SimulationPersonaContext;
   completedAt?: string;
+  expectedStateVersion?: number;
+  expectedJourney?: JourneyPayload;
+  messageHistory?: SimulationHistoryMessage[];
 };
 
 export async function updateTenantConfig(actor: CurrentActor, payload: TenantConfigPayload) {
@@ -108,74 +117,49 @@ export async function ensureSimulationSession(
     attemptSeed?: string;
     personaContext?: SimulationPersonaContext;
   }
-): Promise<PersistenceResult> {
+): Promise<SimulationSessionResult> {
   if (actor.demoMode || !hasSupabasePublicEnv()) return { mode: "demo" };
 
-  const { error } = await createAdminSupabaseClient().from("simulation_sessions").upsert(
+  const supabase = createAdminSupabaseClient();
+  const { error } = await supabase.from("simulation_sessions").insert(
     {
       id: input.sessionId,
       tenant_id: actor.tenant.id,
       user_id: actor.user.id,
       level_id: input.levelId,
       phase: input.phase,
-      patience_start: input.currentPatience,
-      patience_current: input.currentPatience,
+      patience_start: INITIAL_LEAD_PATIENCE,
+      patience_current: INITIAL_LEAD_PATIENCE,
       status: "active",
       crm_state: input.crmState ?? {},
-      attempt_seed: input.attemptSeed ?? null,
+      attempt_seed: input.attemptSeed ?? input.personaContext?.attemptSeed ?? null,
       persona_context: input.personaContext ?? {},
-    },
-    { onConflict: "id" }
+    }
   );
-  return error ? { mode: "failed", error: error.message } : { mode: "persisted" };
-}
+  if (error && error.code !== "23505") return { mode: "failed", error: error.message };
 
-export async function persistTamResponse(
-  actor: CurrentActor,
-  input: {
-    perceivedUsefulness: number;
-    perceivedEaseOfUse: number;
-    behavioralIntention: number;
-    comments?: string;
-  }
-) {
-  if (actor.demoMode || !hasSupabasePublicEnv()) {
-    return {
-      mode: "demo" as const,
-      response: {
-        id: crypto.randomUUID(),
-        tenantId: actor.tenant.id,
-        userId: actor.user.id,
-        ...input,
-        createdAt: new Date().toISOString(),
-      },
-    };
-  }
-
-  const { data, error } = await createAdminSupabaseClient()
-    .from("tam_responses")
-    .insert({
-      tenant_id: actor.tenant.id,
-      user_id: actor.user.id,
-      perceived_usefulness: input.perceivedUsefulness,
-      perceived_ease_of_use: input.perceivedEaseOfUse,
-      behavioral_intention: input.behavioralIntention,
-      comments: input.comments,
-    })
-    .select("id, created_at")
-    .single<{ id: string; created_at: string }>();
-
-  if (error) throw new Error(error.message);
-  return {
-    mode: "persisted" as const,
-    response: {
-      id: data.id,
-      tenantId: actor.tenant.id,
-      userId: actor.user.id,
-      ...input,
-      createdAt: data.created_at,
-    },
-  };
+  const existing = await supabase.from("simulation_sessions")
+    .select("id, level_id, phase, status, patience_current, crm_state, state_version, message_history, persona_context")
+    .eq("id", input.sessionId)
+    .eq("tenant_id", actor.tenant.id)
+    .eq("user_id", actor.user.id)
+    .eq("status", "active")
+    .eq("level_id", input.levelId)
+    .eq("phase", input.phase)
+    .maybeSingle();
+  return existing.data && !existing.error
+    ? { mode: "persisted", session: {
+        id: existing.data.id,
+        levelId: existing.data.level_id,
+        phase: existing.data.phase,
+        status: existing.data.status,
+        currentPatience: existing.data.patience_current,
+        crmState: existing.data.crm_state,
+        stateVersion: existing.data.state_version,
+        messageHistory: existing.data.message_history,
+        personaContext: existing.data.persona_context?.attemptSeed ? existing.data.persona_context : undefined,
+      } }
+    : { mode: "failed", error: existing.error?.message ?? "Sessão indisponível para este usuário." };
 }
 
 export async function completeLevelZero(input: {
@@ -267,6 +251,9 @@ function serializeSessionPayload(session: SessionPayload) {
     attempt_seed: session.attemptSeed,
     persona_context: session.personaContext,
     completed_at: session.completedAt,
+    expected_state_version: session.expectedStateVersion,
+    expected_journey: session.expectedJourney && serializeJourneyPayload(session.expectedJourney),
+    message_history: session.messageHistory,
   };
 }
 

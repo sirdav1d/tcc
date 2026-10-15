@@ -1,8 +1,5 @@
 import type { AnalyticsSources } from "@/helpers/analytics/snapshot";
-import type { TamExportRow } from "@/helpers/analytics/source-rows";
 import type { TelemetryRecord } from "@/types/domain";
-
-export type { TamExportRow } from "@/helpers/analytics/source-rows";
 
 export type AcademicEvidenceExport = {
   tenantId: string;
@@ -11,7 +8,6 @@ export type AcademicEvidenceExport = {
   aiUsage: AnalyticsSources["aiUsage"];
   journeys: AnalyticsSources["journeys"];
   sessions: AnalyticsSources["sessions"];
-  tamResponses: TamExportRow[];
 };
 
 const CSV_COLUMNS = [
@@ -43,9 +39,6 @@ const CSV_COLUMNS = [
   "persona_name",
   "persona_mood",
   "boss_title",
-  "tam_perceived_usefulness",
-  "tam_perceived_ease_of_use",
-  "tam_behavioral_intention",
   "created_at",
 ] as const;
 
@@ -91,18 +84,6 @@ export function academicEvidenceToCsv(input: AcademicEvidenceExport) {
         tenant_id: input.tenantId,
         user_id: journey.userId,
         level_id: journey.currentLevel,
-      })
-    ),
-    ...input.tamResponses.map((response) =>
-      rowToCsv({
-        source_type: "tam_response",
-        tenant_id: response.tenantId,
-        user_id: response.userId ?? "",
-        event_id: response.id,
-        tam_perceived_usefulness: response.perceivedUsefulness,
-        tam_perceived_ease_of_use: response.perceivedEaseOfUse,
-        tam_behavioral_intention: response.behavioralIntention,
-        created_at: response.createdAt,
       })
     ),
   ];

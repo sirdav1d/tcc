@@ -4,6 +4,7 @@ import type {
   GameLevelId,
   GamePhase,
   LeadPersona,
+  SimulationPersonaContext,
   UserJourney,
 } from "@/types/domain";
 
@@ -18,18 +19,7 @@ type PersonaBlueprint = {
   bossConstraints: string[];
 };
 
-export type SimulationPersonaContext = {
-  attemptSeed: string;
-  persona: LeadPersona;
-  behaviorDirectives: string[];
-  bossContext?: {
-    title: string;
-    bias: string;
-    failureTrap: string;
-    successSignal: string;
-    antiMemorizationVariable: string;
-  };
-};
+export type { SimulationPersonaContext } from "@/types/domain";
 
 const MOODS: Mood[] = ["curioso", "evasivo", "hostil", "analitico", "apressado"];
 

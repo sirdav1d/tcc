@@ -8,7 +8,7 @@ import {
 import { sanitizeNextPath } from "@/helpers/auth/paths";
 import { buildAuthRedirectSearch } from "@/helpers/auth/redirects";
 
-const protectedPrefixes = ["/dashboard", "/sdr", "/validacao-tam"];
+const protectedPrefixes = ["/dashboard", "/sdr"];
 
 function matchesPathPrefix(pathname: string, prefixes: string[]) {
   return prefixes.some(

@@ -183,7 +183,7 @@ describe("simulation message route", () => {
 });
 
 function validInput() {
-  return { sessionId, message: "Qual impacto isso causa hoje?", phase: "simulation" };
+  return { sessionId, turnId: "22222222-2222-4222-8222-222222222222", message: "Qual impacto isso causa hoje?", phase: "simulation" };
 }
 
 function mockSimulationMessageRoute({

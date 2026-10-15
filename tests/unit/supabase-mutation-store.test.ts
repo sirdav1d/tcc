@@ -31,8 +31,8 @@ describe("Supabase mutation store", () => {
   });
 
   it("starts a persisted simulation session with actor ownership and the given state", async () => {
-    const upsert = vi.fn().mockResolvedValue({ error: null });
-    mockMutationClient({ from: vi.fn(() => ({ upsert })) });
+    const insert = vi.fn().mockResolvedValue({ error: null });
+    mockMutationClient({ from: vi.fn(() => ({ insert, select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: { id: "session-1", level_id: 2, phase: "simulation", status: "active", patience_current: 70, crm_state: {}, state_version: 0, message_history: [] }, error: null }) })) });
     const { ensureSimulationSession } = await import("@/lib/supabase/mutation-store");
 
     await expect(
@@ -49,25 +49,24 @@ describe("Supabase mutation store", () => {
           behaviorDirectives: [],
         },
       })
-    ).resolves.toEqual({ mode: "persisted" });
+    ).resolves.toMatchObject({ mode: "persisted" });
 
-    expect(upsert).toHaveBeenCalledWith(
+    expect(insert).toHaveBeenCalledWith(
       expect.objectContaining({
         id: "session-1",
         tenant_id: actor.tenant.id,
         user_id: actor.user.id,
-        patience_start: 64,
-        patience_current: 64,
+        patience_start: 70,
+        patience_current: 70,
         status: "active",
         attempt_seed: "seed-1",
-      }),
-      { onConflict: "id" }
+      })
     );
   });
 
   it("uses empty optional simulation state and reports a failed persistence", async () => {
-    const upsert = vi.fn().mockResolvedValue({ error: { message: "session denied" } });
-    mockMutationClient({ from: vi.fn(() => ({ upsert })) });
+    const insert = vi.fn().mockResolvedValue({ error: { message: "session denied" } });
+    mockMutationClient({ from: vi.fn(() => ({ insert })) });
     const { ensureSimulationSession } = await import("@/lib/supabase/mutation-store");
 
     await expect(
@@ -78,10 +77,36 @@ describe("Supabase mutation store", () => {
         currentPatience: 70,
       })
     ).resolves.toEqual({ mode: "failed", error: "session denied" });
-    expect(upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ crm_state: {}, attempt_seed: null, persona_context: {} }),
-      { onConflict: "id" }
+    expect(insert).toHaveBeenCalledWith(
+      expect.objectContaining({ crm_state: {}, attempt_seed: null, persona_context: {} })
     );
+  });
+
+  it("rejects unowned or inactive ID conflicts without updating them", async () => {
+    const insert = vi.fn().mockResolvedValue({ error: { code: "23505", message: "duplicate" } });
+    const upsert = vi.fn().mockResolvedValue({ error: null });
+    const update = vi.fn();
+    const query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }), insert, upsert, update };
+    mockMutationClient({ from: vi.fn(() => query) });
+    const { ensureSimulationSession } = await import("@/lib/supabase/mutation-store");
+    const result = await ensureSimulationSession(actor, { sessionId: "session-1", levelId: 1, phase: "simulation", currentPatience: 70 });
+    expect(result.mode).toBe("failed");
+    expect(query.eq).toHaveBeenCalledWith("tenant_id", actor.tenant.id);
+    expect(query.eq).toHaveBeenCalledWith("user_id", actor.user.id);
+    expect(query.eq).toHaveBeenCalledWith("status", "active");
+    expect(upsert).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("recovers an active owned session after a concurrent insert without resetting it", async () => {
+    const insert = vi.fn().mockResolvedValue({ error: { code: "23505", message: "duplicate" } });
+    const upsert = vi.fn().mockResolvedValue({ error: null });
+    const query = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: { id: "session-1" }, error: null }), insert, upsert };
+    mockMutationClient({ from: vi.fn(() => query) });
+    const { ensureSimulationSession } = await import("@/lib/supabase/mutation-store");
+    await expect(ensureSimulationSession(actor, { sessionId: "session-1", levelId: 1, phase: "simulation", currentPatience: 70 })).resolves.toMatchObject({ mode: "persisted" });
+    expect(query.eq).toHaveBeenCalledWith("id", "session-1");
+    expect(upsert).not.toHaveBeenCalled();
   });
 
   it("does not create remote mutations when Supabase public configuration is absent", async () => {
@@ -263,88 +288,6 @@ describe("Supabase mutation store", () => {
       mode: "failed",
       error: "journey denied",
     });
-  });
-
-  it("creates a local TAM response in demo mode without a remote mutation", async () => {
-    const client = { from: vi.fn(), rpc: vi.fn() };
-    mockMutationClient(client, true);
-    const { persistTamResponse } = await import("@/lib/supabase/mutation-store");
-
-    const result = await persistTamResponse(
-      { ...actor, demoMode: true },
-      {
-        perceivedUsefulness: 5,
-        perceivedEaseOfUse: 4,
-        behavioralIntention: 3,
-      }
-    );
-
-    expect(result).toMatchObject({
-      mode: "demo",
-      response: {
-        id: expect.any(String),
-        tenantId: actor.tenant.id,
-        userId: actor.user.id,
-        perceivedUsefulness: 5,
-        createdAt: expect.any(String),
-      },
-    });
-    expect(client.from).not.toHaveBeenCalled();
-  });
-
-  it("persists TAM under actor ownership and maps the generated identifiers", async () => {
-    const single = vi.fn().mockResolvedValue({
-      data: { id: "tam-1", created_at: "2026-08-15T10:00:00.000Z" },
-      error: null,
-    });
-    const select = vi.fn(() => ({ single }));
-    const insert = vi.fn(() => ({ select }));
-    mockMutationClient({ from: vi.fn(() => ({ insert })) });
-    const { persistTamResponse } = await import("@/lib/supabase/mutation-store");
-    const input = {
-      perceivedUsefulness: 5,
-      perceivedEaseOfUse: 4,
-      behavioralIntention: 3,
-      comments: "Feedback acadêmico",
-    };
-
-    await expect(persistTamResponse(actor, input)).resolves.toEqual({
-      mode: "persisted",
-      response: {
-        id: "tam-1",
-        tenantId: actor.tenant.id,
-        userId: actor.user.id,
-        ...input,
-        createdAt: "2026-08-15T10:00:00.000Z",
-      },
-    });
-    expect(insert).toHaveBeenCalledWith({
-      tenant_id: actor.tenant.id,
-      user_id: actor.user.id,
-      perceived_usefulness: 5,
-      perceived_ease_of_use: 4,
-      behavioral_intention: 3,
-      comments: "Feedback acadêmico",
-    });
-  });
-
-  it("propagates a failed TAM insert without fabricating a response", async () => {
-    const single = vi.fn().mockResolvedValue({
-      data: null,
-      error: { message: "tam denied" },
-    });
-    const select = vi.fn(() => ({ single }));
-    const insert = vi.fn(() => ({ select }));
-    mockMutationClient({ from: vi.fn(() => ({ insert })) });
-    const { persistTamResponse } = await import("@/lib/supabase/mutation-store");
-
-    await expect(
-      persistTamResponse(actor, {
-        perceivedUsefulness: 5,
-        perceivedEaseOfUse: 4,
-        behavioralIntention: 3,
-      })
-    ).rejects.toThrow("tam denied");
   });
 });
 

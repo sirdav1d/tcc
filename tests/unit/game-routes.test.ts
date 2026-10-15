@@ -95,7 +95,7 @@ function mockSimulationMessageRoute(input: {
   const requireRouteActor = vi.fn().mockResolvedValue(actor);
   const getOrCreateUserJourney = vi.fn().mockResolvedValue(input.journey);
   const getTenantConfig = vi.fn().mockResolvedValue(demoTenantConfig);
-  const hasRecordedAiUsageForSession = vi
+  const hasRecordedSimulationTurn = vi
     .fn()
     .mockResolvedValue(input.recordedAiUsageForSession ?? false);
   const ensureSimulationSession = vi.fn().mockResolvedValue({ mode: "persisted" });
@@ -108,7 +108,7 @@ function mockSimulationMessageRoute(input: {
   vi.doMock("@/lib/supabase/read-store", () => ({
     getOrCreateUserJourney,
     getTenantConfig,
-    hasRecordedAiUsageForSession,
+    hasRecordedSimulationTurn,
   }));
   vi.doMock("@/lib/supabase/mutation-store", () => ({
     commitSimulationOutcome,

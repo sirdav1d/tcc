@@ -243,11 +243,6 @@ sessão.
 Registra provider, modelo, tokens de entrada e saída, TTFB e custo técnico
 estimado.
 
-### `tam_responses`
-
-Registra respostas Likert de utilidade percebida, facilidade de uso e intenção
-comportamental.
-
 `tenant_id` é a chave obrigatória de isolamento em consultas sensíveis.
 
 ## Telemetria e xAPI-SG
@@ -308,8 +303,7 @@ O dashboard do gestor deve refletir dados reais e mostrar:
 - tokens, TTFB e custo técnico estimado por sessão.
 
 O projeto deve permitir avaliar viabilidade técnica, latência de streaming,
-custo operacional de IA, eficácia do loop anti-chute, evolução da aprendizagem
-e aceitação tecnológica por questionário TAM.
+custo operacional de IA, eficácia do loop anti-chute e evolução da aprendizagem.
 
 ## Decisões de implementação
 

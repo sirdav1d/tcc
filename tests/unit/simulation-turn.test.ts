@@ -19,7 +19,7 @@ describe("simulation turn", () => {
     expect(prepared.kind).toBe("ready");
     expect(dependencies.getOrCreateUserJourney).toHaveBeenCalledWith(actor);
     expect(dependencies.getTenantConfig).toHaveBeenCalledWith(actor);
-    expect(dependencies.hasRecordedAiUsageForSession).toHaveBeenCalledWith(actor, sessionId);
+    expect(dependencies.hasRecordedSimulationTurn).toHaveBeenCalledWith(actor, sessionId, turnInput().turnId);
 
     if (prepared.kind !== "ready") return;
 
@@ -38,6 +38,34 @@ describe("simulation turn", () => {
         telemetry: expect.any(Array),
       })
     );
+  });
+
+  it("uses persisted patience, persona and conversation rather than client state", async () => {
+    const history = [{ role: "user", content: "pergunta anterior" }, { role: "assistant", content: "resposta anterior" }];
+    const dependencies = createDependencies({
+      ensureSimulationSession: vi.fn().mockResolvedValue({ mode: "persisted", session: {
+        id: sessionId, levelId: 1, phase: "simulation", status: "active", currentPatience: 41,
+        stateVersion: 3, messageHistory: history, crmState: { pain: "dor persistida" },
+        personaContext: { attemptSeed: "original-seed", persona: { name: "Original", role: "Diretora", disc: "C", mood: "analitico" }, behaviorDirectives: [] },
+      }}),
+    });
+    const prepared = await prepareSimulationTurn({ actor, input: { ...turnInput(), currentPatience: 100 } }, dependencies);
+    expect(prepared).toMatchObject({ kind: "ready", currentPatience: 41 });
+    if (prepared.kind !== "ready") return;
+    await runSimulationTurn(prepared, dependencies);
+    expect(dependencies.simulateLeadResponse).toHaveBeenCalledWith(expect.objectContaining({ currentPatience: 41, history, crmState: { pain: "dor persistida" } }), expect.objectContaining({ personaContext: expect.objectContaining({ attemptSeed: "original-seed" }) }));
+    expect(dependencies.commitSimulationOutcome).toHaveBeenCalledWith(expect.objectContaining({
+      usage: expect.objectContaining({ id: turnInput().turnId }),
+      session: expect.objectContaining({ expectedStateVersion: 3, expectedJourney: expect.objectContaining({ currentLevel: 1 }), messageHistory: [...history, { role: "user", content: turnInput().message }, { role: "assistant", content: "Conteúdo do lead." }] }),
+    }));
+  });
+
+  it.each(["briefing", "warmup"] as const)("rejects open chat during %s before session creation", async (phase) => {
+    const dependencies = createDependencies({ getOrCreateUserJourney: vi.fn().mockResolvedValue(buildJourney({ currentLevel: 1, phase }, actor.user.id)) });
+    const prepared = await prepareSimulationTurn({ actor, input: { ...turnInput(), phase } }, dependencies);
+    expect(prepared).toMatchObject({ kind: "http-error", status: 409 });
+    expect(dependencies.ensureSimulationSession).not.toHaveBeenCalled();
+    expect(dependencies.simulateLeadResponse).not.toHaveBeenCalled();
   });
 
   it("returns a terminal persistence failure without producing a successful outcome", async () => {
@@ -102,7 +130,7 @@ describe("simulation turn", () => {
 
   it("enforces idempotency before opening an already processed session", async () => {
     const dependencies = createDependencies({
-      hasRecordedAiUsageForSession: vi.fn().mockResolvedValue(true),
+      hasRecordedSimulationTurn: vi.fn().mockResolvedValue(true),
     });
 
     const result = await prepareSimulationTurn({ actor, input: turnInput() }, dependencies);
@@ -240,6 +268,7 @@ function turnInput() {
     levelId: 1 as const,
     phase: "simulation" as const,
     sessionId,
+    turnId: "22222222-2222-4222-8222-222222222222",
     currentPatience: 70,
     crmState: {},
   };
@@ -249,13 +278,13 @@ function createDependencies(
   overrides: Partial<SimulationTurnDependencies> = {}
 ): SimulationTurnDependencies {
   const journey = buildJourney({ currentLevel: 1, phase: "simulation" }, actor.user.id);
-  const evaluation = buildSimulationEvaluation();
+  const evaluation = buildSimulationEvaluation({ telemetryVerbs: ["continued-simulation"] });
 
   return {
     getOrCreateUserJourney: vi.fn().mockResolvedValue(journey),
     getTenantConfig: vi.fn().mockResolvedValue(demoTenantConfig),
-    hasRecordedAiUsageForSession: vi.fn().mockResolvedValue(false),
-    ensureSimulationSession: vi.fn().mockResolvedValue({ mode: "persisted" }),
+    hasRecordedSimulationTurn: vi.fn().mockResolvedValue(false),
+    ensureSimulationSession: vi.fn().mockResolvedValue({ mode: "persisted", session: { id: sessionId, levelId: 1, phase: "simulation", status: "active", currentPatience: 70, stateVersion: 0, messageHistory: [], crmState: {} } }),
     simulateLeadResponse: vi.fn().mockResolvedValue(evaluation),
     commitSimulationOutcome: vi.fn().mockResolvedValue({ mode: "persisted" }),
     getPrimaryAiModelName: vi.fn(() => "groq/llama"),

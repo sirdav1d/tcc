@@ -1,5 +1,5 @@
 import { demoJourney } from "@/constants/demo";
-import { INITIAL_LEAD_PATIENCE } from "@/constants/game";
+import { INITIAL_LEAD_PATIENCE, MAX_SIMULATION_HISTORY_MESSAGES } from "@/constants/game";
 import { applyOutcomeToJourney, resolveSimulationJourneyState } from "@/helpers/game/pedagogy";
 import { buildSimulationPersonaContext } from "@/helpers/game/personas";
 import { getPrimaryAiModelName } from "@/lib/ai/model";
@@ -12,7 +12,7 @@ import {
 import {
   getOrCreateUserJourney,
   getTenantConfig,
-  hasRecordedAiUsageForSession,
+  hasRecordedSimulationTurn,
 } from "@/lib/supabase/read-store";
 import { createXapiStatement } from "@/lib/telemetry/xapi";
 import type {
@@ -22,6 +22,8 @@ import type {
   SimulationEvaluation,
   TenantConfig,
   UserJourney,
+  StoredSimulationSession,
+  SimulationHistoryMessage,
 } from "@/types/domain";
 
 export type SimulationTurnInput = {
@@ -29,6 +31,8 @@ export type SimulationTurnInput = {
   levelId?: number;
   phase: GamePhase;
   sessionId: string;
+  turnId: string;
+  history?: SimulationHistoryMessage[];
   currentPatience?: number;
   crmState?: Partial<CrmState>;
   journey?: unknown;
@@ -42,45 +46,10 @@ type PersistenceResult =
 export type SimulationTurnDependencies = {
   getOrCreateUserJourney: (actor: CurrentActor) => Promise<UserJourney>;
   getTenantConfig: (actor: CurrentActor) => Promise<TenantConfig>;
-  hasRecordedAiUsageForSession: (actor: CurrentActor, sessionId: string) => Promise<boolean>;
-  ensureSimulationSession: (
-    actor: CurrentActor,
-    input: {
-      sessionId: string;
-      levelId: GameLevelId;
-      phase: GamePhase;
-      currentPatience: number;
-      crmState?: Partial<CrmState>;
-      attemptSeed?: string;
-      personaContext?: ReturnType<typeof buildSimulationPersonaContext>;
-    }
-  ) => Promise<PersistenceResult>;
+  hasRecordedSimulationTurn: (actor: CurrentActor, sessionId: string, turnId: string) => Promise<boolean>;
+  ensureSimulationSession: typeof ensureSimulationSession;
   simulateLeadResponse: typeof simulateLeadResponse;
-  commitSimulationOutcome: (input: {
-    tenantId: string;
-    userId: string;
-    sessionId: string;
-    journey: Pick<
-      UserJourney,
-      | "currentLevel"
-      | "phase"
-      | "bossFightsUnlocked"
-      | "recoveryWinsNeeded"
-      | "consecutiveSimulationWins"
-      | "completedLevels"
-    >;
-    session: {
-      phase: GamePhase;
-      currentPatience: number;
-      status: "active" | "completed" | "game_over";
-      crmState?: Partial<CrmState>;
-      attemptSeed: string;
-      personaContext: ReturnType<typeof buildSimulationPersonaContext>;
-      completedAt?: string;
-    };
-    usage: Record<string, unknown>;
-    telemetry: unknown[];
-  }) => Promise<PersistenceResult>;
+  commitSimulationOutcome: typeof commitSimulationOutcome;
   getPrimaryAiModelName: () => string;
   now: () => number;
 };
@@ -97,6 +66,7 @@ type PreparedSimulationTurn = {
   personaContext: ReturnType<typeof buildSimulationPersonaContext>;
   sessionPersistence: PersistenceResult;
   startedAt: number;
+  session?: StoredSimulationSession;
 };
 
 type RejectedSimulationTurn = {
@@ -110,6 +80,7 @@ export type PreparedSimulationTurnResult = PreparedSimulationTurn | RejectedSimu
 export type CompletedSimulationTurn = {
   kind: "committed";
   evaluation: SimulationEvaluation;
+  sessionStatus: "active" | "completed" | "game_over";
   journey: UserJourney;
   telemetry: ReturnType<typeof createXapiStatement>[];
   persistence: PersistenceResult;
@@ -121,7 +92,7 @@ export type SimulationTurnResult = CompletedSimulationTurn | { kind: "error"; er
 const defaultDependencies: SimulationTurnDependencies = {
   getOrCreateUserJourney,
   getTenantConfig,
-  hasRecordedAiUsageForSession,
+  hasRecordedSimulationTurn,
   ensureSimulationSession,
   simulateLeadResponse,
   commitSimulationOutcome,
@@ -137,7 +108,7 @@ export async function prepareSimulationTurn(
   const [storedJourney, tenantConfig, alreadyProcessed] = await Promise.all([
     dependencies.getOrCreateUserJourney(turn.actor),
     dependencies.getTenantConfig(turn.actor),
-    dependencies.hasRecordedAiUsageForSession(turn.actor, turn.input.sessionId),
+    dependencies.hasRecordedSimulationTurn(turn.actor, turn.input.sessionId, turn.input.turnId),
   ]);
   const state = resolveSimulationJourneyState({
     demoMode: turn.actor.demoMode,
@@ -149,6 +120,9 @@ export async function prepareSimulationTurn(
   });
 
   if (!state.ok) return { kind: "http-error", status: state.status, error: state.error };
+  if (state.phase === "briefing" || state.phase === "warmup") {
+    return { kind: "http-error", status: 409, error: "Conclua a atividade guiada antes de iniciar o chat avaliado." };
+  }
   if (alreadyProcessed) {
     return {
       kind: "http-error",
@@ -157,7 +131,7 @@ export async function prepareSimulationTurn(
     };
   }
 
-  const currentPatience = turn.input.currentPatience ?? INITIAL_LEAD_PATIENCE;
+  const initialPatience = turn.actor.demoMode ? turn.input.currentPatience ?? INITIAL_LEAD_PATIENCE : INITIAL_LEAD_PATIENCE;
   const personaContext = buildSimulationPersonaContext({
     tenantId: turn.actor.tenant.id,
     userId: turn.actor.user.id,
@@ -170,7 +144,7 @@ export async function prepareSimulationTurn(
     sessionId: turn.input.sessionId,
     levelId: state.levelId,
     phase: state.phase,
-    currentPatience,
+    currentPatience: initialPatience,
     crmState: turn.input.crmState,
     attemptSeed: personaContext.attemptSeed,
     personaContext,
@@ -180,6 +154,7 @@ export async function prepareSimulationTurn(
     return { kind: "http-error", status: 500, error: sessionPersistence.error };
   }
 
+  const session = sessionPersistence.mode === "persisted" ? sessionPersistence.session : undefined;
   return {
     kind: "ready",
     actor: turn.actor,
@@ -188,8 +163,9 @@ export async function prepareSimulationTurn(
     tenantConfig,
     levelId: state.levelId,
     phase: state.phase,
-    currentPatience,
-    personaContext,
+    currentPatience: session?.currentPatience ?? initialPatience,
+    personaContext: session?.personaContext ?? personaContext,
+    session,
     sessionPersistence,
     startedAt,
   };
@@ -214,7 +190,8 @@ export async function runSimulationTurn(
       sessionId: prepared.input.sessionId,
       message: prepared.input.message,
       currentPatience: prepared.currentPatience,
-      crmState: prepared.input.crmState,
+      crmState: prepared.session?.crmState ?? prepared.input.crmState,
+      history: (prepared.session?.messageHistory ?? (prepared.actor.demoMode ? prepared.input.history : []) ?? []).slice(-MAX_SIMULATION_HISTORY_MESSAGES),
     },
     { onPartial, personaContext: prepared.personaContext, abortSignal }
   );
@@ -237,12 +214,19 @@ export async function runSimulationTurn(
       phase: prepared.phase,
       currentPatience: finalEvaluation.currentPatience,
       status,
-      crmState: prepared.input.crmState,
+      crmState: prepared.session?.crmState ?? prepared.input.crmState,
       attemptSeed: prepared.personaContext.attemptSeed,
       personaContext: prepared.personaContext,
       completedAt: status === "active" ? undefined : new Date().toISOString(),
+      expectedStateVersion: prepared.session?.stateVersion ?? 0,
+      expectedJourney: prepared.journey,
+      messageHistory: [
+        ...(prepared.session?.messageHistory ?? []),
+        { role: "user" as const, content: prepared.input.message },
+        { role: "assistant" as const, content: finalEvaluation.leadReplyText },
+      ].slice(-MAX_SIMULATION_HISTORY_MESSAGES),
     },
-    usage: buildUsagePayload(finalEvaluation, dependencies.getPrimaryAiModelName()),
+    usage: { ...buildUsagePayload(finalEvaluation, dependencies.getPrimaryAiModelName()), id: prepared.input.turnId },
     telemetry,
   });
 
@@ -251,6 +235,7 @@ export async function runSimulationTurn(
   return {
     kind: "committed",
     evaluation: finalEvaluation,
+    sessionStatus: status,
     journey,
     telemetry,
     persistence,
@@ -318,5 +303,6 @@ function buildUsagePayload(evaluation: SimulationEvaluation, fallbackModel: stri
 
 function resolveSessionStatus(evaluation: SimulationEvaluation) {
   if (evaluation.gameOver) return "game_over" as const;
-  return evaluation.levelCompleted ? ("completed" as const) : ("active" as const);
+  return evaluation.levelCompleted || evaluation.telemetryVerbs.includes("won-simulation")
+    ? ("completed" as const) : ("active" as const);
 }

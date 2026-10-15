@@ -41,7 +41,6 @@ describe("Supabase analytics store", () => {
       expect(queries[table].lte).toHaveBeenCalled();
       expect(queries[table].limit).toHaveBeenCalledWith(500);
     }
-    expect(queries.tam_responses.returns).not.toHaveBeenCalled();
   });
 
   it("omits date predicates when a live analytics range has no boundaries", async () => {
@@ -55,7 +54,7 @@ describe("Supabase analytics store", () => {
     expect(queries.telemetry_xapi.lte).not.toHaveBeenCalled();
   });
 
-  it("exports all academic evidence sources including TAM with the export limit", async () => {
+  it("exports academic evidence with the export limit", async () => {
     const queries = createAnalyticsQueries();
     const { adminQueries } = mockAnalyticsClient(queries);
     const { getAcademicEvidenceForActor } = await import("@/lib/supabase/analytics-store");
@@ -69,13 +68,14 @@ describe("Supabase analytics store", () => {
         attemptSeed: "seed-1",
         personaContext: { persona: { name: "Ana", mood: "cética" } },
       })],
-      tamResponses: [expect.objectContaining({ perceivedUsefulness: 5 })],
     });
+    expect(Object.keys(evidence).sort()).toEqual([
+      "aiUsage", "generatedAt", "journeys", "sessions", "telemetry", "tenantId",
+    ]);
     expect(adminQueries.simulation_sessions.eq).toHaveBeenCalledWith("tenant_id", actor.tenant.id);
     expect(adminQueries.simulation_sessions.gte).toHaveBeenCalledWith("started_at", range.from);
     expect(adminQueries.simulation_sessions.lte).toHaveBeenCalledWith("started_at", range.to);
     expect(adminQueries.simulation_sessions.limit).toHaveBeenCalledWith(2000);
-    expect(queries.tam_responses.limit).toHaveBeenCalledWith(2000);
     expect(queries.telemetry_xapi.limit).toHaveBeenCalledWith(2000);
   });
 
@@ -108,7 +108,6 @@ describe("Supabase analytics store", () => {
     await expect(getAcademicEvidenceForActor(actor)).resolves.toMatchObject({
       tenantId: actor.tenant.id,
       aiUsage: [],
-      tamResponses: [],
     });
     expect(from).not.toHaveBeenCalled();
   });
@@ -151,18 +150,6 @@ function createAnalyticsQueries(privileged = false) {
         started_at: "2026-08-10T11:00:00.000Z",
       },
     ], privileged ? [] : ["attempt_seed", "persona_context"]),
-    tam_responses: createQuery([
-      {
-        id: "tam-1",
-        tenant_id: actor.tenant.id,
-        user_id: actor.user.id,
-        perceived_usefulness: 5,
-        perceived_ease_of_use: 4,
-        behavioral_intention: 5,
-        comments: "Muito útil",
-        created_at: "2026-08-10T12:00:00.000Z",
-      },
-    ]),
   };
 }
 

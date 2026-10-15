@@ -152,7 +152,7 @@ export async function getOrCreateUserJourney(actor: CurrentActor): Promise<UserJ
   return mapJourney(raced.data);
 }
 
-export async function hasRecordedAiUsageForSession(actor: CurrentActor, sessionId: string) {
+export async function hasRecordedSimulationTurn(actor: CurrentActor, sessionId: string, turnId: string) {
   if (actor.demoMode || !hasSupabasePublicEnv()) return false;
 
   const supabase = await createServerSupabaseClient();
@@ -161,7 +161,8 @@ export async function hasRecordedAiUsageForSession(actor: CurrentActor, sessionI
     .select("id", { count: "exact", head: true })
     .eq("tenant_id", actor.tenant.id)
     .eq("user_id", actor.user.id)
-    .eq("session_id", sessionId);
+    .eq("session_id", sessionId)
+    .eq("id", turnId);
 
   if (error) throw new Error(error.message);
   return (count ?? 0) > 0;

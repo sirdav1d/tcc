@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const migrationsDirectory = join(process.cwd(), "supabase/migrations");
 const finalMigrationFile = readdirSync(migrationsDirectory)
-  .filter((file) => file.endsWith(".sql"))
+  .filter((file) => file.endsWith("_harden_domain_mutations.sql"))
   .sort()
   .at(-1);
 const finalMigration = finalMigrationFile

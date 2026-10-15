@@ -38,28 +38,6 @@ export type SessionSourceRow = {
   started_at: string;
 };
 
-export type TamSourceRow = {
-  id: string;
-  tenant_id: string;
-  user_id: string | null;
-  perceived_usefulness: number;
-  perceived_ease_of_use: number;
-  behavioral_intention: number;
-  comments: string | null;
-  created_at: string;
-};
-
-export type TamExportRow = {
-  id: string;
-  tenantId: string;
-  userId: string | null;
-  perceivedUsefulness: number;
-  perceivedEaseOfUse: number;
-  behavioralIntention: number;
-  comments: string | null;
-  createdAt: string;
-};
-
 export type AnalyticsSourceRows = {
   telemetry: TelemetrySourceRow[];
   aiUsage: AiUsageSourceRow[];
@@ -74,19 +52,6 @@ export function mapAnalyticsSourceRows(rows: AnalyticsSourceRows): AnalyticsSour
     journeys: rows.journeys.map(mapJourneyRow),
     sessions: rows.sessions.map(mapSessionRow),
   };
-}
-
-export function mapTamSourceRows(rows: TamSourceRow[]): TamExportRow[] {
-  return rows.map((row) => ({
-    id: row.id,
-    tenantId: row.tenant_id,
-    userId: row.user_id,
-    perceivedUsefulness: row.perceived_usefulness,
-    perceivedEaseOfUse: row.perceived_ease_of_use,
-    behavioralIntention: row.behavioral_intention,
-    comments: row.comments,
-    createdAt: row.created_at,
-  }));
 }
 
 function mapTelemetryRow(row: TelemetrySourceRow): TelemetryRecord {

@@ -1,6 +1,6 @@
 # Cobertura das tarefas do TCC
 
-Última revisão local: 2026-08-11.
+Última revisão local: 2026-10-15.
 
 Este arquivo registra cobertura por evidência atual. O produto está em uma fase
 gratuita, sem limites de acesso por consumo. Tokens, latência e custo estimado
@@ -56,12 +56,11 @@ de IA são métricas técnicas para operação e pesquisa.
 | SIR-114 | Done | Payloads xAPI-SG são estritos e vinculados ao usuário autenticado. | Sem lacuna local relevante. |
 | SIR-115 | Done | Dashboard agrega jornada, sessões, telemetria e uso técnico de IA. | Comparativos avançados continuam fora do escopo. |
 | SIR-116 | Done | Tokens, TTFB e custo estimado são persistidos por `record_ai_usage`. | Coletar amostra maior com providers reais. |
-| SIR-117 | Done | Questionário TAM persiste respostas Likert por tenant. | Aplicar com participantes reais. |
 | SIR-118 | Done | Export acadêmico JSON/CSV exige admin e respeita filtros por tenant e período. | Validar com a amostra final do TCC. |
 
 ## Banco consolidado
 
-A baseline contém:
+Após todas as migrations, o schema contém:
 
 - `tenants`
 - `users`
@@ -71,12 +70,13 @@ A baseline contém:
 - `simulation_sessions`
 - `telemetry_xapi`
 - `ai_usage`
-- `tam_responses`
 
 Também contém os helpers privados de autorização, o trigger de cadastro e o
 RPCs `save_tenant_config_with_audit`, `complete_level_zero`,
 `commit_simulation_outcome`, `record_crm_field_event` e `record_ai_usage`.
-Todas as tabelas públicas usam RLS habilitada e forçada. A migration de hardening
+A migration `20261015041546_remove_tam_module.sql` remove o questionário de
+aceitação tecnológica; sua aplicação remota permanece pendente. As tabelas
+restantes usam RLS habilitada e forçada. A migration de hardening
 revoga escrita direta do papel `authenticated`, valida ownership composto de
 usuário e tenant e restringe as RPCs a `service_role`.
 
@@ -94,7 +94,7 @@ npm run build
 
 O E2E comum sobe a aplicação em modo demo isolado. O smoke autenticado usa a UI
 contra o Supabase real, cria dados identificáveis do teste e valida autenticação,
-configuração do tenant, Nível 0, progressão, CRM, telemetria, TAM, uso técnico
+configuração do tenant, Nível 0, progressão, CRM, telemetria, uso técnico
 de IA e export acadêmico; apenas o SSE de simulação permanece como contrato HTTP
 interno observado. `test:coverage` gera `coverage/coverage-final.json` para o
 Fallow; os helpers críticos de caminhos de auth e pedagogia têm mínimo de 90% de
@@ -107,12 +107,12 @@ linhas.
 | URL pública | `NEXT_PUBLIC_APP_URL` | Auth e links internos retornam ao domínio correto. |
 | Supabase público | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Login e consultas autenticadas funcionam sem expor segredos. |
 | Supabase administrativo | `SUPABASE_SERVICE_ROLE_KEY` | Usada somente por scripts e operações server-side autorizadas. |
-| Schema | Baseline em `supabase/migrations` | Nove tabelas com RLS habilitada e forçada. |
+| Schema | Baseline em `supabase/migrations` | Oito tabelas com RLS habilitada e forçada após aplicar todas as migrations. |
 | IA live | `AI_LIVE_MODE` | `true` usa provider real; testes mantêm `false`. |
 | Groq | `GROQ_API_KEY`, `GROQ_MODEL` | Uso real registra `provider=groq`. |
 | OpenRouter | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` | O modelo de fallback termina em `:free`. |
 | Custos técnicos | `AI_COST_*_USD_PER_1M` | Quando informados, o custo estimado acompanha os tokens registrados. |
-| Validação acadêmica | Participantes e TAM | O export contém respostas e sessões reais anonimizadas. |
+| Validação acadêmica | Sessões e telemetria | O export contém evidências reais anonimizadas de treino e uso de IA. |
 
 Exemplo mínimo de produção:
 

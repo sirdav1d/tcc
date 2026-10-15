@@ -276,7 +276,7 @@ describe("recordCrmFieldAction", () => {
 function mockCrmAction({ journey = createInitialJourney(demoUsers[1].id) }: { journey?: ReturnType<typeof createInitialJourney> } = {}) {
   const requireActionActor = mockActionGuard(buildSdrActor(), "Falha ao registrar campo do CRM.");
   const getOrCreateUserJourney = vi.fn().mockResolvedValue(journey);
-  const ensureSimulationSession = vi.fn().mockResolvedValue({ mode: "persisted" });
+  const ensureSimulationSession = vi.fn().mockResolvedValue({ mode: "persisted", session: { stateVersion: 0 } });
   const recordCrmFieldEvent = vi.fn().mockResolvedValue({ mode: "persisted" });
   const revalidatePath = vi.fn();
 

@@ -26,6 +26,7 @@ describe("simulation validation", () => {
   it("trims a valid simulation message and rejects empty or oversized content", () => {
     const valid = simulationMessagePayloadSchema.safeParse({
       sessionId,
+      turnId: "22222222-2222-4222-8222-222222222222",
       message: "  Qual impacto isso gera hoje?  ",
     });
 
@@ -34,11 +35,12 @@ describe("simulation validation", () => {
       expect(valid.data.message).toBe("Qual impacto isso gera hoje?");
     }
     expect(
-      simulationMessagePayloadSchema.safeParse({ sessionId, message: "   " }).success
+      simulationMessagePayloadSchema.safeParse({ sessionId, turnId: "22222222-2222-4222-8222-222222222222", message: "   " }).success
     ).toBe(false);
     expect(
       simulationMessagePayloadSchema.safeParse({
         sessionId,
+      turnId: "22222222-2222-4222-8222-222222222222",
         message: "a".repeat(MAX_SIMULATION_MESSAGE_LENGTH + 1),
       }).success
     ).toBe(false);
@@ -48,6 +50,7 @@ describe("simulation validation", () => {
     expect(
       simulationMessagePayloadSchema.safeParse({
         sessionId,
+      turnId: "22222222-2222-4222-8222-222222222222",
         message: "Qual impacto isso gera hoje?",
         currentPatience: Number.POSITIVE_INFINITY,
       }).success
@@ -55,6 +58,7 @@ describe("simulation validation", () => {
     expect(
       simulationMessagePayloadSchema.safeParse({
         sessionId,
+      turnId: "22222222-2222-4222-8222-222222222222",
         message: "Qual impacto isso gera hoje?",
         currentPatience: 101,
       }).success
@@ -72,6 +76,7 @@ describe("simulation validation", () => {
     const valid = completeLevelZeroPayloadSchema.safeParse({
       action: "complete-level-zero",
       sessionId,
+      turnId: "22222222-2222-4222-8222-222222222222",
       flashcardsReviewed: LEVEL_ZERO_FLASHCARDS.length,
       matchScore: LEVEL_ZERO_MATCHES.length,
     });
@@ -84,6 +89,7 @@ describe("simulation validation", () => {
       completeLevelZeroPayloadSchema.safeParse({
         action: "complete-level-zero",
         sessionId,
+      turnId: "22222222-2222-4222-8222-222222222222",
         flashcardsReviewed: LEVEL_ZERO_FLASHCARDS.length + 1,
         matchScore: LEVEL_ZERO_MATCHES.length,
       }).success
@@ -106,6 +112,7 @@ describe("simulation validation", () => {
   it("uses the shared initial patience in a valid message payload", () => {
     const result = simulationMessagePayloadSchema.safeParse({
       sessionId,
+      turnId: "22222222-2222-4222-8222-222222222222",
       message: "Qual impacto isso gera hoje?",
       currentPatience: INITIAL_LEAD_PATIENCE,
     });

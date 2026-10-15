@@ -10,8 +10,12 @@ const migrations = migrationFiles.map((file) => ({
   file,
   sql: readFileSync(join(migrationsDirectory, file), "utf8"),
 }));
-const finalMigration = migrations.at(-1)?.sql ?? "";
+const finalMigration = migrations.find(({ file }) => file.endsWith("_harden_domain_mutations.sql"))?.sql ?? "";
 const allMigrations = migrations.map(({ sql }) => sql).join("\n");
+const removedTables = new Set(
+  [...allMigrations.matchAll(/drop table if exists public\.([a-z_]+);/gi)]
+    .map((match) => match[1])
+);
 
 const protectedTables = [
   "tenant_config",
@@ -20,13 +24,11 @@ const protectedTables = [
   "simulation_sessions",
   "telemetry_xapi",
   "ai_usage",
-  "tam_responses",
 ];
 
 const applicationTables = [
   "ai_usage",
   "simulation_sessions",
-  "tam_responses",
   "telemetry_xapi",
   "tenant_config",
   "tenant_config_audit",
@@ -45,13 +47,16 @@ function tablesWithRlsMode(mode: "enable" | "force") {
     ),
   ]
     .map((match) => match[1])
+    .filter((table) => !removedTables.has(table))
     .sort();
 }
 
 describe("hardening final das policies Supabase", () => {
-  it("mantém baseline, correção incremental e hardening de domínio", () => {
-    expect(migrationFiles).toHaveLength(3);
-    expect(migrationFiles.at(-1)).toMatch(/^\d{14}_harden_domain_mutations\.sql$/);
+  it("mantém o histórico e remove somente a tabela do questionário", () => {
+    expect(migrationFiles).toHaveLength(4);
+    expect(migrationFiles.at(-1)).toMatch(/^\d{14}_remove_tam_module\.sql$/);
+    expect(migrations.at(-1)?.sql).toMatch(/drop table if exists public\.tam_responses;/i);
+    expect(migrations.at(-1)?.sql).not.toMatch(/cascade/i);
   });
 
   it("mantém RLS habilitada e forçada para todas as tabelas públicas", () => {
@@ -77,7 +82,6 @@ describe("hardening final das policies Supabase", () => {
       "users can insert own sessions",
       "users can update own sessions",
       "tenant members can insert own telemetry",
-      "tenant members can insert tam responses",
     ]) {
       expect(finalMigration).toContain(`drop policy if exists "${policy}"`);
     }
@@ -125,9 +129,6 @@ describe("hardening final das policies Supabase", () => {
       /alter table public\.ai_usage alter column user_id set not null/i
     );
     expect(finalMigration).toMatch(
-      /alter table public\.tam_responses alter column user_id set not null/i
-    );
-    expect(finalMigration).toMatch(
       /create unique index if not exists ai_usage_session_id_unique_idx[\s\S]*?on public\.ai_usage \(session_id\)[\s\S]*?where session_id is not null/i
     );
     expect(finalMigration).toMatch(
@@ -140,7 +141,6 @@ describe("hardening final das policies Supabase", () => {
       "simulation_sessions",
       "telemetry_xapi",
       "ai_usage",
-      "tam_responses",
     ]) {
       expect(finalMigration).toMatch(
         new RegExp(

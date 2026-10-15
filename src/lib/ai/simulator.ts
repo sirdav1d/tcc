@@ -27,6 +27,9 @@ export async function simulateLeadResponse(
   options: SimulationStreamOptions = {}
 ): Promise<SimulationEvaluation> {
   throwIfAborted(options.abortSignal);
+  if (input.phase === "briefing" || input.phase === "warmup") {
+    throw new Error("Esta fase utiliza atividades guiadas, sem IA aberta.");
+  }
   const deterministic = evaluateSdrInput(input);
   const failedModels: string[] = [];
   const personaContext =
@@ -59,6 +62,7 @@ export async function simulateLeadResponse(
         }),
         prompt: buildSimulationUserPrompt({
           message: input.message,
+          history: input.history,
           deterministicEvaluation: deterministic,
         }),
       });

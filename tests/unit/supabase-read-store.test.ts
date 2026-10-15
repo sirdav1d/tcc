@@ -190,9 +190,9 @@ describe("Supabase read store", () => {
   it("recognizes recorded AI usage only for the actor scoped session", async () => {
     const usageQuery = createQuery({ data: null, error: null, count: 1 });
     mockReadClients({ ai_usage: usageQuery });
-    const { hasRecordedAiUsageForSession } = await import("@/lib/supabase/read-store");
+    const { hasRecordedSimulationTurn } = await import("@/lib/supabase/read-store");
 
-    await expect(hasRecordedAiUsageForSession(actor, "session-1")).resolves.toBe(true);
+    await expect(hasRecordedSimulationTurn(actor, "session-1", "turn-1")).resolves.toBe(true);
     expect(usageQuery.eq).toHaveBeenNthCalledWith(1, "tenant_id", actor.tenant.id);
     expect(usageQuery.eq).toHaveBeenNthCalledWith(2, "user_id", actor.user.id);
     expect(usageQuery.eq).toHaveBeenNthCalledWith(3, "session_id", "session-1");
@@ -204,25 +204,25 @@ describe("Supabase read store", () => {
       getOrCreateUserJourney,
       getTenantConfig,
       getTenantConfigAuditForActor,
-      hasRecordedAiUsageForSession,
+      hasRecordedSimulationTurn,
     } = await import("@/lib/supabase/read-store");
 
     await expect(getTenantConfig(actor)).resolves.toMatchObject({ tenantId: actor.tenant.id });
     await expect(getTenantConfigAuditForActor(actor)).resolves.toHaveLength(2);
     await expect(getOrCreateUserJourney(actor)).resolves.toMatchObject({ userId: actor.user.id });
-    await expect(hasRecordedAiUsageForSession(actor, "session-1")).resolves.toBe(false);
+    await expect(hasRecordedSimulationTurn(actor, "session-1", "turn-1")).resolves.toBe(false);
   });
 
   it("uses deterministic demo reads for an explicit demo actor even when public env exists", async () => {
     mockReadClients({}, undefined, true);
-    const { getOrCreateUserJourney, getTenantConfig, hasRecordedAiUsageForSession } = await import(
+    const { getOrCreateUserJourney, getTenantConfig, hasRecordedSimulationTurn } = await import(
       "@/lib/supabase/read-store"
     );
     const demoActor = { ...actor, demoMode: true };
 
     await expect(getTenantConfig(demoActor)).resolves.toMatchObject({ tenantId: actor.tenant.id });
     await expect(getOrCreateUserJourney(demoActor)).resolves.toMatchObject({ userId: actor.user.id });
-    await expect(hasRecordedAiUsageForSession(demoActor, "session-1")).resolves.toBe(false);
+    await expect(hasRecordedSimulationTurn(demoActor, "session-1", "turn-1")).resolves.toBe(false);
   });
 
   it("propagates scoped PostgREST failures and normalizes an empty audit result", async () => {
@@ -236,13 +236,13 @@ describe("Supabase read store", () => {
       getOrCreateUserJourney,
       getTenantConfig,
       getTenantConfigAuditForActor,
-      hasRecordedAiUsageForSession,
+      hasRecordedSimulationTurn,
     } = await import("@/lib/supabase/read-store");
 
     await expect(getTenantConfig(actor)).rejects.toThrow("config denied");
     await expect(getTenantConfigAuditForActor(actor)).resolves.toEqual([]);
     await expect(getOrCreateUserJourney(actor)).rejects.toThrow("journey denied");
-    await expect(hasRecordedAiUsageForSession(actor, "session-1")).rejects.toThrow("usage denied");
+    await expect(hasRecordedSimulationTurn(actor, "session-1", "turn-1")).rejects.toThrow("usage denied");
   });
 
   it("normalizes malformed persisted journey collections and out-of-range levels", async () => {
@@ -267,9 +267,9 @@ describe("Supabase read store", () => {
 
   it("returns false when the scoped usage count is null", async () => {
     mockReadClients({ ai_usage: createQuery({ data: null, error: null, count: null }) });
-    const { hasRecordedAiUsageForSession } = await import("@/lib/supabase/read-store");
+    const { hasRecordedSimulationTurn } = await import("@/lib/supabase/read-store");
 
-    await expect(hasRecordedAiUsageForSession(actor, "session-1")).resolves.toBe(false);
+    await expect(hasRecordedSimulationTurn(actor, "session-1", "turn-1")).resolves.toBe(false);
   });
 
   it("propagates an error from the winner read after a concurrent insert", async () => {

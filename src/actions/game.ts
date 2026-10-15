@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { INITIAL_LEAD_PATIENCE } from "@/constants/game";
 import { LEVELS } from "@/helpers/game/levels";
 import { LEVEL_ZERO_FLASHCARDS, LEVEL_ZERO_MATCHES } from "@/helpers/game/level-zero";
-import { completeLevelZeroJourney } from "@/helpers/game/pedagogy";
+import { canTransitionPhase, completeLevelZeroJourney } from "@/helpers/game/pedagogy";
 import {
   actionErrorResult,
   actionValidationError,
@@ -73,6 +73,9 @@ export async function setPhaseAction(input: unknown) {
       adminLevelOverride
     );
     if (error) return { ok: false as const, error };
+    if (actor.user.role !== "admin" && !canTransitionPhase(journey, parsed.data.phase)) {
+      return { ok: false as const, error: "Transição de fase não permitida pela jornada." };
+    }
 
     const nextJourney = {
       ...journey,

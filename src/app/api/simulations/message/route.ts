@@ -51,6 +51,7 @@ export async function POST(request: Request) {
       emit("final", {
         evaluation: { ...result.evaluation, ttfbMs },
         journey: result.journey,
+        sessionStatus: result.sessionStatus,
       });
     });
 
