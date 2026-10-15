@@ -14,7 +14,8 @@ import {
 } from "@/helpers/analytics/source-rows";
 import { buildLiveAnalyticsSnapshot, emptyAnalytics } from "@/helpers/analytics/snapshot";
 import type { AnalyticsDateRange } from "@/helpers/analytics/filters";
-import type { CurrentActor } from "@/lib/auth/current-user";
+import { assertActorRole, type CurrentActor } from "@/lib/auth/current-user";
+import { createAdminSupabaseClient } from "@/lib/supabase/admin-client";
 import { createServerSupabaseClient, hasSupabasePublicEnv } from "@/lib/supabase/clients";
 import type { AnalyticsSnapshot } from "@/types/domain";
 
@@ -25,6 +26,7 @@ export async function getAnalyticsForActor(actor: CurrentActor, range?: Analytic
 }
 
 export async function getAcademicEvidenceForActor(actor: CurrentActor, range?: AnalyticsDateRange): Promise<AcademicEvidenceExport> {
+  assertActorRole(actor, "admin");
   if (actor.demoMode || !hasSupabasePublicEnv()) {
     return buildAcademicEvidenceExport({
       tenantId: actor.tenant.id,
@@ -46,7 +48,7 @@ async function loadTenantRows(
   tenantId: string,
   range: AnalyticsDateRange | undefined,
   limit: number,
-  includeTam: boolean
+  includeAcademicEvidence: boolean
 ) {
   const supabase = await createServerSupabaseClient();
   const telemetry = queryTenantRows<TelemetrySourceRow>(
@@ -67,16 +69,17 @@ async function loadTenantRows(
     range,
     limit
   );
+  const sessionColumns = "user_id, level_id, phase, status, patience_current, completed_at, started_at";
   const sessions = queryTenantRows<SessionSourceRow>(
-    supabase,
+    includeAcademicEvidence ? createAdminSupabaseClient() : supabase,
     "simulation_sessions",
-    "user_id, level_id, phase, status, patience_current, attempt_seed, persona_context, completed_at, started_at",
+    includeAcademicEvidence ? `${sessionColumns}, attempt_seed, persona_context` : sessionColumns,
     tenantId,
     "started_at",
     range,
     limit
   );
-  const tamResponses = includeTam
+  const tamResponses = includeAcademicEvidence
     ? queryTenantRows<TamSourceRow>(
         supabase,
         "tam_responses",

@@ -20,18 +20,21 @@ const range: AnalyticsDateRange = {
 describe("Supabase analytics store", () => {
   afterEach(() => {
     vi.doUnmock("@/lib/supabase/clients");
+    vi.doUnmock("@/lib/supabase/admin-client");
     vi.resetModules();
     vi.restoreAllMocks();
   });
 
-  it("loads all live analytics sources in parallel with a bounded tenant date range", async () => {
+  it("loads dashboard metrics with restricted session columns and a bounded tenant date range", async () => {
     const queries = createAnalyticsQueries();
-    mockAnalyticsClient(queries);
+    const { createAdminSupabaseClient } = mockAnalyticsClient(queries);
     const { getAnalyticsForActor } = await import("@/lib/supabase/analytics-store");
 
     const snapshot = await getAnalyticsForActor(actor, range);
 
     expect(snapshot.activeSdrs).toBe(1);
+    expect(snapshot.aiTokensUsed).toBe(15);
+    expect(createAdminSupabaseClient).not.toHaveBeenCalled();
     for (const table of ["telemetry_xapi", "ai_usage", "simulation_sessions"] as const) {
       expect(queries[table].eq).toHaveBeenCalledWith("tenant_id", actor.tenant.id);
       expect(queries[table].gte).toHaveBeenCalled();
@@ -54,7 +57,7 @@ describe("Supabase analytics store", () => {
 
   it("exports all academic evidence sources including TAM with the export limit", async () => {
     const queries = createAnalyticsQueries();
-    mockAnalyticsClient(queries);
+    const { adminQueries } = mockAnalyticsClient(queries);
     const { getAcademicEvidenceForActor } = await import("@/lib/supabase/analytics-store");
 
     const evidence = await getAcademicEvidenceForActor(actor, range);
@@ -62,10 +65,27 @@ describe("Supabase analytics store", () => {
     expect(evidence).toMatchObject({
       tenantId: actor.tenant.id,
       aiUsage: [expect.objectContaining({ model: "model-1" })],
+      sessions: [expect.objectContaining({
+        attemptSeed: "seed-1",
+        personaContext: { persona: { name: "Ana", mood: "cética" } },
+      })],
       tamResponses: [expect.objectContaining({ perceivedUsefulness: 5 })],
     });
+    expect(adminQueries.simulation_sessions.eq).toHaveBeenCalledWith("tenant_id", actor.tenant.id);
+    expect(adminQueries.simulation_sessions.gte).toHaveBeenCalledWith("started_at", range.from);
+    expect(adminQueries.simulation_sessions.lte).toHaveBeenCalledWith("started_at", range.to);
+    expect(adminQueries.simulation_sessions.limit).toHaveBeenCalledWith(2000);
     expect(queries.tam_responses.limit).toHaveBeenCalledWith(2000);
     expect(queries.telemetry_xapi.limit).toHaveBeenCalledWith(2000);
+  });
+
+  it("rejects academic exports by an SDR before opening the administrative client", async () => {
+    const { createAdminSupabaseClient } = mockAnalyticsClient(createAnalyticsQueries());
+    const { getAcademicEvidenceForActor } = await import("@/lib/supabase/analytics-store");
+
+    await expect(getAcademicEvidenceForActor({ ...actor, user: demoUsers[1] }, range))
+      .rejects.toMatchObject({ name: "AuthorizationError" });
+    expect(createAdminSupabaseClient).not.toHaveBeenCalled();
   });
 
   it("fails the read when any analytics source query fails", async () => {
@@ -94,7 +114,7 @@ describe("Supabase analytics store", () => {
   });
 });
 
-function createAnalyticsQueries() {
+function createAnalyticsQueries(privileged = false) {
   return {
     telemetry_xapi: createQuery([
       {
@@ -126,11 +146,11 @@ function createAnalyticsQueries() {
         status: "completed",
         patience_current: 50,
         attempt_seed: "seed-1",
-        persona_context: {},
+        persona_context: { persona: { name: "Ana", mood: "cética" } },
         completed_at: "2026-08-10T12:00:00.000Z",
         started_at: "2026-08-10T11:00:00.000Z",
       },
-    ]),
+    ], privileged ? [] : ["attempt_seed", "persona_context"]),
     tam_responses: createQuery([
       {
         id: "tam-1",
@@ -146,15 +166,27 @@ function createAnalyticsQueries() {
   };
 }
 
-function createQuery(data: unknown[]) {
+function createQuery(data: Record<string, unknown>[], blockedColumns: string[] = []) {
+  let selectedColumns: string[] = [];
   const query = {
-    select: vi.fn(() => query),
+    select: vi.fn((columns: string) => {
+      selectedColumns = columns.split(",").map((column) => column.trim());
+      return query;
+    }),
     eq: vi.fn(() => query),
     order: vi.fn(() => query),
     limit: vi.fn(() => query),
     gte: vi.fn(() => query),
     lte: vi.fn(() => query),
-    returns: vi.fn().mockResolvedValue({ data, error: null }),
+    returns: vi.fn(async () => {
+      if (selectedColumns.some((column) => blockedColumns.includes(column))) {
+        return { data: null, error: { message: "permission denied for table simulation_sessions" } };
+      }
+      return {
+        data: data.map((row) => Object.fromEntries(selectedColumns.map((column) => [column, row[column]]))),
+        error: null,
+      };
+    }),
   };
   return query;
 }
@@ -168,4 +200,11 @@ function mockAnalyticsClient(
     hasSupabasePublicEnv: vi.fn(() => configured),
     createServerSupabaseClient: vi.fn(async () => ({ from })),
   }));
+  const adminQueries = createAnalyticsQueries(true);
+  const createAdminSupabaseClient = vi.fn(() => ({
+    from: vi.fn((table: string) => adminQueries[table as keyof typeof adminQueries]),
+  }));
+  vi.doMock("@/lib/supabase/admin-client", () => ({ createAdminSupabaseClient }));
+
+  return { adminQueries, createAdminSupabaseClient };
 }

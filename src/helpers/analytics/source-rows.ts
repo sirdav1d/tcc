@@ -32,8 +32,8 @@ export type SessionSourceRow = {
   phase: string;
   status: string;
   patience_current: number;
-  attempt_seed: string | null;
-  persona_context: unknown;
+  attempt_seed?: string | null;
+  persona_context?: unknown;
   completed_at: string | null;
   started_at: string;
 };
