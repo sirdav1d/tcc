@@ -3,6 +3,8 @@ import { z } from "zod";
 import type { TelemetryRecord } from "@/types/domain";
 
 const allowedXapiVerbIds = [
+  "evaluated-turn",
+  "lost-boss-fight",
   "retained-patience",
   "recorded-ai-usage",
   "detected-prompt-injection",
@@ -18,6 +20,7 @@ const allowedXapiVerbIds = [
   "cleared-crm-field",
   "scheduled-closer-meeting",
   "answered-flashcard",
+  "reviewed-flashcard",
   "completed-level-zero",
 ] as const;
 
@@ -77,7 +80,7 @@ export type XapiStatement = z.infer<typeof xapiStatementSchema>;
 export function createXapiStatement(input: {
   tenantId: string;
   userId: string;
-  sessionId: string;
+  sessionId?: string;
   actorName: string;
   verbId: string;
   verbDisplay: string;

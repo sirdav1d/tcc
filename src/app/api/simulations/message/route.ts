@@ -1,70 +1,32 @@
 import { NextResponse } from "next/server";
 import { authRouteErrorResponse, requireRouteActor } from "@/lib/auth/route-guard";
-import { prepareSimulationTurn, runSimulationTurn } from "@/lib/simulation/run-turn";
-import {
-  createLeadReplyEventEmitter,
-  createSseStream,
-} from "@/lib/simulation/stream-events";
+import { prepareSimulationTurn, runSimulationTurn } from "@/actions/simulation-turn";
+import { createLeadReplyEventEmitter, createSseStream } from "@/lib/simulation/stream-events";
 import { simulationMessagePayloadSchema } from "@/lib/validation/simulation";
+import { SimulationStateConflict } from "@/lib/supabase/simulation-store";
+import { AiUsageError } from "@/lib/ai/usage-error";
 
 export async function POST(request: Request) {
   if (request.signal.aborted) return new Response(null, { status: 499 });
-
-  const json = await request.json().catch(() => null);
-  const parsed = simulationMessagePayloadSchema.safeParse(json);
-
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: "Payload inválido", issues: parsed.error.flatten() },
-      { status: 400 }
-    );
-  }
-
+  const parsed = simulationMessagePayloadSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return NextResponse.json({ error: "Payload inválido", issues: parsed.error.flatten() }, { status: 400 });
   try {
-    if (request.signal.aborted) return new Response(null, { status: 499 });
     const actor = await requireRouteActor("sdr");
-    const prepared = await prepareSimulationTurn({ actor, input: parsed.data });
-
-    if (prepared.kind === "http-error") {
-      return NextResponse.json({ error: prepared.error }, { status: prepared.status });
-    }
-
     if (request.signal.aborted) return new Response(null, { status: 499 });
-
+    const prepared = await prepareSimulationTurn({ actor, input: parsed.data });
     const stream = createSseStream(async (emit) => {
-      const ttfbMs = Math.round(performance.now() - prepared.startedAt);
-      emit("meta", { ttfbMs, mode: prepared.actor.demoMode ? "demo" : "live" });
+      emit("meta", { preparationMs: Math.round(performance.now() - prepared.startedAt), mode: "live" });
       const leadReply = createLeadReplyEventEmitter(emit);
-      const result = await runSimulationTurn(
-        prepared,
-        undefined,
-        leadReply.onPartial,
-        request.signal
-      );
-
-      if (result.kind === "error") {
-        emit("error", { error: result.error });
-        return;
-      }
-
-      leadReply.complete(result.evaluation.leadReplyText);
-      emit("final", {
-        evaluation: { ...result.evaluation, ttfbMs },
-        journey: result.journey,
-        sessionStatus: result.sessionStatus,
-      });
+      const completed = await runSimulationTurn(prepared, undefined, leadReply.onPartial, request.signal);
+      leadReply.complete(completed.result.evaluation.leadReplyText);
+      emit("final", completed.result);
     });
-
-    return new Response(stream, {
-      headers: {
-        "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
-        Connection: "keep-alive",
-      },
-    });
+    return new Response(stream, { headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive" } });
   } catch (error) {
     const response = authRouteErrorResponse(error);
     if (response) return response;
+    if (error instanceof SimulationStateConflict) return NextResponse.json({ code: error.code, error: error.message, attempt: error.attempt }, { status: 409 });
+    if (error instanceof AiUsageError) return NextResponse.json({ error: error.message, aiUsage: error.payload }, { status: 429 });
     return NextResponse.json({ error: "Não foi possível preparar a simulação." }, { status: 500 });
   }
 }

@@ -1,54 +1,10 @@
-import type { AnalyticsSources } from "@/helpers/analytics/snapshot";
+import type { AnalyticsSources, AnalyticsSourceRows, TelemetrySourceRow, AiUsageSourceRow, JourneySourceRow, SessionSourceRow } from "@/types/analytics";
 import type { TelemetryRecord } from "@/types/domain";
-
-export type TelemetrySourceRow = {
-  id: string;
-  tenant_id: string;
-  user_id: string | null;
-  session_id: string | null;
-  xapi_statement: unknown;
-  created_at: string;
-};
-
-export type AiUsageSourceRow = {
-  session_id: string | null;
-  provider: string;
-  model: string;
-  prompt_tokens: number;
-  completion_tokens: number;
-  estimated_cost_usd: number | string;
-  ttfb_ms: number | null;
-};
-
-export type JourneySourceRow = {
-  user_id: string;
-  current_level: number;
-  completed_levels: unknown;
-};
-
-export type SessionSourceRow = {
-  user_id: string;
-  level_id: number;
-  phase: string;
-  status: string;
-  patience_current: number;
-  attempt_seed?: string | null;
-  persona_context?: unknown;
-  completed_at: string | null;
-  started_at: string;
-};
-
-export type AnalyticsSourceRows = {
-  telemetry: TelemetrySourceRow[];
-  aiUsage: AiUsageSourceRow[];
-  journeys: JourneySourceRow[];
-  sessions: SessionSourceRow[];
-};
-
+import { projectAcademicXapi } from "@/helpers/academic/xapi-projection";
 export function mapAnalyticsSourceRows(rows: AnalyticsSourceRows): AnalyticsSources {
   return {
     telemetry: rows.telemetry.map(mapTelemetryRow),
-    aiUsage: rows.aiUsage.map(mapAiUsageRow),
+    aiUsage: rows.aiUsage.filter((row) => row.provider !== "accounting-marker").map(mapAiUsageRow),
     journeys: rows.journeys.map(mapJourneyRow),
     sessions: rows.sessions.map(mapSessionRow),
   };
@@ -60,19 +16,20 @@ function mapTelemetryRow(row: TelemetrySourceRow): TelemetryRecord {
     tenantId: row.tenant_id,
     userId: row.user_id ?? "",
     sessionId: row.session_id ?? "",
-    xapiStatement: row.xapi_statement,
+    xapiStatement: projectAcademicXapi(row),
     createdAt: row.created_at,
   };
 }
 
 function mapAiUsageRow(row: AiUsageSourceRow) {
   return {
-    sessionId: row.session_id,
+    ...(row.id ? { id: row.id, createdAt: row.created_at, relatedSessionId: row.related_session_id, evidenceVersion: row.evidence_version } : {}),
+    sessionId: row.related_session_id ?? row.session_id,
     provider: row.provider,
     model: row.model,
     promptTokens: row.prompt_tokens,
     completionTokens: row.completion_tokens,
-    estimatedCostUsd: Number(row.estimated_cost_usd),
+    estimatedCostUsd: row.estimated_cost_usd === null ? null : Number(row.estimated_cost_usd),
     ttfbMs: row.ttfb_ms,
   };
 }
@@ -87,6 +44,7 @@ function mapJourneyRow(row: JourneySourceRow) {
 
 function mapSessionRow(row: SessionSourceRow) {
   return {
+    ...(row.id ? { id: row.id, schemaVersion: row.schema_version } : {}),
     userId: row.user_id,
     levelId: row.level_id,
     phase: row.phase,

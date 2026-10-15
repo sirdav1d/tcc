@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { CurrentActor } from "@/lib/auth/current-user";
+import type { CurrentActor } from "@/types/auth";
 
 export function mockActionGuard(actor: CurrentActor, errorMessage: string) {
   const requireActionActor = vi.fn().mockResolvedValue(actor);

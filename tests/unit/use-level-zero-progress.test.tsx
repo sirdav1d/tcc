@@ -1,126 +1,89 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { completeLevelZeroAction } from "@/actions/game";
-import { LEVEL_ZERO_FLASHCARDS, LEVEL_ZERO_MATCHES } from "@/helpers/game/level-zero";
 import { useLevelZeroProgress } from "@/hooks/use-level-zero-progress";
-import type { UserJourney } from "@/types/domain";
+import { createInitialJourney, completeLevelZeroJourney } from "@/helpers/game/pedagogy";
+import { levelZeroEvidence } from "./support/level-zero";
+import type { LevelZeroLeadDraft } from "@/types/level-zero";
 
-vi.mock("@/actions/game", () => ({
-  completeLevelZeroAction: vi.fn(),
-}));
-
-const completeLevelZeroActionMock = vi.mocked(completeLevelZeroAction);
-
-const completedJourney: UserJourney = {
-  id: "journey-1",
-  userId: "user-1",
-  currentLevel: 1,
-  phase: "briefing",
-  bossFightsUnlocked: { 0: false, 1: false, 2: false, 3: false, 4: false, 5: false },
-  recoveryWinsNeeded: 0,
-  consecutiveSimulationWins: 0,
-  completedLevels: [0],
-};
-
-afterEach(() => {
-  completeLevelZeroActionMock.mockReset();
-  vi.unstubAllGlobals();
-});
+vi.mock("@/actions/onboarding", () => ({ prepareLevelZeroExamplesAction: vi.fn(() => new Promise(() => {})) }));
+vi.mock("@/actions/game", () => ({ completeLevelZeroAction: vi.fn() }));
+const completeMock = vi.mocked(completeLevelZeroAction);
+const completedJourney = completeLevelZeroJourney(createInitialJourney("user-1"));
+afterEach(() => vi.clearAllMocks());
 
 describe("useLevelZeroProgress", () => {
-  it("records each methodology card once and only completes that review after every card", () => {
+  it("ignores unknown cards and does not count repeat reviews as new learning", () => {
     const { result } = renderHook(() => useLevelZeroProgress(vi.fn()));
-
     act(() => {
-      result.current.toggleMethodologyCard(result.current.methodologyCards[0].id);
-      result.current.toggleMethodologyCard(result.current.methodologyCards[0].id);
+      for (const id of ["unknown", "budget", "budget"]) result.current.toggleMethodologyCard(id);
     });
-
     expect(result.current.allMethodologyCardsReviewed).toBe(false);
-    expect(Object.keys(result.current.flippedMethodologyCards)).toEqual([
-      result.current.methodologyCards[0].id,
-    ]);
-    expect(result.current.flippedMethodologyCards[result.current.methodologyCards[0].id]).toBe(false);
-
+    expect(result.current.flippedMethodologyCards).toEqual({ budget: false });
     act(() => {
-      result.current.methodologyCards.slice(1).forEach((card) => {
-        result.current.toggleMethodologyCard(card.id);
-      });
+      for (const id of ["authority", "need", "timing"]) result.current.toggleMethodologyCard(id);
     });
-
     expect(result.current.allMethodologyCardsReviewed).toBe(true);
-    expect(new Set(result.current.methodologyCards.map((card) => card.id)).size).toBe(
-      result.current.methodologyCards.length
-    );
-  });
-
-  it("requires every flashcard review before completion can be requested", async () => {
-    const onComplete = vi.fn();
-    const { result } = renderHook(() => useLevelZeroProgress(onComplete));
-
-    act(() => {
-      result.current.complete();
-      LEVEL_ZERO_FLASHCARDS.slice(0, -1).forEach((card) => {
-        result.current.toggleDiscCard(card.id);
-      });
-    });
-
-    expect(completeLevelZeroActionMock).not.toHaveBeenCalled();
-    expect(result.current.allFlashcardsReviewed).toBe(false);
     expect(result.current.canComplete).toBe(false);
-
-    act(() => {
-      result.current.toggleDiscCard(LEVEL_ZERO_FLASHCARDS.at(-1)!.id);
-      result.current.methodologyCards.forEach((card) => {
-        result.current.toggleMethodologyCard(card.id);
-      });
-    });
-
-    expect(result.current.allFlashcardsReviewed).toBe(true);
-    expect(result.current.canComplete).toBe(true);
-
-    completeLevelZeroActionMock.mockResolvedValue({
-      ok: true,
-      journey: completedJourney,
-      telemetry: [],
-      persistence: { mode: "demo" },
-    });
-    vi.stubGlobal("crypto", { randomUUID: () => "session-1" });
-
-    act(() => {
-      result.current.complete();
-    });
-
-    await waitFor(() => {
-      expect(onComplete).toHaveBeenCalledWith(completedJourney);
-    });
-    expect(completeLevelZeroActionMock).toHaveBeenCalledWith({
-      action: "complete-level-zero",
-      sessionId: "session-1",
-      flashcardsReviewed: LEVEL_ZERO_FLASHCARDS.length,
-      matchScore: LEVEL_ZERO_MATCHES.length,
-    });
+    act(() => result.current.openCompletionStep());
+    expect(result.current.step).not.toBe("completion");
   });
 
-  it("does not complete the journey when the completion action fails", async () => {
+  it("blocks card-only completion, then sends actual evidence and advances only after persistence", async () => {
     const onComplete = vi.fn();
-    completeLevelZeroActionMock.mockResolvedValue({ ok: false, error: "failed" });
     const { result } = renderHook(() => useLevelZeroProgress(onComplete));
+    reviewAllCards(result.current);
+    expect(result.current.canComplete).toBe(false);
+    act(() => result.current.complete());
+    expect(completeMock).not.toHaveBeenCalled();
 
-    act(() => {
-      LEVEL_ZERO_FLASHCARDS.forEach((card) => result.current.toggleDiscCard(card.id));
-      result.current.methodologyCards.forEach((card) => {
-        result.current.toggleMethodologyCard(card.id);
-      });
+    act(() => fillPractice(result.current));
+    expect(result.current.canComplete).toBe(false);
+    checkPractice(result);
+    expect(result.current.canComplete).toBe(true);
+    completeMock.mockResolvedValue({ ok: true, journey: completedJourney, alreadyCompleted: true });
+    act(() => result.current.complete());
+    await waitFor(() => expect(onComplete).toHaveBeenCalledWith(completedJourney));
+    expect(completeMock).toHaveBeenCalledWith({
+      action: "complete-level-zero", sessionId: expect.any(String), ...levelZeroEvidence,
     });
+    expect(completeMock.mock.calls[0][0]).not.toHaveProperty("matchScore");
+  });
 
-    act(() => {
-      result.current.complete();
-    });
-
-    await waitFor(() => {
-      expect(completeLevelZeroActionMock).toHaveBeenCalledTimes(1);
-    });
+  it("keeps the same completion identifier and allows retry after persistence failure", async () => {
+    const onComplete = vi.fn();
+    const { result } = renderHook(() => useLevelZeroProgress(onComplete));
+    reviewAllCards(result.current);
+    act(() => fillPractice(result.current));
+    checkPractice(result);
+    completeMock.mockResolvedValueOnce({ ok: false, error: "unavailable" });
+    act(() => result.current.complete());
+    await waitFor(() => expect(result.current.isPending).toBe(false));
     expect(onComplete).not.toHaveBeenCalled();
+    completeMock.mockResolvedValueOnce({ ok: true, journey: completedJourney, alreadyCompleted: true });
+    act(() => result.current.complete());
+    await waitFor(() => expect(onComplete).toHaveBeenCalledOnce());
+    expect(completeMock.mock.calls[1][0]).toEqual(completeMock.mock.calls[0][0]);
   });
 });
+
+function fillPractice(progress: ReturnType<typeof useLevelZeroProgress>) {
+  for (const [id, value] of Object.entries(levelZeroEvidence.answers)) progress.practice.updateAnswer(id, value);
+  for (const [field, value] of Object.entries(levelZeroEvidence.leadDraft)) {
+    progress.updateLeadDraft(field as keyof LevelZeroLeadDraft, value);
+  }
+}
+
+function reviewAllCards(progress: ReturnType<typeof useLevelZeroProgress>) {
+  act(() => {
+    levelZeroEvidence.reviewedDiscCards.forEach(progress.toggleDiscCard);
+    levelZeroEvidence.reviewedMethodologyCards.forEach(progress.toggleMethodologyCard);
+  });
+}
+
+function checkPractice(result: { current: ReturnType<typeof useLevelZeroProgress> }) {
+  for (let index = 0; index < result.current.questions.length; index += 1) {
+    act(() => result.current.practice.checkAnswer());
+    act(() => result.current.practice.next());
+  }
+}

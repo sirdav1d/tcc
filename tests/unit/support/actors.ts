@@ -1,5 +1,5 @@
 import { demoTenant, demoUsers } from "@/constants/demo";
-import type { CurrentActor } from "@/lib/auth/current-user";
+import type { CurrentActor } from "@/types/auth";
 
 export function buildAdminActor(overrides: Partial<CurrentActor> = {}): CurrentActor {
   return {

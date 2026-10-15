@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  INITIAL_LEAD_PATIENCE,
   MAX_CRM_FIELD_LENGTH,
   MAX_SIMULATION_MESSAGE_LENGTH,
 } from "@/constants/game";
-import { LEVEL_ZERO_FLASHCARDS, LEVEL_ZERO_MATCHES } from "@/helpers/game/level-zero";
+import { levelZeroEvidence } from "./support/level-zero";
 import {
   completeLevelZeroPayloadSchema,
   crmStateSchema,
@@ -25,8 +24,7 @@ describe("simulation validation", () => {
 
   it("trims a valid simulation message and rejects empty or oversized content", () => {
     const valid = simulationMessagePayloadSchema.safeParse({
-      sessionId,
-      turnId: "22222222-2222-4222-8222-222222222222",
+      sessionId, requestId: sessionId, expectedStateVersion: 0,
       message: "  Qual impacto isso gera hoje?  ",
     });
 
@@ -35,12 +33,11 @@ describe("simulation validation", () => {
       expect(valid.data.message).toBe("Qual impacto isso gera hoje?");
     }
     expect(
-      simulationMessagePayloadSchema.safeParse({ sessionId, turnId: "22222222-2222-4222-8222-222222222222", message: "   " }).success
+      simulationMessagePayloadSchema.safeParse({ sessionId, message: "   " }).success
     ).toBe(false);
     expect(
       simulationMessagePayloadSchema.safeParse({
-        sessionId,
-      turnId: "22222222-2222-4222-8222-222222222222",
+        sessionId, requestId: sessionId, expectedStateVersion: 0,
         message: "a".repeat(MAX_SIMULATION_MESSAGE_LENGTH + 1),
       }).success
     ).toBe(false);
@@ -49,16 +46,14 @@ describe("simulation validation", () => {
   it("rejects non-finite patience outside the playable range", () => {
     expect(
       simulationMessagePayloadSchema.safeParse({
-        sessionId,
-      turnId: "22222222-2222-4222-8222-222222222222",
+        sessionId, requestId: sessionId, expectedStateVersion: 0,
         message: "Qual impacto isso gera hoje?",
         currentPatience: Number.POSITIVE_INFINITY,
       }).success
     ).toBe(false);
     expect(
       simulationMessagePayloadSchema.safeParse({
-        sessionId,
-      turnId: "22222222-2222-4222-8222-222222222222",
+        sessionId, requestId: sessionId, expectedStateVersion: 0,
         message: "Qual impacto isso gera hoje?",
         currentPatience: 101,
       }).success
@@ -75,10 +70,8 @@ describe("simulation validation", () => {
   it("keeps the level zero action and rejects impossible completion counts", () => {
     const valid = completeLevelZeroPayloadSchema.safeParse({
       action: "complete-level-zero",
-      sessionId,
-      turnId: "22222222-2222-4222-8222-222222222222",
-      flashcardsReviewed: LEVEL_ZERO_FLASHCARDS.length,
-      matchScore: LEVEL_ZERO_MATCHES.length,
+      sessionId, requestId: sessionId, expectedStateVersion: 0,
+      ...levelZeroEvidence,
     });
 
     expect(valid.success).toBe(true);
@@ -88,17 +81,16 @@ describe("simulation validation", () => {
     expect(
       completeLevelZeroPayloadSchema.safeParse({
         action: "complete-level-zero",
-        sessionId,
-      turnId: "22222222-2222-4222-8222-222222222222",
-        flashcardsReviewed: LEVEL_ZERO_FLASHCARDS.length + 1,
-        matchScore: LEVEL_ZERO_MATCHES.length,
+        sessionId, requestId: sessionId, expectedStateVersion: 0,
+        ...levelZeroEvidence,
+        reviewedDiscCards: [...levelZeroEvidence.reviewedDiscCards, "extra"],
       }).success
     ).toBe(false);
   });
 
   it("keeps the phase-change action with an integer level identifier", () => {
     const valid = setPhasePayloadSchema.safeParse({
-      action: "set-phase",
+      action: "set-phase", expectedJourneyVersion: 0,
       levelId: 3,
       phase: "boss",
     });
@@ -109,14 +101,13 @@ describe("simulation validation", () => {
     }
   });
 
-  it("uses the shared initial patience in a valid message payload", () => {
+  it("rejects even valid patience supplied by the browser", () => {
     const result = simulationMessagePayloadSchema.safeParse({
-      sessionId,
-      turnId: "22222222-2222-4222-8222-222222222222",
+      sessionId, requestId: sessionId, expectedStateVersion: 0,
       message: "Qual impacto isso gera hoje?",
-      currentPatience: INITIAL_LEAD_PATIENCE,
+      currentPatience: 70,
     });
 
-    expect(result.success).toBe(true);
+    expect(result.success).toBe(false);
   });
 });

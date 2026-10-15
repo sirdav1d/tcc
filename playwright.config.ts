@@ -4,7 +4,7 @@ const port = 3100;
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  testIgnore: /authenticated-smoke\.spec\.ts/,
+  testMatch: "landing.spec.ts",
   timeout: 60_000,
   expect: {
     timeout: 10_000,

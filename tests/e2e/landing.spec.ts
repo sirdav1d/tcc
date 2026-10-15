@@ -20,8 +20,8 @@ test.describe("public navigation and demo workspace", () => {
 
   test("follows landing section links and opens the demo dashboard", async ({ page }, testInfo) => {
     await page.goto("/");
-    await page.getByRole("navigation", { name: "Navegação pública" }).getByRole("link", { name: "Evidências" }).click();
-    await expect(page).toHaveURL(/#evidencias$/);
+    await page.getByRole("navigation", { name: "Navegação pública" }).getByRole("link", { name: "Como funciona" }).click();
+    await expect(page).toHaveURL(/#como-funciona$/);
     await page.getByRole("link", { name: "Conhecer o dashboard" }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
     const navigation = page.getByRole("navigation", { name: "Navegação da aplicação" });

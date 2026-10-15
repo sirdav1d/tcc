@@ -4,7 +4,7 @@ type CostInput = {
   completionTokens?: number;
 };
 
-export function estimateAiCostUsd(input: CostInput) {
+export function estimateAiCostUsd(input: CostInput): number | null {
   const promptTokens = sanitizeTokenCount(input.promptTokens);
   const completionTokens = sanitizeTokenCount(input.completionTokens);
   const { inputUsdPerMillion, outputUsdPerMillion } = getTokenRates(input.model);
@@ -25,7 +25,7 @@ export function estimateAiCostUsd(input: CostInput) {
     return 0;
   }
 
-  return 0;
+  return null;
 }
 
 export function getAiCostEnvKeyPrefix(model: string) {
@@ -48,6 +48,7 @@ function sanitizeTokenCount(value: number | undefined) {
 }
 
 function readPositiveNumber(key: string) {
+  if (!process.env[key]?.trim()) return undefined;
   const value = Number(process.env[key]);
 
   return Number.isFinite(value) && value >= 0 ? value : undefined;

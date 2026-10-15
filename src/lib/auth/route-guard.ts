@@ -1,3 +1,4 @@
+import type { CurrentActor } from "@/types/auth";
 import { NextResponse } from "next/server";
 import {
   assertActorRole,
@@ -6,7 +7,6 @@ import {
   AuthorizationError,
   getCurrentActor,
   ProfileProvisioningError,
-  type CurrentActor,
 } from "@/lib/auth/current-user";
 import type { UserRole } from "@/types/domain";
 

@@ -1,3 +1,6 @@
+import { SimulationStateConflict } from "@/lib/supabase/simulation-store";
+import { AiUsageError } from "@/lib/ai/usage-error";
+
 export type SseEventEmitter = (event: string, data: unknown) => void;
 
 type LeadReplyPartial = {
@@ -21,8 +24,11 @@ export function createSseStream(run: (emit: SseEventEmitter) => Promise<void>) {
 
       try {
         await run(emit);
-      } catch {
-        emit("error", { error: "Não foi possível concluir a simulação. Tente novamente." });
+      } catch (error) {
+        emit("error", error instanceof AiUsageError
+          ? { error: error.message, aiUsage: error.payload }
+          : error instanceof SimulationStateConflict ? { code: error.code, error: error.message, attempt: error.attempt }
+          : { error: "Não foi possível concluir a simulação. Tente novamente." });
       } finally {
         close();
       }

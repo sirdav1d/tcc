@@ -34,14 +34,6 @@ export type TenantConfig = {
   updatedAt: string;
 };
 
-export type TenantConfigAuditEntry = {
-  id: string;
-  tenantId: string;
-  userId: string | null;
-  changedFields: string[];
-  createdAt: string;
-};
-
 export type AppUser = {
   id: string;
   tenantId: string;
@@ -80,6 +72,7 @@ export type LevelDefinition = {
 };
 
 export type UserJourney = {
+  version: number;
   id: string;
   userId: string;
   currentLevel: GameLevelId;
@@ -88,6 +81,7 @@ export type UserJourney = {
   recoveryWinsNeeded: number;
   consecutiveSimulationWins: number;
   completedLevels: GameLevelId[];
+  warmupCompletedLevels?: GameLevelId[];
 };
 
 export type LeadPersona = {
@@ -138,6 +132,11 @@ export type StoredSimulationSession = {
 };
 
 export type SimulationInput = {
+  scenario?: import("./pedagogy").PedagogyScenario;
+  previousEvidence?: import("./pedagogy").AssessmentEvidence[];
+  confirmedHistory?: Array<{ role: "user" | "assistant"; content: string }>;
+  revealedSummary?: string;
+  sourceTurnId?: string;
   tenant: Tenant;
   tenantConfig: TenantConfig;
   user: AppUser;
@@ -152,6 +151,9 @@ export type SimulationInput = {
 };
 
 export type SimulationEvaluation = {
+  ruleVersion?: string;
+  failureCodes?: string[];
+  evidenceIds?: string[];
   leadReplyText: string;
   patienceDelta: number;
   currentPatience: number;
@@ -163,9 +165,10 @@ export type SimulationEvaluation = {
   recoveryWinsNeeded: number;
   telemetryVerbs: string[];
   promptInjectionDetected: boolean;
-  ttfbMs?: number;
+  ttfbMs?: number | null;
   modelLatencyMs?: number;
   modelUsed?: string;
+  usageAccounted?: boolean;
   promptTokens?: number;
   completionTokens?: number;
   totalTokens?: number;
@@ -185,12 +188,16 @@ export type TelemetryRecord = {
 
 export type AnalyticsSnapshot = {
   activeSdrs: number;
-  averagePatienceRetention: number;
-  bossWinRate: number;
+  averagePatienceRetention: number | null;
+  bossWinRate: number | null;
   aiTokensUsed: number;
-  averageCostPerSession: number;
-  ttfbP95Ms: number;
-  gaps: Array<{ label: string; value: number }>;
+  averageCostPerSession: number | null;
+  ttfbP95Ms: number | null;
+  gaps: Array<{ label: string; value: number; code?: string; numerator?: number; denominator?: number }>;
   progressByLevel: Array<{ level: string; completed: number; inProgress: number }>;
-  patienceTrend: Array<{ day: string; average: number }>;
+  patienceTrend: Array<{ day: string; average: number | null; samples?: number }>;
+  coverage?: { legacySessions: number; v2Sessions: number; assessedV2Sessions: number };
+  denominators?: { patienceSamples: number; bossAttempts: number; usageAttempts: number; unknownCostAttempts: number };
+  range?: { fromDate: string; toDateInclusive: string };
+  progressBasis?: "current-journey-at-snapshot";
 };

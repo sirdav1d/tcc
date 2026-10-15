@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
-import type { CurrentActor } from "@/lib/auth/current-user";
+import type { CurrentActor } from "@/types/auth";
 
 const actor: CurrentActor = {
   user: demoUsers[0],
@@ -10,7 +10,7 @@ const actor: CurrentActor = {
 };
 
 const payload = {
-  salesFramework: "SPIN Selling",
+  salesFramework: "BANT" as const,
   idealCustomerProfile: "Empresas SaaS B2B com 10 a 50 SDRs",
   productPainPoints: ["Rampagem lenta", "Baixa padronização"],
   commonObjections: ["Sem budget", "Ja treinamos internamente"],

@@ -1,3 +1,4 @@
+import type { CurrentActor } from "@/types/auth";
 import { redirect } from "next/navigation";
 import {
   assertActorRole,
@@ -5,7 +6,6 @@ import {
   AuthenticationRequiredError,
   AuthorizationError,
   getCurrentActor,
-  type CurrentActor,
 } from "@/lib/auth/current-user";
 import { sanitizeNextPath } from "@/helpers/auth/paths";
 import type { UserRole } from "@/types/domain";

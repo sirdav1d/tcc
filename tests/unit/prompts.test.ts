@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_OPENROUTER_MODEL } from "@/constants/ai";
 import {
   getAiMaxOutputTokens,
   getLiveAiModels,
@@ -6,42 +7,33 @@ import {
   hasLiveAiCredentials,
 } from "@/lib/ai/model";
 
-const liveModelNames = () => getLiveAiModels().map((candidate) => candidate.name);
-
 describe("live AI model selection", () => {
-  beforeEach(() => {
-    vi.stubEnv("NVIDIA_API_KEY", "");
-    vi.stubEnv("NVIDIA_MODEL", undefined);
-  });
-
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
   it("selects only the free OpenRouter fallback when the primary provider is absent", () => {
     vi.stubEnv("GROQ_API_KEY", "");
-    vi.stubEnv("OPENROUTER_API_KEY", "openrouter-test-key");
-    vi.stubEnv("OPENROUTER_MODEL", "nvidia/nemotron-3-super-120b-a12b:free");
+    stubOpenRouterFallback();
 
-    expect(liveModelNames()).toEqual([
-      "openrouter/nvidia/nemotron-3-super-120b-a12b:free",
+    expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
+      "openrouter/openai/gpt-oss-20b:free",
     ]);
-    expect(getPrimaryAiModelName()).toBe("openrouter/nvidia/nemotron-3-super-120b-a12b:free");
+    expect(getPrimaryAiModelName()).toBe("openrouter/openai/gpt-oss-20b:free");
     expect(hasLiveAiCredentials()).toBe(true);
   });
 
-  it("skips an incompatible Groq model and retains the compatible free fallback", () => {
+  it("skips an incompatible primary model and retains the compatible free fallback", () => {
     vi.stubEnv("GROQ_API_KEY", "groq-test-key");
     vi.stubEnv("GROQ_MODEL", "llama-3.3-70b-versatile");
-    vi.stubEnv("OPENROUTER_API_KEY", "openrouter-test-key");
-    vi.stubEnv("OPENROUTER_MODEL", "nvidia/nemotron-3-super-120b-a12b:free");
+    stubOpenRouterFallback();
 
-    expect(liveModelNames()).toEqual([
-      "openrouter/nvidia/nemotron-3-super-120b-a12b:free",
+    expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
+      "openrouter/openai/gpt-oss-20b:free",
     ]);
   });
 
-  it("uses deterministic fallback when all provider credentials are absent", () => {
+  it("uses deterministic fallback when both provider credentials are absent", () => {
     vi.stubEnv("GROQ_API_KEY", "");
     vi.stubEnv("OPENROUTER_API_KEY", "");
 
@@ -50,16 +42,15 @@ describe("live AI model selection", () => {
     expect(hasLiveAiCredentials()).toBe(false);
   });
 
-  it("keeps OpenRouter before Groq and validates the maximum structured output size", () => {
+  it("keeps Groq first and validates the maximum structured output size", () => {
     vi.stubEnv("GROQ_API_KEY", "groq-test-key");
     vi.stubEnv("GROQ_MODEL", "openai/gpt-oss-20b");
-    vi.stubEnv("OPENROUTER_API_KEY", "openrouter-test-key");
-    vi.stubEnv("OPENROUTER_MODEL", "nvidia/nemotron-3-super-120b-a12b:free");
+    stubOpenRouterFallback();
     vi.stubEnv("AI_MAX_OUTPUT_TOKENS", "1200");
 
-    expect(liveModelNames()).toEqual([
-      "openrouter/nvidia/nemotron-3-super-120b-a12b:free",
+    expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
       "groq/openai/gpt-oss-20b",
+      "openrouter/openai/gpt-oss-20b:free",
     ]);
     expect(getAiMaxOutputTokens()).toBe(1200);
 
@@ -70,33 +61,27 @@ describe("live AI model selection", () => {
   });
 
   it("uses provider defaults when optional model names are absent", () => {
-    vi.stubEnv("NVIDIA_API_KEY", "nvidia-test-key");
     vi.stubEnv("GROQ_API_KEY", "groq-test-key");
     vi.stubEnv("OPENROUTER_API_KEY", "openrouter-test-key");
     vi.stubEnv("GROQ_MODEL", undefined);
     vi.stubEnv("OPENROUTER_MODEL", undefined);
 
-    expect(liveModelNames()).toEqual([
-      "nvidia/nvidia/nemotron-3-ultra-550b-a55b",
-      "openrouter/nvidia/nemotron-3-super-120b-a12b:free",
+    expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
       "groq/openai/gpt-oss-20b",
+      `openrouter/${DEFAULT_OPENROUTER_MODEL}`,
     ]);
-  });
-
-  it("selects NVIDIA first and preserves its configured model ID", () => {
-    vi.stubEnv("NVIDIA_API_KEY", "nvidia-test-key");
-    vi.stubEnv("NVIDIA_MODEL", "nvidia/custom-model");
-    vi.stubEnv("OPENROUTER_API_KEY", "openrouter-test-key");
-    vi.stubEnv("OPENROUTER_MODEL", "nvidia/nemotron-3-super-120b-a12b:free");
-    vi.stubEnv("GROQ_API_KEY", "groq-test-key");
-    vi.stubEnv("GROQ_MODEL", "openai/gpt-oss-20b");
-
-    expect(liveModelNames()).toEqual([
-      "nvidia/nvidia/custom-model",
-      "openrouter/nvidia/nemotron-3-super-120b-a12b:free",
-      "groq/openai/gpt-oss-20b",
-    ]);
-    expect(getPrimaryAiModelName()).toBe("nvidia/nvidia/custom-model");
-    expect(getLiveAiModels()[0].model.modelId).toBe("nvidia/custom-model");
   });
 });
+
+it("keeps the previous confirmed question for a short reply and only includes revealed summary", async () => {
+ const {buildSimulationUserPrompt}=await import("@/helpers/ai/prompts");
+ const {buildSimulationEvaluation}=await import("./support/simulation");
+ const prompt=buildSimulationUserPrompt({message:"Sim, dez.",deterministicEvaluation:buildSimulationEvaluation(),
+ confirmedHistory:[{role:"assistant",content:"Quantas pessoas trabalham na equipe?"}],revealedSummary:JSON.stringify({teamSize:10})});
+ expect(prompt).toContain("Quantas pessoas trabalham na equipe?");expect(prompt).toContain("Sim, dez.");expect(prompt).toContain('"teamSize":10');
+});
+
+function stubOpenRouterFallback() {
+  vi.stubEnv("OPENROUTER_API_KEY", "openrouter-test-key");
+  vi.stubEnv("OPENROUTER_MODEL", "openai/gpt-oss-20b:free");
+}

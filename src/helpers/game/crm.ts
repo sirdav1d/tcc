@@ -1,6 +1,6 @@
 import type { CrmState, GameLevelId } from "@/types/domain";
 
-export const CRM_FIELD_LABELS = {
+const CRM_FIELD_LABELS = {
   company: "Empresa",
   contactName: "Contato",
   authority: "Autoridade",
@@ -28,7 +28,7 @@ export function getCrmFieldLabel(field: string) {
   return CRM_FIELD_LABELS[field as keyof CrmState] ?? field;
 }
 
-export function getRequiredCrmFields(levelId?: GameLevelId) {
+function getRequiredCrmFields(levelId?: GameLevelId) {
   return levelId === 5 ? CRM_LEVEL_5_REQUIRED_FIELDS : CRM_BASE_REQUIRED_FIELDS;
 }
 

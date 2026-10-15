@@ -1,3 +1,5 @@
+"use client"
+
 import * as React from "react"
 import * as RechartsPrimitive from "recharts"
 import type { TooltipValueType } from "recharts"
@@ -114,160 +116,116 @@ ${colorConfig
 
 const ChartTooltip = RechartsPrimitive.Tooltip
 
-function ChartTooltipContent({
-  active,
-  payload,
-  className,
-  indicator = "dot",
-  hideLabel = false,
-  hideIndicator = false,
-  label,
-  labelFormatter,
-  labelClassName,
-  formatter,
-  color,
-  nameKey,
-  labelKey,
-}: React.ComponentProps<typeof RechartsPrimitive.Tooltip> &
+type TooltipContentProps = React.ComponentProps<typeof RechartsPrimitive.Tooltip> &
   React.ComponentProps<"div"> & {
     hideLabel?: boolean
     hideIndicator?: boolean
     indicator?: "line" | "dot" | "dashed"
     nameKey?: string
     labelKey?: string
-  } & Omit<
-    RechartsPrimitive.DefaultTooltipContentProps<
-      TooltipValueType,
-      TooltipNameType
-    >,
-    "accessibilityLayer"
-  >) {
-  const { config } = useChart()
+    valueFormatter?: (value: TooltipValueType) => React.ReactNode
+  } & Omit<RechartsPrimitive.DefaultTooltipContentProps<TooltipValueType, TooltipNameType>, "accessibilityLayer">
 
-  const tooltipLabel = React.useMemo(() => {
-    if (hideLabel || !payload?.length) {
-      return null
-    }
+type TooltipItem = NonNullable<TooltipContentProps["payload"]>[number]
 
-    const [item] = payload
-    const key = `${labelKey ?? item?.dataKey ?? item?.name ?? "value"}`
-    const itemConfig = getPayloadConfigFromPayload(config, item, key)
-    const value =
-      !labelKey && typeof label === "string"
-        ? (config[label]?.label ?? label)
-        : itemConfig?.label
-
-    if (labelFormatter) {
-      return (
-        <div className={cn("font-medium", labelClassName)}>
-          {labelFormatter(value, payload)}
-        </div>
-      )
-    }
-
-    if (!value) {
-      return null
-    }
-
-    return <div className={cn("font-medium", labelClassName)}>{value}</div>
-  }, [
-    label,
-    labelFormatter,
-    payload,
-    hideLabel,
-    labelClassName,
-    config,
-    labelKey,
-  ])
-
-  if (!active || !payload?.length) {
-    return null
+function resolveTooltipLabel(props: TooltipContentProps, config: ChartConfig) {
+  if (props.hideLabel || !props.payload?.length) return null
+  const item = props.payload[0]
+  const key = tooltipLabelKey(item, props.labelKey)
+  const itemConfig = getPayloadConfigFromPayload(config, item, key)
+  if (!props.labelKey && typeof props.label === "string") {
+    return config[props.label]?.label ?? props.label
   }
-
-  const nestLabel = payload.length === 1 && indicator !== "dot"
-
-  return (
-    <div
-      className={cn(
-        "grid min-w-32 items-start gap-1.5 rounded-md border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl",
-        className
-      )}
-    >
-      {!nestLabel ? tooltipLabel : null}
-      <div className="grid gap-1.5">
-        {payload
-          .filter((item) => item.type !== "none")
-          .map((item, index) => {
-            const key = `${nameKey ?? item.name ?? item.dataKey ?? "value"}`
-            const itemConfig = getPayloadConfigFromPayload(config, item, key)
-            const indicatorColor = color ?? item.payload?.fill ?? item.color
-
-            return (
-              <div
-                key={index}
-                className={cn(
-                  "flex w-full flex-wrap items-stretch gap-2 [&>svg]:h-2.5 [&>svg]:w-2.5 [&>svg]:text-muted-foreground",
-                  indicator === "dot" && "items-center"
-                )}
-              >
-                {formatter && item?.value !== undefined && item.name ? (
-                  formatter(item.value, item.name, item, index, item.payload)
-                ) : (
-                  <>
-                    {itemConfig?.icon ? (
-                      <itemConfig.icon />
-                    ) : (
-                      !hideIndicator && (
-                        <div
-                          className={cn(
-                            "shrink-0 rounded-[2px] border-(--color-border) bg-(--color-bg)",
-                            {
-                              "h-2.5 w-2.5": indicator === "dot",
-                              "w-1": indicator === "line",
-                              "w-0 border-[1.5px] border-dashed bg-transparent":
-                                indicator === "dashed",
-                              "my-0.5": nestLabel && indicator === "dashed",
-                            }
-                          )}
-                          style={
-                            {
-                              "--color-bg": indicatorColor,
-                              "--color-border": indicatorColor,
-                            } as React.CSSProperties
-                          }
-                        />
-                      )
-                    )}
-                    <div
-                      className={cn(
-                        "flex flex-1 justify-between leading-none",
-                        nestLabel ? "items-end" : "items-center"
-                      )}
-                    >
-                      <div className="grid gap-1.5">
-                        {nestLabel ? tooltipLabel : null}
-                        <span className="text-muted-foreground">
-                          {itemConfig?.label ?? item.name}
-                        </span>
-                      </div>
-                      {item.value != null && (
-                        <span className="font-medium text-foreground tabular-nums">
-                          {typeof item.value === "number"
-                            ? item.value.toLocaleString()
-                            : String(item.value)}
-                        </span>
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
-            )
-          })}
-      </div>
-    </div>
-  )
+  return itemConfig?.label
 }
 
+function tooltipLabelKey(item: TooltipItem, labelKey?: string) {
+  return String(labelKey ?? item.dataKey ?? item.name ?? "value")
+}
+
+function TooltipLabel({ options }: { options: TooltipContentProps }) {
+  const { config } = useChart()
+  if (options.hideLabel || !options.payload?.length) return null
+  const label = resolveTooltipLabel(options, config)
+  const value = options.labelFormatter ? options.labelFormatter(label, options.payload) : label
+  if (!value) return null
+  return <div className={cn("font-medium", options.labelClassName)}>{value}</div>
+}
+
+function TooltipIndicator({ item, options, nested }: { item: TooltipItem; options: TooltipContentProps; nested: boolean }) {
+  const { config } = useChart()
+  const itemConfig = getTooltipItemConfig(config, item, options.nameKey)
+  if (itemConfig?.icon) return <itemConfig.icon />
+  if (options.hideIndicator) return null
+  const indicator = options.indicator ?? "dot"
+  const color = options.color ?? item.payload?.fill ?? item.color
+  return <div
+    className={cn("shrink-0 rounded-[2px] border-(--color-border) bg-(--color-bg)", {
+      "h-2.5 w-2.5": indicator === "dot",
+      "w-1": indicator === "line",
+      "w-0 border-[1.5px] border-dashed bg-transparent": indicator === "dashed",
+      "my-0.5": nested && indicator === "dashed",
+    })}
+    style={{ "--color-bg": color, "--color-border": color } as React.CSSProperties}
+  />
+}
+
+function getTooltipItemConfig(config: ChartConfig, item: TooltipItem, nameKey?: string) {
+  return getPayloadConfigFromPayload(config, item, String(nameKey ?? item.name ?? item.dataKey ?? "value"))
+}
+
+function TooltipValue({ value, formatter }: { value: TooltipItem["value"]; formatter: TooltipContentProps["valueFormatter"] }) {
+  if (value == null) return null
+  const formatted = formatter ? formatter(value) : formatTooltipValue(value)
+  return <span className="font-medium text-foreground tabular-nums">{formatted}</span>
+}
+
+function formatTooltipValue(value: TooltipValueType) {
+  return typeof value === "number" ? value.toLocaleString("pt-BR") : String(value)
+}
+
+type TooltipEntryProps = { item: TooltipItem; index: number; options: TooltipContentProps; nested: boolean }
+
+function TooltipEntry(props: TooltipEntryProps) {
+  return <div className={cn(
+    "flex w-full flex-wrap items-stretch gap-2 [&>svg]:h-2.5 [&>svg]:w-2.5 [&>svg]:text-muted-foreground",
+    (props.options.indicator ?? "dot") === "dot" && "items-center"
+  )}><TooltipEntryContent {...props} /></div>
+}
+
+function TooltipEntryContent({ item, index, options, nested }: TooltipEntryProps) {
+  const { config } = useChart()
+  const itemConfig = getTooltipItemConfig(config, item, options.nameKey)
+  if (options.formatter && item.value !== undefined && item.name) {
+    return options.formatter(item.value, item.name, item, index, item.payload)
+  }
+  return <>
+    <TooltipIndicator item={item} options={options} nested={nested} />
+    <div className={cn("flex flex-1 justify-between leading-none", nested ? "items-end" : "items-center")}>
+      <div className="grid gap-1.5">
+        {nested && <TooltipLabel options={options} />}
+        <span className="text-muted-foreground">{itemConfig?.label ?? item.name}</span>
+      </div>
+      <TooltipValue value={item.value} formatter={options.valueFormatter} />
+    </div>
+  </>
+}
+
+function ChartTooltipContent(props: TooltipContentProps) {
+  if (!props.active || !props.payload?.length) return null
+  const nested = props.payload.length === 1 && (props.indicator ?? "dot") !== "dot"
+  return <div role="status" aria-live="polite" className={cn(
+    "grid min-w-32 items-start gap-1.5 rounded-md border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl",
+    props.className
+  )}>
+    {!nested && <TooltipLabel options={props} />}
+    <div className="grid gap-1.5">
+      {props.payload.filter(item => item.type !== "none").map((item, index) =>
+        <TooltipEntry key={index} item={item} index={index} options={props} nested={nested} />
+      )}
+    </div>
+  </div>
+}
 const ChartLegend = RechartsPrimitive.Legend
 
 function ChartLegendContent({
@@ -325,40 +283,17 @@ function ChartLegendContent({
   )
 }
 
-function getPayloadConfigFromPayload(
-  config: ChartConfig,
-  payload: unknown,
-  key: string
-) {
-  if (typeof payload !== "object" || payload === null) {
-    return undefined
-  }
+function stringProperty(value: unknown, key: string): string | undefined {
+  if (typeof value !== "object" || value === null) return undefined
+  const property = (value as Record<string, unknown>)[key]
+  return typeof property === "string" ? property : undefined
+}
 
-  const payloadPayload =
-    "payload" in payload &&
-    typeof payload.payload === "object" &&
-    payload.payload !== null
-      ? payload.payload
-      : undefined
-
-  let configLabelKey: string = key
-
-  if (
-    key in payload &&
-    typeof payload[key as keyof typeof payload] === "string"
-  ) {
-    configLabelKey = payload[key as keyof typeof payload] as string
-  } else if (
-    payloadPayload &&
-    key in payloadPayload &&
-    typeof payloadPayload[key as keyof typeof payloadPayload] === "string"
-  ) {
-    configLabelKey = payloadPayload[
-      key as keyof typeof payloadPayload
-    ] as string
-  }
-
-  return configLabelKey in config ? config[configLabelKey] : config[key]
+function getPayloadConfigFromPayload(config: ChartConfig, payload: unknown, key: string) {
+  if (typeof payload !== "object" || payload === null) return undefined
+  const nested = "payload" in payload ? payload.payload : undefined
+  const configKey = stringProperty(payload, key) ?? stringProperty(nested, key) ?? key
+  return config[configKey] ?? config[key]
 }
 
 export {
@@ -366,7 +301,4 @@ export {
   ChartTooltip,
   ChartTooltipContent,
   ChartLegend,
-  ChartLegendContent,
-  ChartStyle,
-}
-
+  ChartLegendContent }

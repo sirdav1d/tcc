@@ -63,6 +63,19 @@ describe("admin analytics route", () => {
     expect(authRouteErrorResponse).toHaveBeenCalledOnce();
   });
 
+  it("returns a validation error for an inverted period before reading analytics", async () => {
+    vi.doMock("@/lib/auth/route-guard", () => ({
+      requireRouteActor: vi.fn().mockResolvedValue(buildAdminActor()),
+      authRouteErrorResponse: vi.fn(() => null),
+    }));
+    const getAnalyticsForActor = vi.fn();
+    vi.doMock("@/lib/supabase/store", () => ({ getAnalyticsForActor }));
+    const { GET } = await import("@/app/api/admin/analytics/route");
+    const response = await GET(new Request("https://app.test/api/admin/analytics?from=2024-01-31&to=2024-01-01"));
+    expect(response.status).toBe(400);
+    expect(getAnalyticsForActor).not.toHaveBeenCalled();
+  });
+
   it("rethrows an unknown store failure", async () => {
     const failure = new Error("store offline");
     vi.doMock("@/lib/auth/route-guard", () => ({

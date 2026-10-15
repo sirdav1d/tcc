@@ -1,22 +1,18 @@
-import { Output, streamText } from "ai";
-import { z } from "zod";
 import { evaluateSdrInput } from "@/helpers/game/pedagogy";
+import { normalizeSimulationFeedback } from "@/helpers/ai/simulation-feedback";
 import { buildSimulationPersonaContext } from "@/helpers/game/personas";
-import { getAiMaxOutputTokens, getLiveAiModels, hasLiveAiCredentials } from "@/lib/ai/model";
-import {
-  buildSimulationSystemPrompt,
-  buildSimulationUserPrompt,
-} from "@/helpers/ai/prompts";
-import { estimateAiCostUsd } from "@/helpers/ai/costs";
-import type { SimulationPersonaContext } from "@/helpers/game/personas";
+import { getLiveAiModels, hasLiveAiCredentials } from "@/lib/ai/model";
+import { generateSimulationAttempt } from "@/lib/ai/simulation-attempt";
+import { AiUsageError } from "@/lib/ai/usage-error";
+import type { CurrentActor } from "@/types/auth";
+import type { SimulationPersonaContext, AiTurnAdmission } from "@/types/simulation";
 import type { SimulationEvaluation, SimulationInput } from "@/types/domain";
 
-const aiSimulationSchema = z.object({
-  leadReplyText: z.string().trim().min(1).max(4_000),
-  feedback: z.string().trim().min(1).max(2_000),
-});
-
 type SimulationStreamOptions = {
+  preadmitted?: AiTurnAdmission;
+  admitFallback?: (model: string) => Promise<AiTurnAdmission>;
+  deterministicEvaluation?: SimulationEvaluation;
+  actor?: CurrentActor;
   onPartial?: (partial: { leadReplyText?: string }) => void | Promise<void>;
   personaContext?: SimulationPersonaContext;
   abortSignal?: AbortSignal;
@@ -30,7 +26,7 @@ export async function simulateLeadResponse(
   if (input.phase === "briefing" || input.phase === "warmup") {
     throw new Error("Esta fase utiliza atividades guiadas, sem IA aberta.");
   }
-  const deterministic = evaluateSdrInput(input);
+  const deterministic = options.deterministicEvaluation ?? evaluateSdrInput(input);
   const failedModels: string[] = [];
   const personaContext =
     options.personaContext ??
@@ -47,64 +43,27 @@ export async function simulateLeadResponse(
     return deterministicFallback(deterministic);
   }
 
-  for (const candidate of getLiveAiModels()) {
+  for (const [index, candidate] of getLiveAiModels().entries()) {
     try {
-      const result = streamText({
-        model: candidate.model,
-        abortSignal: options.abortSignal,
-        maxOutputTokens: getAiMaxOutputTokens(),
-        output: Output.object({ schema: aiSimulationSchema }),
-        system: buildSimulationSystemPrompt({
-          tenantConfig: input.tenantConfig,
-          levelId: input.levelId,
-          phase: input.phase,
-          personaContext,
-        }),
-        prompt: buildSimulationUserPrompt({
-          message: input.message,
-          history: input.history,
-          deterministicEvaluation: deterministic,
-        }),
-      });
-      let lastPartialLeadReplyText = "";
-
-      for await (const partial of result.partialOutputStream) {
-        const leadReplyText = partial.leadReplyText;
-
-        if (
-          typeof leadReplyText === "string" &&
-          leadReplyText.length > 0 &&
-          leadReplyText !== lastPartialLeadReplyText
-        ) {
-          lastPartialLeadReplyText = leadReplyText;
-          await options.onPartial?.({ leadReplyText });
-        }
-      }
-
-      const output = await result.output;
-      const usage = await result.totalUsage;
-      const promptTokens = usage.inputTokens ?? undefined;
-      const completionTokens = usage.outputTokens ?? undefined;
-      const totalTokens = usage.totalTokens ?? undefined;
+      const preadmitted = index === 0 ? options.preadmitted : await options.admitFallback?.(candidate.name);
+      const { output, usage } = await generateSimulationAttempt(candidate, { input, deterministic, personaContext, options: { ...options, preadmitted } });
 
       return {
         ...deterministic,
         modelUsed: candidate.name,
+        ...(failedModels.length ? { aiFallbackReason: "live-ai-provider-or-schema-error" as const, aiFailureModels: failedModels } : {}),
         leadReplyText: output.leadReplyText,
-        feedback: normalizeFeedback(output.feedback),
-        promptTokens,
-        completionTokens,
-        totalTokens,
-        estimatedCostUsd: estimateAiCostUsd({
-          model: candidate.name,
-          promptTokens,
-          completionTokens,
-        }),
+        feedback: normalizeSimulationFeedback(output.feedback),
+        promptTokens: usage.promptTokens,
+        completionTokens: usage.completionTokens,
+        totalTokens: usage.promptTokens + usage.completionTokens,
+        estimatedCostUsd: usage.estimatedCostUsd ?? undefined,
+        ttfbMs: usage.ttfbMs,
+        modelLatencyMs: usage.durationMs,
+        usageAccounted: true,
       };
     } catch (error) {
-      if (options.abortSignal?.aborted) throw error;
-      failedModels.push(candidate.name);
-      logAiSimulationFailure(candidate.name, error);
+      recordProviderFailure(error, options.abortSignal, failedModels, candidate.name);
     }
   }
 
@@ -112,6 +71,12 @@ export async function simulateLeadResponse(
     aiFallbackReason: "live-ai-provider-or-schema-error",
     aiFailureModels: failedModels,
   });
+}
+
+function recordProviderFailure(error: unknown, signal: AbortSignal | undefined, failures: string[], model: string) {
+  if (error instanceof AiUsageError || signal?.aborted) throw error;
+  failures.push(model);
+  logAiSimulationFailure(model, error);
 }
 
 function throwIfAborted(abortSignal: AbortSignal | undefined) {
@@ -123,12 +88,6 @@ function shouldUseLiveAi() {
   return process.env.AI_LIVE_MODE === "true" && hasLiveAiCredentials();
 }
 
-function normalizeFeedback(value: string) {
-  return value
-    .replace(/\bprobe\b/gi, "investigue")
-    .replace(/\s+/g, " ")
-    .trim();
-}
 
 function deterministicFallback(
   evaluation: SimulationEvaluation,
@@ -138,6 +97,7 @@ function deterministicFallback(
     ...evaluation,
     ...fallback,
     modelUsed: "deterministic-fallback",
+    ttfbMs: null,
   };
 }
 

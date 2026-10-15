@@ -1,48 +1,16 @@
 import { INITIAL_LEAD_PATIENCE } from "@/constants/game";
+import type { PersistenceResult, SessionPayload } from "@/types/persistence";
+import { serializeSessionPayload } from "@/helpers/simulation/mapping";
 import { demoTenantConfig } from "@/constants/demo";
-import type { SimulationPersonaContext } from "@/helpers/game/personas";
-import type { CurrentActor } from "@/lib/auth/current-user";
+import type { SimulationPersonaContext } from "@/types/simulation";
+import type { CurrentActor } from "@/types/auth";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin-client";
 import { hasSupabasePublicEnv } from "@/lib/supabase/clients";
-import { mapTenantConfig, type TenantConfigRow } from "@/lib/supabase/read-store";
-import {
-  tenantConfigPayloadSchema,
-  type TenantConfigPayload,
-} from "@/lib/validation/tenant-config";
-import type { CrmState, GameLevelId, GamePhase, StoredSimulationSession, SimulationHistoryMessage, UserJourney } from "@/types/domain";
-
-export type PersistenceResult =
-  | { mode: "demo" }
-  | { mode: "persisted" }
-  | { mode: "failed"; error: string };
-
-export type SimulationSessionResult =
-  | { mode: "demo" }
-  | { mode: "persisted"; session: StoredSimulationSession }
-  | { mode: "failed"; error: string };
-
-type JourneyPayload = Pick<
-  UserJourney,
-  | "currentLevel"
-  | "phase"
-  | "bossFightsUnlocked"
-  | "recoveryWinsNeeded"
-  | "consecutiveSimulationWins"
-  | "completedLevels"
->;
-
-type SessionPayload = {
-  phase?: GamePhase;
-  currentPatience?: number;
-  status?: "active" | "completed" | "game_over";
-  crmState?: Partial<CrmState>;
-  attemptSeed?: string;
-  personaContext?: SimulationPersonaContext;
-  completedAt?: string;
-  expectedStateVersion?: number;
-  expectedJourney?: JourneyPayload;
-  messageHistory?: SimulationHistoryMessage[];
-};
+import { mapTenantConfig } from "@/helpers/simulation/mapping";
+import type { TenantConfigRow } from "@/types/persistence";
+import { tenantConfigPayloadSchema } from "@/lib/validation/tenant-config";
+import type { TenantConfigPayload } from "@/types/tenant-config";
+import type { CrmState, GameLevelId, GamePhase } from "@/types/domain";
 
 export async function updateTenantConfig(actor: CurrentActor, payload: TenantConfigPayload) {
   const parsed = tenantConfigPayloadSchema.safeParse(payload);
@@ -96,16 +64,6 @@ async function saveTenantConfigWithAudit(
   };
 }
 
-export async function saveUserJourney(actor: CurrentActor, journey: UserJourney): Promise<PersistenceResult> {
-  if (actor.demoMode || !hasSupabasePublicEnv()) return { mode: "demo" };
-
-  const { error } = await createAdminSupabaseClient().from("user_journey").upsert(
-    serializeJourney(actor, journey),
-    { onConflict: "tenant_id,user_id" }
-  );
-  return error ? { mode: "failed", error: error.message } : { mode: "persisted" };
-}
-
 export async function ensureSimulationSession(
   actor: CurrentActor,
   input: {
@@ -117,85 +75,23 @@ export async function ensureSimulationSession(
     attemptSeed?: string;
     personaContext?: SimulationPersonaContext;
   }
-): Promise<SimulationSessionResult> {
+): Promise<PersistenceResult> {
   if (actor.demoMode || !hasSupabasePublicEnv()) return { mode: "demo" };
 
-  const supabase = createAdminSupabaseClient();
-  const { error } = await supabase.from("simulation_sessions").insert(
-    {
-      id: input.sessionId,
-      tenant_id: actor.tenant.id,
-      user_id: actor.user.id,
-      level_id: input.levelId,
-      phase: input.phase,
-      patience_start: INITIAL_LEAD_PATIENCE,
-      patience_current: INITIAL_LEAD_PATIENCE,
-      status: "active",
-      crm_state: input.crmState ?? {},
-      attempt_seed: input.attemptSeed ?? input.personaContext?.attemptSeed ?? null,
-      persona_context: input.personaContext ?? {},
-    }
-  );
-  if (error && error.code !== "23505") return { mode: "failed", error: error.message };
-
-  const existing = await supabase.from("simulation_sessions")
-    .select("id, level_id, phase, status, patience_current, crm_state, state_version, message_history, persona_context")
-    .eq("id", input.sessionId)
-    .eq("tenant_id", actor.tenant.id)
-    .eq("user_id", actor.user.id)
-    .eq("status", "active")
-    .eq("level_id", input.levelId)
-    .eq("phase", input.phase)
-    .maybeSingle();
-  return existing.data && !existing.error
-    ? { mode: "persisted", session: {
-        id: existing.data.id,
-        levelId: existing.data.level_id,
-        phase: existing.data.phase,
-        status: existing.data.status,
-        currentPatience: existing.data.patience_current,
-        crmState: existing.data.crm_state,
-        stateVersion: existing.data.state_version,
-        messageHistory: existing.data.message_history,
-        personaContext: existing.data.persona_context?.attemptSeed ? existing.data.persona_context : undefined,
-      } }
-    : { mode: "failed", error: existing.error?.message ?? "Sessão indisponível para este usuário." };
-}
-
-export async function completeLevelZero(input: {
-  tenantId: string;
-  userId: string;
-  sessionId: string;
-  journey: JourneyPayload;
-  telemetry: unknown[];
-}): Promise<PersistenceResult> {
-  return invokeMutationRpc("complete_level_zero", {
-    p_tenant_id: input.tenantId,
-    p_user_id: input.userId,
+  const { error } = await createAdminSupabaseClient().rpc("ensure_owned_simulation_session", {
     p_session_id: input.sessionId,
-    p_next_journey: serializeJourneyPayload(input.journey),
-    p_telemetry: input.telemetry,
+    p_tenant_id: actor.tenant.id,
+    p_user_id: actor.user.id,
+    p_level_id: input.levelId,
+    p_phase: input.phase,
+    p_current_patience: INITIAL_LEAD_PATIENCE,
+    p_crm_state: input.crmState ?? {},
+    p_attempt_seed: input.attemptSeed ?? input.personaContext?.attemptSeed ?? null,
+    p_persona_context: input.personaContext ?? {},
   });
-}
-
-export async function commitSimulationOutcome(input: {
-  tenantId: string;
-  userId: string;
-  sessionId: string;
-  journey: JourneyPayload;
-  session: SessionPayload;
-  usage: Record<string, unknown>;
-  telemetry: unknown[];
-}): Promise<PersistenceResult> {
-  return invokeMutationRpc("commit_simulation_outcome", {
-    p_tenant_id: input.tenantId,
-    p_user_id: input.userId,
-    p_session_id: input.sessionId,
-    p_journey: serializeJourneyPayload(input.journey),
-    p_session: serializeSessionPayload(input.session),
-    p_usage: input.usage,
-    p_telemetry: input.telemetry,
-  });
+  return error
+    ? { mode: "failed", error: "Sessão inválida ou indisponível." }
+    : { mode: "persisted" };
 }
 
 export async function recordCrmFieldEvent(input: {
@@ -215,46 +111,12 @@ export async function recordCrmFieldEvent(input: {
 }
 
 async function invokeMutationRpc(
-  name: "complete_level_zero" | "commit_simulation_outcome" | "record_crm_field_event",
+  name: "record_crm_field_event",
   input: Record<string, unknown>
 ): Promise<PersistenceResult> {
   if (!hasSupabasePublicEnv()) return { mode: "demo" };
   const { error } = await createAdminSupabaseClient().rpc(name, input);
   return error ? { mode: "failed", error: error.message } : { mode: "persisted" };
-}
-
-function serializeJourney(actor: CurrentActor, journey: UserJourney) {
-  return {
-    tenant_id: actor.tenant.id,
-    user_id: actor.user.id,
-    ...serializeJourneyPayload(journey),
-  };
-}
-
-function serializeJourneyPayload(journey: JourneyPayload) {
-  return {
-    current_level: journey.currentLevel,
-    phase: journey.phase,
-    boss_fights_unlocked: journey.bossFightsUnlocked,
-    recovery_wins_needed: journey.recoveryWinsNeeded,
-    consecutive_simulation_wins: journey.consecutiveSimulationWins,
-    completed_levels: journey.completedLevels,
-  };
-}
-
-function serializeSessionPayload(session: SessionPayload) {
-  return {
-    phase: session.phase,
-    patience_current: session.currentPatience,
-    status: session.status,
-    crm_state: session.crmState,
-    attempt_seed: session.attemptSeed,
-    persona_context: session.personaContext,
-    completed_at: session.completedAt,
-    expected_state_version: session.expectedStateVersion,
-    expected_journey: session.expectedJourney && serializeJourneyPayload(session.expectedJourney),
-    message_history: session.messageHistory,
-  };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

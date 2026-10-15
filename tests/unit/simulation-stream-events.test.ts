@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { splitSseEventBlocks } from "@/hooks/use-simulation-stream";
+import { splitSseEventBlocks } from "@/helpers/sse";
 import { createLeadReplyEventEmitter, createSseStream } from "@/lib/simulation/stream-events";
 
 describe("splitSseEventBlocks", () => {
+  it("recognizes CRLF event boundaries without losing an unfinished event", () => {
+    expect(splitSseEventBlocks('event: token\r\ndata: {"text":"oi"}\r\n\r\nevent: final\r')).toEqual({
+      complete: ['event: token\r\ndata: {"text":"oi"}'],
+      remainder: 'event: final\r',
+    });
+  });
   it("keeps an incomplete SSE block buffered until its delimiter arrives", () => {
     expect(splitSseEventBlocks('event: token\ndata: {"text":"oi"}\n\nparcial')).toEqual({
       complete: ['event: token\ndata: {"text":"oi"}'],

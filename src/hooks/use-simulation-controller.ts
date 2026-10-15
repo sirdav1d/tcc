@@ -1,0 +1,97 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { restartSimulationAttemptAction, syncSimulationClockAction } from "@/actions/simulation";
+import { sendSimulationTurn } from "@/lib/simulation/http-client";
+import { simulationTurnRejectionSchema } from "@/lib/validation/simulation";
+import { aiUsageErrorPayloadSchema } from "@/lib/validation/ai-usage";
+import { useSimulationSession } from "@/hooks/use-simulation-session";
+import { useSimulationStream } from "@/hooks/use-simulation-stream";
+import { useCrmSync } from "@/hooks/use-crm-sync";
+import type { UserJourney } from "@/types/domain";
+import type { ArchivedCrmDraft } from "@/types/simulation-ui";
+import type { AttemptView } from "@/types/simulation";
+
+export function useSimulationController(
+  initialJourney: UserJourney,
+  initialAttempt: AttemptView,
+  preserveDraft: (draft: ArchivedCrmDraft) => void,
+  onJourneyChanged: (journey: UserJourney) => void,
+  initialInput = ""
+) {
+  const session = useSimulationSession(initialJourney, initialAttempt, initialInput);
+  const crm = useCrmSync(initialAttempt);
+  const submitting = useRef(false);
+  const [pending, setPending] = useState(false);
+  function hydrate(attempt: AttemptView | null) {
+    if (!attempt) return;
+    if (session.hydrate(attempt)) crm.hydrate(attempt);
+  }
+  function receiveAuthority(journey: UserJourney, attempt: AttemptView) {
+    if (!session.acceptAuthority(journey, attempt, attempt.stateVersion === session.attempt.stateVersion)) return false;
+    crm.hydrate(attempt); return true;
+  }
+  function rejectTurn(attempt: AttemptView | null) {
+    session.rejectRequest(); hydrate(attempt);
+  }
+  const stream = useSimulationStream({
+    onToken: (text) => session.updatePartial(text), onReplace: (text) => session.updatePartial(text, true),
+    onError: (message) => session.setFeedback(message), onConflict: rejectTurn,
+    onFinal: (result) => { if (session.applyResult(result)) crm.hydrate(result.attempt); },
+  });
+  async function httpFailure(response: Response) {
+    const data = await response.json().catch(() => ({}));
+    const rejection = simulationTurnRejectionSchema.safeParse(data);
+    if (rejection.success) rejectTurn(rejection.data.attempt as AttemptView | null);
+    const quota = aiUsageErrorPayloadSchema.safeParse(data.aiUsage);
+    stream.failStream(typeof data.error === "string" ? data.error : "Falha ao processar simulação.", "error", quota.success ? quota.data : undefined);
+  }
+  async function submitMessage() {
+    if (submitting.current || !session.input.trim() || session.attempt.status !== "active") return;
+    submitting.current = true; setPending(true);
+    const controller = stream.start();
+    try {
+      await crm.flush(); controller.signal.throwIfAborted();
+      const request = session.prepareRequest(); session.showPending(request);
+      const response = await sendSimulationTurn(request, controller.signal);
+      if (!response.ok) { await httpFailure(response); return; }
+      if (!await stream.readResponse(response)) stream.failStream("Resposta interrompida antes da confirmação.", "interrupted");
+    } catch {
+      stream.failStream("Não foi possível confirmar o envio. Seu rascunho foi preservado.", "interrupted");
+    } finally { stream.clearController(controller); submitting.current = false; setPending(false); }
+  }
+  async function synchronize() {
+    if (submitting.current) return;
+    submitting.current = true; setPending(true);
+    try {
+      const result = await syncSimulationClockAction({ sessionId: session.attempt.id });
+      if (result.ok) {
+        if (
+          result.attempt.status !== "active" ||
+          result.attempt.levelId !== result.journey.currentLevel ||
+          result.attempt.phase !== result.journey.phase
+        ) preserveDraft(crm.getDraft());
+        if (receiveAuthority(result.journey, result.attempt)) onJourneyChanged(result.journey);
+      }
+      else session.setFeedback("Não foi possível sincronizar a tentativa.");
+    } catch { session.setFeedback("Falha de conexão ao sincronizar a tentativa."); }
+    finally { submitting.current = false; setPending(false); }
+  }
+  async function prepareDeparture() {
+    if (session.attempt.status === "active") await crm.flush();
+    else preserveDraft(crm.getDraft());
+  }
+  async function restart() {
+    if (submitting.current) return;
+    submitting.current = true; setPending(true);
+    try {
+      await prepareDeparture();
+      const result = await restartSimulationAttemptAction({ requestId: crypto.randomUUID(), sessionId: session.attempt.id,
+        expectedJourneyVersion: session.journey.version, expectedStateVersion: session.attempt.stateVersion, phase: session.attempt.phase });
+      if (result.ok) { session.restart(result.attempt); crm.hydrate(result.attempt); }
+      else session.setFeedback("Não foi possível reiniciar. Sincronize a tentativa.");
+    } catch { session.setFeedback("Salve ou resolva o CRM antes de reiniciar."); }
+    finally { submitting.current = false; setPending(false); }
+  }
+  return { session, crm, stream, pending, submitMessage, synchronize, restart, prepareDeparture, receiveAuthority };
+}

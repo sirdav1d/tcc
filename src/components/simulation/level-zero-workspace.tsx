@@ -8,7 +8,7 @@ import type { UserJourney } from "@/types/domain";
 
 type LevelZeroWorkspaceProps = {
   onComplete: (journey: UserJourney) => void;
-  salesFramework?: string;
+  onExitReview?: () => void;
 };
 
 const completionConfettiOptions = {
@@ -25,7 +25,7 @@ const completionConfettiGlobalOptions = {
 
 export function LevelZeroWorkspace({
   onComplete,
-  salesFramework = "SPIN + BANT adaptado para pré-vendas consultivas",
+  onExitReview,
 }: LevelZeroWorkspaceProps) {
   const progress = useLevelZeroProgress(onComplete);
 
@@ -39,8 +39,8 @@ export function LevelZeroWorkspace({
           options={completionConfettiOptions}
         />
       ) : null}
-      <Dialog open>
-        <OnboardingDialog progress={progress} salesFramework={salesFramework} />
+      <Dialog open onOpenChange={(open) => { if (!open) onExitReview?.(); }}>
+        <OnboardingDialog progress={progress} onExitReview={onExitReview} />
       </Dialog>
     </>
   );

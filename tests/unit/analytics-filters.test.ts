@@ -1,91 +1,24 @@
 import { describe, expect, it } from "vitest";
 import { parseAnalyticsDateRange } from "@/helpers/analytics/filters";
-
-describe("analytics date filters", () => {
-  const now = new Date("2026-06-27T15:30:00.000Z");
-
-  it("defaults to the last 7 UTC days", () => {
-    const range = parseAnalyticsDateRange(new URLSearchParams(), now);
-
-    expect(range.from).toBe("2026-06-21T00:00:00.000Z");
-    expect(range.to).toBe("2026-06-27T23:59:59.999Z");
-    expect(range.query).toBe("period=7d");
+describe("analytics calendar ranges", () => {
+  const now = new Date("2026-06-28T02:30:00Z");
+  it.each([["7d", "2026-06-21"], ["30d", "2026-05-29"], ["90d", "2026-03-30"]])("normalizes %s in Sao Paulo", (period, from) => {
+    expect(parseAnalyticsDateRange({ period }, now)).toMatchObject({ from: `${from}T03:00:00.000Z`, toExclusive: "2026-06-28T03:00:00.000Z" });
   });
-
-  it("supports fixed presets", () => {
-    const range = parseAnalyticsDateRange(new URLSearchParams("period=30d"), now);
-
-    expect(range.from).toBe("2026-05-29T00:00:00.000Z");
-    expect(range.to).toBe("2026-06-27T23:59:59.999Z");
-    expect(range.query).toBe("from=2026-05-29&to=2026-06-27");
+  it("supports leap years and exclusive next-day boundaries", () => {
+    expect(parseAnalyticsDateRange({ from: "2024-02-01", to: "2024-02-29" }, now)).toMatchObject({ from: "2024-02-01T03:00:00.000Z", toExclusive: "2024-03-01T03:00:00.000Z" });
   });
-
-  it("normalizes manual date boundaries", () => {
-    const range = parseAnalyticsDateRange(
-      new URLSearchParams("from=2026-06-01&to=2026-06-10"),
-      now
-    );
-
-    expect(range.from).toBe("2026-06-01T00:00:00.000Z");
-    expect(range.to).toBe("2026-06-10T23:59:59.999Z");
-    expect(range.query).toBe("from=2026-06-01&to=2026-06-10");
+  it("uses the historical IANA offset", () => {
+    expect(parseAnalyticsDateRange({ from: "2018-01-01", to: "2018-01-31" }, now).from).toBe("2018-01-01T02:00:00.000Z");
   });
-
-  it.each([
-    {
-      name: "an initial boundary",
-      input: { from: "2026-06-01", to: undefined },
-      expected: {
-        from: "2026-06-01T00:00:00.000Z",
-        to: undefined,
-        query: "from=2026-06-01",
-      },
-    },
-    {
-      name: "a final boundary",
-      input: { from: ["ignored"], to: "2026-06-10" },
-      expected: {
-        from: undefined,
-        to: "2026-06-10T23:59:59.999Z",
-        query: "to=2026-06-10",
-      },
-    },
-    {
-      name: "an inverted interval without silently reordering academic evidence",
-      input: { from: "2026-06-10", to: "2026-06-01" },
-      expected: {
-        from: "2026-06-10T00:00:00.000Z",
-        to: "2026-06-01T23:59:59.999Z",
-        query: "from=2026-06-10&to=2026-06-01",
-      },
-    },
-  ])("preserves $name", ({ input, expected }) => {
-    expect(parseAnalyticsDateRange(input, now)).toMatchObject(expected);
+  it("starts on the first existing local instant at the DST boundary", () => {
+    expect(parseAnalyticsDateRange({ from: "2018-11-04", to: "2018-11-04" }, now)).toMatchObject({ from: "2018-11-04T03:00:00.000Z", toExclusive: "2018-11-05T02:00:00.000Z" });
   });
-
-  it("ignores invalid and non-string boundaries and uses UTC despite the local offset", () => {
-    const range = parseAnalyticsDateRange(
-      { period: "invalid", from: "10/06/2026", to: ["2026-06-11"] },
-      new Date("2026-06-27T23:30:00-03:00")
-    );
-
-    expect(range).toMatchObject({
-      from: "2026-06-22T00:00:00.000Z",
-      to: "2026-06-28T23:59:59.999Z",
-      query: "period=7d",
-    });
+  it("ends from-only intervals today and leaves to-only start for tenant history normalization", () => {
+    expect(parseAnalyticsDateRange({ from: "2026-01-01" }, now).toExclusive).toBe("2026-06-28T03:00:00.000Z");
+    expect(parseAnalyticsDateRange({ to: "2026-01-31" }, now)).toMatchObject({ from: undefined, toExclusive: "2026-02-01T03:00:00.000Z" });
   });
-
-  it("rejects an ISO-shaped boundary that cannot be parsed as a calendar date", () => {
-    const range = parseAnalyticsDateRange(
-      new URLSearchParams("from=2026-99-99"),
-      now
-    );
-
-    expect(range).toMatchObject({
-      from: "2026-06-21T00:00:00.000Z",
-      to: "2026-06-27T23:59:59.999Z",
-      query: "period=7d",
-    });
+  it.each([{ from: "2026-02-31" }, { from: "bad" }, { from: "2026-06-10", to: "2026-06-01" }, { period: "invalid" }, { from: ["2026-01-01", "2026-02-01"] }, { period: "7d", from: "2026-01-01" }])("rejects invalid or ambiguous input %j", (input) => {
+    expect(() => parseAnalyticsDateRange(input, now)).toThrow();
   });
 });
