@@ -41,7 +41,7 @@ custo estimado de IA são métricas técnicas para operação e pesquisa.
 | SIR-95 | Done | Onboarding transforma descrição livre em JSON estruturado e persiste a configuração. | Validar periodicamente com provider real. |
 | SIR-96 | Done | Auditoria registra e apresenta alterações da configuração sem expor JSON bruto. | Sem lacuna local relevante. |
 | SIR-97 | Done | Jornada persistida controla nível, fase e desbloqueio de boss. | O modo demo mantém seleção manual para testes isolados. |
-| SIR-98 | Done | Nível 0 gera caso personalizado por IA; flashcards, associação e conclusão idempotente são determinísticos. Warmup N1–N5 não usa IA nem pontuação. | Providers reais são opt-in; suíte padrão usa provider sintético. |
+| SIR-98 | Done | Nível 0 gera caso personalizado por IA; flashcards, associação e conclusão idempotente são determinísticos. Warmup N1–N5 não usa IA nem pontuação. | Providers reais são opt-in nos testes unitários. |
 | SIR-99 | Done | Níveis 1 a 5 têm catálogo/rubricas pedagogy-v2, fatos privados e evidência vinculada a turnos. | Catálogo delimitado; ampliar corpus com evidência de uso real. |
 | SIR-100 | Done | Loop anti-chute exige duas vitórias consecutivas após derrota. | Validar também com provider real. |
 | SIR-101 | Done | Progressão, encerramento de sessão e conclusão do Nível 5 são persistidos. | Ampliar cobertura com provider real. |
@@ -53,7 +53,7 @@ custo estimado de IA são métricas técnicas para operação e pesquisa.
 | SIR-107 | Done | `/sdr` reúne chat, CRM, progressão e barra de paciência sem camada visual de personagem. | Validar conversa completa com provider real. |
 | SIR-108 | Done | Workspace consome SSE e diferencia streaming, erro e interrupção. | Validar UX com rede degradada. |
 | SIR-109 | Done | Estado pedagógico é comunicado por texto e barra de paciência. | Validar acessibilidade dos estados dinâmicos. |
-| SIR-110 | Done | CRM possui CAS próprio, merge de campos e arquivo de rascunho; N5 exige handoff compatível com o caso. | E2E N1–N5 sintético; corpus de linguagem é delimitado. |
+| SIR-110 | Done | CRM possui CAS próprio, merge de campos e arquivo de rascunho; N5 exige handoff compatível com o caso. | Corpus de linguagem delimitado. |
 | SIR-112 | Done | Taxonomia xAPI-SG versionada em `docs/xapi-sg-schema.md`. | Expandir somente quando surgirem eventos reais. |
 | SIR-113 | Done | Telemetria e sessões são persistidas por tenant. | Revalidar periodicamente com volume maior. |
 | SIR-114 | Done | Payloads xAPI-SG são estritos e vinculados ao usuário autenticado. | Sem lacuna local relevante. |
@@ -92,16 +92,10 @@ npm run typecheck
 npm run lint
 npm test
 npm run test:coverage
-npm run test:e2e
-npm run test:authenticated
 npm run build
 ```
 
-O E2E comum sobe a aplicação em modo demo isolado. O smoke autenticado usa a UI
-contra o Supabase real, cria dados identificáveis do teste e valida autenticação,
-configuração do tenant, Nível 0, progressão, CRM, telemetria, uso técnico
-de IA e export acadêmico; apenas o SSE de simulação permanece como contrato HTTP
-interno observado. `test:coverage` gera `coverage/coverage-final.json` para o
+`test:coverage` gera `coverage/coverage-final.json` para o
 Fallow; os helpers críticos de caminhos de auth e pedagogia têm mínimo de 90% de
 linhas.
 

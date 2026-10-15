@@ -2,7 +2,7 @@
 import { afterEach, expect, it } from "vitest";
 import { createGroq } from "@ai-sdk/groq";
 import { generateText, Output, streamText } from "ai";
-import { startProviderServer } from "../e2e/support/provider-server";
+import { startProviderServer } from "./support/provider-server";
 import { levelZeroExampleSchema } from "../../src/lib/validation/level-zero-examples";
 import { tenantConfigExtractionSchema } from "@/lib/validation/onboarding";
 let provider: Awaited<ReturnType<typeof startProviderServer>>;

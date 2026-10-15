@@ -1,11 +1,10 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { fileURLToPath } from "node:url";
 
 type Control = { status?: number; delayMs?: number; configuration?: boolean };
 type CompletionRequest = { stream?: boolean; response_format?: { json_schema?: { schema?: { properties?: Record<string, unknown> } } } };
 
 export async function startProviderServer(port = 0) {
-  const { logisticsExample } = await import(new URL("../../unit/support/level-zero-examples.ts", import.meta.url).href);
+  const { logisticsExample } = await import("./level-zero-examples");
   let control: Control = {};
   const server = createServer((request, response) => {
     void handle(request, response).catch(() => sendJson(response, 400, { error: { message: "Invalid synthetic request." } }));
@@ -90,7 +89,3 @@ function sendJson(response: ServerResponse, status: number, body: unknown) {
   response.end(JSON.stringify(body));
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const provider = await startProviderServer(Number(process.env.E2E_PROVIDER_PORT ?? 3301));
-  process.stdout.write(`Synthetic provider listening on ${provider.url}\n`);
-}

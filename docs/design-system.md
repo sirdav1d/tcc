@@ -127,5 +127,5 @@ fidelidade é conferida no browser.
 - Comparar tipografia, cores, raios, navegação e ritmo com a referência.
 - Exercitar CTAs, âncoras, tabs, filtros, menus e campos.
 - Conferir foco, redução de movimento, contraste e conteúdo longo.
-- Executar lint, TypeScript, testes, build e E2E de acordo com o risco.
+- Executar lint, TypeScript, testes unitários e build de acordo com o risco.
 - Registrar capturas, diferenças intencionais e resultado em `design-qa.md`.

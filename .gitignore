@@ -24,7 +24,6 @@
 
 # Next.js, builds e caches
 /.next/
-/.next-*/
 /out/
 /build/
 /dist/
@@ -36,20 +35,13 @@ next-env.d.ts
 .eslintcache
 .stylelintcache
 
-# Testes, cobertura e artefatos do Playwright
+# Cobertura de testes
 /coverage/
 /.nyc_output/
-/playwright-report/
-/playwright-report-*/
-/blob-report/
-/test-results/
-/.playwright/
-/.playwright-mcp/
-/playwright/.auth/
-/playwright/.cache/
-/e2e/.auth/
 
 # Estados locais de ferramentas e agentes
+/.playwright/
+/.playwright-mcp/
 /.agents/
 /.codex/
 /.superpowers/

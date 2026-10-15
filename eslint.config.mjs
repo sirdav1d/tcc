@@ -9,15 +9,9 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
-    ".next-e2e/**",
-    ".next-auth-e2e/**",
-    ".next-auth-e2e-synthetic/**",
     ".tmp/**",
     "out/**",
     "build/**",
-    "playwright-report/**",
-    "playwright-report-*/**",
-    "test-results/**",
     "next-env.d.ts",
   ]),
 ]);

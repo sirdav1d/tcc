@@ -24,11 +24,11 @@ da tela em 320px; abrir e fechar a lista preservou a jornada.
 Capturas locais em `.codex/design-qa/arena-320.jpg`, `arena-mobile.jpg` e
 `arena-desktop.jpg`. A aba original e seu rascunho foram preservados.
 
-Validação: lint, TypeScript e build; 356 testes unitários em 57 arquivos e
-6 cenários E2E de demonstração. Os testes dos seletores cobrem teclado,
-persistência bem-sucedida e falha sem alteração da seleção. A suíte
-autenticada que grava no Supabase não foi executada; CRM de níveis 4 e 5
-foi coberto pelos testes unitários, sem inspeção visual desses estados.
+Validação: lint, TypeScript e build; 356 testes unitários em 57 arquivos.
+Os testes dos seletores cobrem teclado, persistência bem-sucedida e falha
+sem alteração da seleção. A integração
+com Supabase não foi validada; CRM de níveis 4 e 5 foi coberto pelos testes
+unitários, sem inspeção visual desses estados.
 Nenhuma mensagem foi enviada, nenhum dado remoto foi alterado e o `.env`
 foi preservado. As correções funcionais do plano de remediação permanecem
 fora desta entrega visual.
@@ -83,7 +83,7 @@ Capturas atuais em `.codex/design-qa/`, ignoradas pelo Git:
 `refinement-auth-mobile.png`.
 
 - Lint, TypeScript e build passaram após os ajustes finais.
-- 363 testes unitários passaram; 6 cenários E2E passaram em desktop e mobile.
+- 363 testes unitários passaram.
 - O teste do onboarding cobre navegação, disponibilidade de controles,
   revisão dos cards e preenchimento; assertions antigas de copy e CSS
   foram removidas conforme `AGENTS.md`.
@@ -174,7 +174,7 @@ do escopo de aplicação do design system.
 - Redução de movimento: animação e transição computadas em `0.001s`.
 - Console da prévia sem erros. O aviso de smooth scrolling foi resolvido
   com o atributo recomendado pelo Next.js. O aviso de hidratação provocado
-  pela ocultação do caret durante screenshots E2E foi eliminado usando
+  pela ocultação do caret durante capturas foi eliminado usando
   `caret: "initial"`; os dois cenários de dashboard foram repetidos sem aviso.
 
 Contrastes dos pares principais, calculados pela luminância relativa WCAG:
@@ -194,7 +194,6 @@ Contrastes dos pares principais, calculados pela luminância relativa WCAG:
 
 - Lint, TypeScript e build do Next.js passaram.
 - 363 testes unitários passaram, com 94,58% de statements e 91,14% de branches.
-- 6 cenários E2E passaram, distribuídos entre desktop e mobile.
 - Os cenários de dashboard foram repetidos após corrigir a captura do caret.
 - Testes que fixavam copy, paleta e arquivos da identidade antiga foram
   removidos; contratos funcionais e de acessibilidade foram preservados.

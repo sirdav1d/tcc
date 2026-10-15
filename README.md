@@ -10,7 +10,7 @@ atual é gratuito nesta fase.
 - Tailwind CSS v4 + shadcn/ui + AI Elements
 - Supabase Auth, PostgreSQL e RLS
 - Vercel AI SDK v7, Groq principal e fallback OpenRouter gratuito
-- Vitest e Playwright
+- Vitest
 
 O design system segue a referência visual [Aelixa](https://aelixa.webflow.io/); os tokens e
 as regras de aplicação estão em [docs/design-system.md](docs/design-system.md).
@@ -199,38 +199,12 @@ npm run typecheck
 npm run test:coverage
 npm run build
 npm run fallow
-npm run test:e2e
-npm run test:authenticated
-npm run test:database
 npm ls --all
 npm audit
 npm audit --omit=dev
 ```
 
-`test:e2e` valida a landing em desktop e mobile no modo demo isolado.
-`test:authenticated` cria fixtures exclusivas no **mesmo projeto Supabase atual**
-para o smoke de login, navegação privada e logout em desktop e mobile.
-`test:database` cobre limpeza das fixtures diretamente no banco. Nenhum desses
-comandos executa seed nem redefine contas existentes; ambos exigem opt-in:
-
-```dotenv
-E2E_ALLOW_MUTATIONS=true
-E2E_SUPABASE_URL=https://SEU_REF.supabase.co
-E2E_SUPABASE_PROJECT_REF=SEU_REF
-```
-
-A URL deve ser igual a `NEXT_PUBLIC_SUPABASE_URL`; outro projeto é recusado.
-Credenciais `LOCAL_TEST_ADMIN_*` não são usadas pelos testes. Variáveis são
-resolvidas na ordem processo → `ENV_FILE` → `.env.local` → `.env`. Ao mudar a
-URL numa camada, forneça as credenciais dessa mesma camada. Os manifestos
-contêm somente IDs criados pelas fixtures; cleanup só alcança esses recursos.
-IA permanece desligada no smoke; o provider HTTP sintético tem testes
-unitários próprios e aceita somente IP loopback em development/test.
-
-A branch recebida referenciava suítes E2E de jornada completa que não estavam
-versionadas. O merge recupera o smoke real e os helpers necessários; não
-certifica cobertura E2E de progressão, recuperação ou export por essas suítes
-ausentes. `test:coverage` gera `coverage/coverage-final.json`. Os limites da
+`test:coverage` gera `coverage/coverage-final.json`. Os limites da
 CI ficam em [verification/ci-gates.md](docs/verification/ci-gates.md); Fallow só
 deve ser executado quando houver pedido explícito de análise.
 

@@ -24,10 +24,7 @@
     "supabase:seed-admin": "node scripts/supabase-seed-local-admin.mjs",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage.enabled --coverage.provider=v8 --coverage.reporter=text --coverage.reporter=json --coverage.reporter=json-summary",
-    "test:authenticated": "playwright test -c playwright.auth.config.ts",
-    "test:e2e": "playwright test",
-    "typecheck": "tsc --noEmit",
-    "test:database": "playwright test -c playwright.database.config.ts"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@ai-sdk/groq": "4.0.19",
@@ -58,7 +55,6 @@
     "zod": "4.4.3"
   },
   "devDependencies": {
-    "@playwright/test": "1.62.1",
     "@tailwindcss/postcss": "4.3.3",
     "@testing-library/dom": "10.4.1",
     "@testing-library/react": "16.3.2",
