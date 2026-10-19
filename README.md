@@ -1,20 +1,20 @@
-# Serious Game SDR
+# cernify
 
 Plataforma B2B multi-tenant para treinamento de SDRs com Serious Game, IA
 generativa, telemetria xAPI-SG e dashboards de learning analytics. O acesso
-atual é gratuito e irrestrito nesta fase.
+atual é gratuito nesta fase.
 
 ## Stack
 
 - Next.js App Router + React 19
 - Tailwind CSS v4 + shadcn/ui + AI Elements
 - Supabase Auth, PostgreSQL e RLS
-- Vercel AI SDK v7, NVIDIA Nemotron 550B principal e fallbacks OpenRouter gratuito e Groq
-- Vitest e Playwright
+- Vercel AI SDK v7, Groq principal e fallback OpenRouter gratuito
+- Vitest
 
 O design system segue a referência visual [Aelixa](https://aelixa.webflow.io/); os tokens e
 as regras de aplicação estão em [docs/design-system.md](docs/design-system.md).
-O nome do produto ainda não foi definido.
+O nome do produto é **cernify**.
 
 ## Rodar localmente
 
@@ -23,7 +23,7 @@ O projeto usa Node.js `24.18.1` e npm `11.16.0`, registrados em `.nvmrc` e
 
 ```bash
 nvm use
-npm install
+npm ci
 npm run setup:local
 npm run dev
 ```
@@ -76,22 +76,17 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
 AI_LIVE_MODE=false
 AI_MAX_OUTPUT_TOKENS=900
-NVIDIA_API_KEY=
-NVIDIA_MODEL=nvidia/nemotron-3-ultra-550b-a55b
 OPENROUTER_API_KEY=
 OPENROUTER_MODEL=nvidia/nemotron-3-super-120b-a12b:free
 GROQ_API_KEY=
 GROQ_MODEL=openai/gpt-oss-20b
 ```
 
-Com `AI_LIVE_MODE=true`, onboarding e simulador tentam NVIDIA → OpenRouter →
-Groq, usando somente os provedores que possuem chave. Se todos falharem, o
-fallback determinístico continua disponível. O Nível 0 permanece determinístico.
-O Nemotron usa saída estruturada com raciocínio interno desativado para reservar
-o limite de tokens à resposta. As chaves dos provedores são usadas apenas no servidor.
-O fallback OpenRouter usa `nvidia/nemotron-3-super-120b-a12b:free`, com raciocínio
-desativado. O Groq usa `openai/gpt-oss-20b` sem streaming na API, pois sua saída
-estruturada exige resposta completa; o SDK adapta essa resposta ao fluxo do simulador.
+Com `AI_LIVE_MODE=true`, a aplicação usa Groq e depois OpenRouter gratuito,
+com admissão e registro por chamada. Se ambos falharem, o simulador mantém o
+motor determinístico. O Nível 0 pode usar IA para preparar exemplos, mas a
+correção e a progressão continuam determinísticas. A saída estruturada do Groq
+usa resposta completa adaptada pelo SDK; as chaves permanecem no servidor.
 
 ## Supabase
 
@@ -102,25 +97,52 @@ migrations incrementais de alinhamento, hardening e remoção:
 supabase/migrations/20260801003737_consolidated_baseline.sql
 supabase/migrations/20260801045440_remove_legacy_billing_and_align_ai_usage.sql
 supabase/migrations/20260811023337_harden_domain_mutations.sql
+supabase/migrations/20260906052559_personal_ai_usage_quota.sql
 supabase/migrations/20261015041546_remove_tam_module.sql
+supabase/migrations/20261015050722_preserve_simulation_attempts.sql
+supabase/migrations/20261015052524_reconcile_academic_exports_without_tam.sql
 ```
 
 A baseline cria dois enums e nove tabelas da aplicação, além de índices,
 triggers, políticas RLS e privilégios mínimos. O cadastro provisiona um tenant
-gratuito e o primeiro usuário como `admin`. Após todas as migrations, permanecem
-oito tabelas: a última remove o questionário de aceitação tecnológica e seus registros. A migration de remoção ainda precisa
-ser aplicada ao banco hospedado. O RPC `record_ai_usage` registra
-provider, modelo, tokens, TTFB e custo técnico estimado sem limitar simulações.
+gratuito e o primeiro usuário como `admin`. O consumo registra provider, modelo,
+tokens, TTFB e custo técnico estimado, respeitando o limite mensal pessoal quando definido.
+A remoção do TAM é preservada; a migration de reconciliação mantém analytics e
+exportação compatíveis com as quatro fontes ativas. Nenhuma migration é aplicada
+automaticamente ao banco hospedado durante um merge.
 
 A migration incremental remove tabelas, colunas, enum e funções remanescentes
 de Stripe, assinatura e créditos, preservando tenants, usuários, configuração,
 jornada, sessões e telemetria. Ela também substitui a assinatura antiga de
 `record_ai_usage` pela versão gratuita usada pela aplicação.
 
+A migration de cota pessoal adiciona limite mensal por usuário, admissão
+transacional antes de chamadas de IA, conciliação idempotente do consumo real e
+o relatório pessoal exibido no Perfil. Ela deve ser aplicada depois das três
+migrations anteriores.
+
+As migrations de setembro posteriores a essa lista acrescentam ownership
+composto, tentativas/turnos v2, CRM versionado, transições de jornada, relógio
+passivo, aquecimento determinístico, analytics e snapshots acadêmicos. A ordem
+completa é a ordem dos nomes em `supabase/migrations/`; não reinstale a baseline
+em um banco já provisionado.
+
+Uma sessão representa a tentativa pedagógica inteira, com vários turnos
+confirmados e o mesmo CRM. Cada turno tem um UUID idempotente; cada chamada ao
+provider, inclusive fallback, tem seu próprio consumo técnico. Sessões antigas
+v1 permanecem históricas, sem inventar evidências v2. A avaliação `pedagogy-v2`
+no servidor decide progressão com base nas evidências do nível; o provider
+redige a resposta visível. O N0 prepara exemplos personalizados por IA, mas
+flashcards e correção são determinísticos. Briefing e warmup N1–N5 não usam IA
+nem pontuação. O boss N5 perde um ponto a cada dez segundos ativos no servidor,
+inclusive com a aba fechada; a espera por um turno reservado/incerto pausa o
+relógio. Veja [briefing](docs/briefing.md) e [conciliação de
+consumo](docs/ai-usage-reconciliation.md).
+
 RLS permanece habilitado e forçado em todas as tabelas públicas. Clientes
 autenticados leem suas evidências, mas não recebem escrita direta nas tabelas de
-domínio. A interface usa Server Actions que validam actor, tenant e papel; o
-único contrato HTTP interno é o SSE de `/api/simulations/message`. As mutações
+domínio. A interface usa Server Actions que validam ator, tenant e papel; a
+exceção HTTP para mutações da arena é o SSE de `/api/simulations/message`. As mutações
 de configuração, Nível 0, CRM e resultado de simulação usam RPCs atômicas
 `SECURITY INVOKER`, restritas ao `service_role`. Esse cliente administrativo é
 `server-only` e é criado somente depois da autorização no servidor.
@@ -151,7 +173,7 @@ GET /api/admin/readiness
 ```
 
 O check retorna apenas nomes de variáveis pendentes. Ele valida Supabase,
-NVIDIA/OpenRouter/Groq direto pelo AI SDK e a ausência de configuração do AI Gateway
+Groq/OpenRouter direto pelo AI SDK e a ausência de configuração do AI Gateway
 da Vercel.
 
 ## Verificação
@@ -172,29 +194,26 @@ outra base, use `npm run fallow -- --base <ref>`.
 As verificações também podem ser executadas separadamente:
 
 ```bash
-npm run typecheck
 npm run lint
-npm test
+npm run typecheck
 npm run test:coverage
-npm run fallow
-npm run test:e2e
-npm run test:authenticated
 npm run build
+npm run fallow
+npm ls --all
+npm audit
+npm audit --omit=dev
 ```
 
-`test:e2e` valida a landing em desktop e mobile no modo demo isolado.
-`test:authenticated` usa a interface contra o Supabase real para validar
-autenticação, configuração do tenant, Nível 0 sem IA, CRM, loop anti-chute,
-uso técnico de IA e export acadêmico. Ele observa apenas o SSE da simulação como
-contrato HTTP interno e força o fallback determinístico para não chamar
-provedores externos. `test:coverage` gera `coverage/coverage-final.json`, usado
-como entrada da análise Fallow.
+`test:coverage` gera `coverage/coverage-final.json`. Os limites da
+CI ficam em [verification/ci-gates.md](docs/verification/ci-gates.md); Fallow só
+deve ser executado quando houver pedido explícito de análise.
 
 ## Rotas principais
 
 - `/`: landing page B2B
 - `/auth`: login e cadastro com Supabase Auth
 - `/dashboard`: analytics gerencial
-- `/dashboard/configuracao`: configuração comercial do tenant
+- `/contexto-da-empresa`: contexto da empresa para personalizar os treinos; `/dashboard/configuracao` redireciona para este endereço
 - `/sdr`: simulador com chat, paciência, CRM e boss fights
+- `/perfil`: dados pessoais, senha e consumo individual de IA
 - `/api/admin/exports/academic?format=json|csv`: export acadêmico protegido

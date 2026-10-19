@@ -2,7 +2,6 @@
 export {
   getOrCreateUserJourney,
   getTenantConfig,
-  getTenantConfigAuditForActor,
 } from "@/lib/supabase/read-store";
 export {
   updateTenantConfig,

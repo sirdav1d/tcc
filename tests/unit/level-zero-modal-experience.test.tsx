@@ -37,6 +37,7 @@ vi.mock("@/components/simulation/level-zero-workspace", () => ({
 
 describe("LevelZeroModalExperience", () => {
   afterEach(() => {
+    sessionStorage.clear();
     refreshMock.mockClear();
     replaceMock.mockClear();
   });
@@ -46,7 +47,7 @@ describe("LevelZeroModalExperience", () => {
       "@/components/simulation/level-zero-modal-experience"
     );
 
-    render(<LevelZeroModalExperience salesFramework="SPIN Selling" />);
+    render(<LevelZeroModalExperience />);
 
     fireEvent.click(screen.getByRole("button", { name: "concluir nivel zero" }));
 

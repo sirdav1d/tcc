@@ -1,82 +1,88 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, ClipboardList } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { useId } from "react";
+import Link from "next/link";
+import { AiQuotaDetails } from "@/components/ai-usage/quota-details";
+import { COMPANY_CONTEXT_EDIT_LABEL, COMPANY_CONTEXT_PATH } from "@/constants/tenant-config";
+import { ClipboardList } from "lucide-react";
+import { StepActions } from "@/components/simulation/level-zero/step-actions";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { MAX_CRM_FIELD_LENGTH, MIN_LEARNING_CRM_FIELD_LENGTH } from "@/constants/game";
+import { LEVEL_ZERO_LEAD_FIELDS } from "@/constants/level-zero";
 import type { LevelZeroProgress } from "@/hooks/use-level-zero-progress";
+import type { LevelZeroLeadDraft } from "@/types/level-zero";
 
 export function CrmStep({ progress }: { progress: LevelZeroProgress }) {
-  return progress.step === "crmIntro" ? (
-    <CrmIntro progress={progress} />
-  ) : (
-    <LeadForm progress={progress} />
-  );
+  if (progress.step === "crmIntro") return <CrmIntro progress={progress} />;
+  return progress.crmExample ? <LeadForm progress={progress} /> : <CrmPreparation progress={progress} />;
+}
+
+function CrmPreparation({ progress }: { progress: LevelZeroProgress }) {
+  const { error, canConfigure, aiUsage, isLoading, prepare } = progress.examples;
+  return <>
+    <CrmHeader title="Do briefing ao CRM" />
+    <DialogDescription className="sr-only">Caso de treino baseado no contexto da empresa.</DialogDescription>
+    {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : <p role="status">Carregando o caso e o CRM…</p>}
+    {aiUsage && <AiQuotaDetails usage={aiUsage} />}
+    {canConfigure && <Link className="text-sm underline" href={COMPANY_CONTEXT_PATH}>{COMPANY_CONTEXT_EDIT_LABEL}</Link>}
+    <StepActions onBack={() => progress.setStep("crmIntro")} onNext={prepare} nextLabel={error ? "Tentar novamente" : "Carregando caso…"} disabled={isLoading || !error} />
+  </>;
 }
 
 function CrmIntro({ progress }: { progress: LevelZeroProgress }) {
-  return (
-    <>
-      <DialogHeader>
-        <div className="mb-1 flex size-10 items-center justify-center rounded-lg border bg-primary/10 text-muted-foreground"><ClipboardList className="size-5" /></div>
-        <DialogTitle>CRM é memória da conversa</DialogTitle>
-        <DialogDescription>O CRM transforma uma boa conversa em passagem de bastão clara.</DialogDescription>
-      </DialogHeader>
-      <div className="space-y-3 rounded-lg border bg-background p-4">
-        <p className="text-sm font-semibold">Por que preencher o CRM?</p>
-        <p className="text-sm leading-6 text-muted-foreground">Durante as simulações, você vai conversar com leads virtuais e registrar sinais importantes ao mesmo tempo. Esse registro mostra se existe fit, qual dor foi confirmada e qual próximo passo faz sentido.</p>
-        <p className="text-sm leading-6 text-muted-foreground">Pense no CRM como cuidado com o próximo profissional do time. Quanto mais claro for o registro, melhor será a continuidade da venda.</p>
-      </div>
-      <StepActions back={() => progress.setStep("discCards")} next={() => progress.setStep("leadForm")} nextLabel="Ver formulário de lead" />
-    </>
-  );
+  return <>
+    <CrmHeader title="O que é CRM?" />
+    <div className="space-y-3 text-sm leading-6 text-muted-foreground">
+      <DialogDescription className="leading-6"><strong>CRM</strong> organiza os contatos e as conversas com clientes. Registre <strong>quem você atendeu, o problema e o próximo passo</strong> para dar continuidade ao atendimento.</DialogDescription>
+      <p>Veja um exemplo preenchido. Os trechos em <strong>negrito</strong> no briefing correspondem aos campos do CRM.</p>
+    </div>
+    <StepActions onBack={() => progress.setStep("discCards")} onNext={() => progress.setStep("leadForm")} nextLabel="Ver formulário de lead" />
+  </>;
 }
 
 function LeadForm({ progress }: { progress: LevelZeroProgress }) {
-  return (
-    <>
-      <DialogHeader>
-        <DialogTitle>Cadastro simples de lead</DialogTitle>
-        <DialogDescription>Este é o tipo de informação que você vai preencher enquanto conversa.</DialogDescription>
-      </DialogHeader>
-      <div className="grid gap-3 rounded-lg border bg-background p-4 sm:grid-cols-2">
-        <LeadInput field="company" label="Empresa" placeholder="Nome da empresa" progress={progress} />
-        <LeadInput field="contactName" label="Nome do lead" placeholder="Pessoa de contato" progress={progress} />
-        <LeadInput field="role" label="Cargo ou função" placeholder="Ex.: Gerente comercial" progress={progress} />
-        <LeadInput field="pain" label="Dor principal" placeholder="Problema confirmado" progress={progress} />
-        <LeadInput field="nextStep" label="Próximo passo combinado" placeholder="Ex.: reunião com closer na terça-feira" progress={progress} wide />
-        <p className="rounded-md border border-primary/30 bg-primary/10 p-3 text-sm leading-6 text-muted-foreground sm:col-span-2">No treinamento, preencher o CRM faz parte da avaliação. A conversa só vira aprendizado quando você registra evidências, não apenas impressões.</p>
-      </div>
-      <StepActions back={() => progress.setStep("crmIntro")} next={() => progress.setStep("methodologyIntro")} nextLabel="Continuar para metodologia" />
-    </>
-  );
+  const id = useId();
+  return <>
+    <CrmHeader title="Do briefing ao CRM" />
+    <DialogDescription className="sr-only">Os trechos em negrito correspondem aos campos editáveis do CRM.</DialogDescription>
+    <div className="grid min-w-0 gap-4 md:grid-cols-2">
+      <section aria-labelledby={`${id}-briefing`} className="min-w-0 rounded-lg border bg-muted/30 p-3 sm:p-4">
+        <h3 className="mb-3 text-sm font-semibold" id={`${id}-briefing`}>Briefing</h3>
+        {progress.crmExample && <CrmBriefing example={progress.crmExample} id={id} />}
+      </section>
+      <section aria-labelledby={`${id}-form`} className="min-w-0">
+        <h3 className="mb-3 text-sm font-semibold" id={`${id}-form`}>CRM</h3>
+        <div className="grid gap-2">
+          {LEVEL_ZERO_LEAD_FIELDS.map(({ field, label }) => <label className="grid gap-1" key={field}>
+            <span className="text-xs font-medium">{label}</span>
+            <Textarea aria-describedby={`${id}-brief-${field}`} className="min-h-9 resize-none py-1.5" maxLength={MAX_CRM_FIELD_LENGTH} minLength={MIN_LEARNING_CRM_FIELD_LENGTH}
+              name={field} onChange={(event) => progress.updateLeadDraft(field, event.target.value)} required rows={1} value={progress.leadDraft[field]} />
+          </label>)}
+        </div>
+      </section>
+    </div>
+    <StepActions disabled={!progress.crmComplete} onBack={() => progress.setStep("crmIntro")} onNext={() => progress.setStep("methodologyIntro")} nextLabel="Continuar para metodologia" />
+  </>;
 }
 
-function LeadInput({
-  field,
-  label,
-  placeholder,
-  progress,
-  wide,
-}: {
-  field: keyof LevelZeroProgress["leadDraft"];
-  label: string;
-  placeholder: string;
-  progress: LevelZeroProgress;
-  wide?: boolean;
-}) {
-  return (
-    <label className={`grid gap-2 text-sm font-medium ${wide ? "sm:col-span-2" : ""}`}>
-      {label}
-      <input
-        className="h-10 rounded-md border bg-card px-3 text-sm outline-none ring-ring/40 focus:ring-2"
-        onChange={(event) => progress.updateLeadDraft(field, event.target.value)}
-        placeholder={placeholder}
-        value={progress.leadDraft[field]}
-      />
-    </label>
-  );
+function CrmBriefing({ example, id }: { example: LevelZeroLeadDraft; id: string }) {
+  function fact(field: keyof LevelZeroLeadDraft) {
+    return <strong data-field={field} id={`${id}-brief-${field}`}>{example[field]}</strong>;
+  }
+  return <div className="space-y-3 text-sm leading-6 wrap-anywhere" data-testid="crm-briefing">
+    <p>{fact("contactName")}, da empresa {fact("company")}.</p>
+    <p>{fact("authority")}</p>
+    <p>Problema: {fact("pain")}</p>
+    <p>Orçamento: {fact("budget")}</p>
+    <p>Prazo: {fact("timing")}</p>
+    <p>Próximo passo: {fact("nextStep")}</p>
+  </div>;
 }
 
-function StepActions({ back, next, nextLabel }: { back: () => void; next: () => void; nextLabel: string }) {
-  return <footer className="flex justify-end gap-2"><Button onClick={back} type="button" variant="outline"><ArrowLeft className="size-4" />Voltar</Button><Button onClick={next} type="button">{nextLabel}<ArrowRight className="size-4" /></Button></footer>;
+function CrmHeader({ title }: { title: string }) {
+  return <DialogHeader className="flex-row items-center gap-2 pr-6">
+    <div className="flex size-8 shrink-0 items-center justify-center rounded-lg border bg-primary/10 text-muted-foreground"><ClipboardList className="size-4" /></div>
+    <DialogTitle>{title}</DialogTitle>
+  </DialogHeader>;
 }

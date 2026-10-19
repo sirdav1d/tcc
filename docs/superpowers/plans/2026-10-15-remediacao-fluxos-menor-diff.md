@@ -6,7 +6,7 @@
 
 **Architecture:** Preservar App Router, Server Actions, SSE, motor determinístico, clientes Supabase e RPCs existentes. Corrigir a causa na camada responsável. A única mudança estrutural necessária é distinguir a tentativa de seus envios: uma sessão conserva contexto e paciência; cada envio possui idempotência própria.
 
-**Tech Stack:** Node.js `24.18.1`, npm `11.16.0`, Next.js `16.3.8`, React 19, TypeScript 6, Supabase/PostgreSQL, AI SDK 7, Zod, Vitest e Playwright.
+**Tech Stack:** Node.js `24.18.1`, npm `11.16.0`, Next.js `16.3.8`, React 19, TypeScript 6, Supabase/PostgreSQL, AI SDK 7, Zod e Vitest.
 
 **Spec:** `docs/briefing.md`, `AGENTS.md` e o contrato de correção abaixo. A remoção do TAM já foi implementada localmente e não integra as tarefas futuras.
 
@@ -16,7 +16,7 @@
 - Preservar `.env`, mudanças do usuário, versões exatas e `package-lock.json`.
 - Markdown somente em `docs/`; respeitar `.gitignore`, sem force-add.
 - Executar `nvm use` antes das validações; nunca usar Node.js 20.
-- Testes somente em `tests/unit/` e `tests/e2e/`, sem assertions de copy, CSS ou snapshots visuais.
+- Testes somente em `tests/unit/`, sem assertions de copy, CSS ou snapshots visuais.
 - Não executar Fallow nesta implementação, salvo pedido explícito de análise.
 - Não reescrever migrations já aplicadas. Criar migrations com Supabase CLI.
 - Não aplicar migrations, executar seed, redefinir senhas ou alterar dados remotos automaticamente.
@@ -114,7 +114,7 @@
 
 **Files:** `src/components/simulation/simulation-workspace-panels.tsx`, `src/components/simulation/simulation-workspace.tsx`, `src/actions/game.ts`, `src/helpers/game/pedagogy.ts`, `src/lib/simulation/run-turn.ts` e `src/lib/ai/simulator.ts`.
 
-**Tests:** `tests/unit/game-actions.test.ts`, `tests/unit/simulation-workspace.test.tsx`, `tests/unit/simulation-turn.test.ts`, `tests/unit/simulator-authority.test.ts` e `tests/e2e/authenticated-smoke.spec.ts`.
+**Tests:** `tests/unit/game-actions.test.ts`, `tests/unit/simulation-workspace.test.tsx`, `tests/unit/simulation-turn.test.ts` e `tests/unit/simulator-authority.test.ts`.
 
 **Interfaces:** Adicionar `canTransitionPhase(journey: UserJourney, nextPhase: GamePhase): boolean` ao helper pedagógico; `setPhaseAction` usa esse contrato para SDR. Manter override de nível do administrador.
 
@@ -129,14 +129,14 @@
 
 **Files:** `src/components/simulation/level-zero-modal-experience.tsx`, `src/app/(private)/sdr/page.tsx`, `src/hooks/use-simulation-session.ts`, `src/components/simulation/simulation-workspace.tsx`, `src/lib/validation/simulation.ts` e `src/constants/game.ts`.
 
-**Tests:** `tests/unit/level-zero-modal-experience.test.tsx`, `tests/unit/sdr-page.test.tsx`, `tests/unit/use-simulation-session.test.tsx`, `tests/e2e/landing.spec.ts`.
+**Tests:** `tests/unit/level-zero-modal-experience.test.tsx`, `tests/unit/sdr-page.test.tsx` e `tests/unit/use-simulation-session.test.tsx`.
 
 **Interfaces:** Passar `demoMode` ao wrapper existente. O callback do onboarding recebe e usa `UserJourney`; o hook da arena recebe um booleano de modo demo para persistência local.
 
 - [ ] Testar conclusão real do onboarding demo → arena N1, sem nova tela de boas-vindas; recarregamento na mesma aba conserva a jornada. Confirmar RED.
 - [ ] No modo autenticado, manter refresh após persistência. No demo, usar a jornada retornada para renderizar a arena e salvá-la em `sessionStorage` sob uma chave versionada em constants. Restaurar somente após montagem; definir `demoJourneySchema` no módulo de validação existente e usar fallback seguro para dados inválidos.
 - [ ] Persistir alterações posteriores da jornada demo pelo hook existente; nunca ler esse armazenamento para autorizar ou pontuar usuários autenticados. Não acrescentar fallback demo em produção.
-- [ ] Executar os testes e o E2E demo completo, incluindo reload. Evitar provider global para estado restrito à página SDR.
+- [ ] Executar os testes unitários e conferir reload manualmente. Evitar provider global para estado restrito à página SDR.
 
 ## Tarefa 5 — Corrigir critérios de vitória, CRM e injection
 
@@ -157,7 +157,7 @@
 
 **Files:** `src/hooks/use-level-zero-progress.ts`, `src/components/simulation/level-zero/crm-step.tsx`, `src/lib/validation/simulation.ts`, `src/actions/game.ts` e `src/helpers/game/level-zero.ts`.
 
-**Tests:** `tests/unit/use-level-zero-progress.test.tsx`, `tests/unit/level-zero-onboarding-ui.test.tsx`, `tests/unit/game-actions.test.ts`, `tests/e2e/authenticated-smoke.spec.ts` e o E2E demo.
+**Tests:** `tests/unit/use-level-zero-progress.test.tsx`, `tests/unit/level-zero-onboarding-ui.test.tsx` e `tests/unit/game-actions.test.ts`.
 
 **Interfaces:** Reutilizar `scoreLevelZeroMatches(answers: Record<string, string>)`. O payload de conclusão recebe `matchAnswers`, não uma nota confiada ao cliente. A action calcula `matchScore` para a telemetria.
 
@@ -223,10 +223,10 @@
 ## Validação integrada e entrega
 
 - [ ] Para cada tarefa, observar RED, implementar o caminho causal mínimo, observar GREEN e revisar `git diff --check`.
-- [ ] Executar `nvm use`, `npm run lint`, `npm run typecheck`, `npm run test:coverage`, `npm run build` e `npm run test:e2e`.
+- [ ] Executar `nvm use`, `npm run lint`, `npm run typecheck`, `npm run test:coverage` e `npm run build`.
 - [ ] Manter cobertura mínima configurada em 90% de statements, branches, functions e lines; não baixar thresholds para acomodar alterações.
-- [ ] No E2E demo, concluir N0 e entrar na arena. No autenticado, testar papel SDR, fases, recuperação em tentativas distintas, CRM e export. Não depender apenas do admin nem de navegação inicial.
-- [ ] Antes do smoke remoto, fornecer ambiente de teste dedicado com credenciais existentes e inventário/migrations verificados. Não executar `setup:local`/seed no ambiente atual: o comando pode alterar credenciais e dados reais.
+- [ ] Conferir manualmente N0 e entrada na arena no modo demo. No autenticado, conferir papel SDR, fases, recuperação em tentativas distintas, CRM e export. Não depender apenas do admin nem de navegação inicial.
+- [ ] Antes da validação remota, fornecer ambiente de teste dedicado com credenciais existentes e inventário/migrations verificados. Não executar `setup:local`/seed no ambiente atual: o comando pode alterar credenciais e dados reais.
 - [ ] Aplicar migrations somente no alvo explicitamente autorizado e com procedimento de recuperação. Registrar validação local separadamente de migração aplicada, jornada autenticada e provider real.
 - [ ] Relatar arquivos alterados, comandos/resultados e limites; deixar tudo local, sem commit, stage, publicação ou troca de branch.
 

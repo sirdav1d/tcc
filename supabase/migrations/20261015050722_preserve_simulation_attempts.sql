@@ -3,8 +3,8 @@ set local lock_timeout = '5s';
 set local statement_timeout = '30s';
 
 alter table public.simulation_sessions
-  add column state_version integer not null default 0 check (state_version >= 0),
-  add column message_history jsonb not null default '[]'::jsonb check (jsonb_typeof(message_history) = 'array');
+  add column if not exists state_version integer not null default 0 check (state_version >= 0),
+  add column if not exists message_history jsonb not null default '[]'::jsonb check (jsonb_typeof(message_history) = 'array');
 drop index if exists public.ai_usage_session_id_unique_idx;
 
 create or replace function public.commit_simulation_outcome(

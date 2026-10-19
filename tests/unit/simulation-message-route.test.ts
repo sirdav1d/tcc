@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { demoTenantConfig } from "@/constants/demo";
+import { buildJourney } from "./support/simulation";
 import { parseSseBlock } from "@/helpers/sse";
 import { buildSdrActor } from "./support/actors";
 import { createSimulationMessageRequest } from "./support/requests";
@@ -8,7 +10,10 @@ const sessionId = "11111111-1111-4111-8111-111111111111";
 describe("simulation message route", () => {
   afterEach(() => {
     vi.doUnmock("@/lib/auth/route-guard");
-    vi.doUnmock("@/lib/simulation/run-turn");
+    vi.doUnmock("@/actions/simulation-turn");
+    vi.doUnmock("@/lib/supabase/admin-client");
+    vi.doUnmock("@/lib/supabase/clients");
+    vi.doUnmock("@/lib/supabase/read-store");
     vi.resetModules();
     vi.restoreAllMocks();
   });
@@ -39,6 +44,34 @@ describe("simulation message route", () => {
     const response = await POST(createSimulationMessageRequest(validInput()));
 
     expect(response.status).toBe(401);
+  });
+
+  it("rejects ownership through real preparation and adapter before opening an SSE stream", async () => {
+    mockSimulationMessageRoute();
+    vi.doUnmock("@/actions/simulation-turn");
+    const actor = buildSdrActor();
+    const rpc = vi.fn().mockResolvedValueOnce({
+      data: buildJourney({ currentLevel: 1, phase: "simulation" }, actor.user.id), error: null,
+    }).mockResolvedValueOnce({ error: { message: "Invalid session" } });
+    const from = vi.fn();
+    vi.doMock("@/lib/supabase/admin-client", () => ({ createAdminSupabaseClient: () => ({ rpc, from }) }));
+    vi.doMock("@/lib/supabase/clients", () => ({ hasSupabasePublicEnv: () => true }));
+    vi.doMock("@/lib/supabase/read-store", () => ({
+      getOrCreateUserJourney: async () => buildJourney({ currentLevel: 1, phase: "simulation" }, actor.user.id),
+      getTenantConfig: async () => demoTenantConfig,
+    }));
+    const { POST } = await import("@/app/api/simulations/message/route");
+    const response = await POST(createSimulationMessageRequest(validInput()));
+    expect(response.status).toBe(500);
+    expect(response.headers.get("content-type")).not.toContain("text/event-stream");
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(rpc).toHaveBeenNthCalledWith(1, "read_journey_v2", {
+      p_user_id: actor.user.id, p_tenant_id: actor.tenant.id,
+    });
+    expect(rpc).toHaveBeenNthCalledWith(2, "reserve_simulation_turn", expect.objectContaining({
+      p_session_id: sessionId, p_user_id: actor.user.id, p_tenant_id: actor.tenant.id,
+    }));
+    expect(from).not.toHaveBeenCalled();
   });
 
   it("turns an unknown preparation failure into a safe HTTP error", async () => {
@@ -130,37 +163,30 @@ describe("simulation message route", () => {
         onPartial({ leadReplyText: "A resposta" });
         return {
           kind: "committed",
-          evaluation: { leadReplyText: "A resposta final", ttfbMs: 0 },
-          journey,
+          result: { evaluation: { leadReplyText: "A resposta final", ttfbMs: 0 }, journey },
         };
       }),
     });
-    const { POST } = await import("@/app/api/simulations/message/route");
-
-    const response = await POST(createSimulationMessageRequest(validInput()));
-    const events = await readSseEvents(response);
+    const { response, events } = await postValidSimulationMessage();
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("text/event-stream");
     expect(events.map((event) => event.event)).toEqual(["meta", "token", "token", "final"]);
-    expect(events[0]?.data).toMatchObject({ ttfbMs: expect.any(Number), mode: "live" });
+    expect(events[0]?.data).toMatchObject({ preparationMs: expect.any(Number), mode: "live" });
     expect(events[1]?.data).toEqual({ text: "A resposta" });
     expect(events[2]?.data).toEqual({ text: " final" });
     expect(events[3]?.data).toMatchObject({
-      evaluation: expect.objectContaining({ leadReplyText: "A resposta final", ttfbMs: expect.any(Number) }),
+      evaluation: expect.objectContaining({ leadReplyText: "A resposta final", ttfbMs: 0 }),
       journey,
     });
     expect(mocks.runSimulationTurn).toHaveBeenCalledOnce();
   });
 
-  it("emits error without final and closes the SSE stream when atomic persistence fails", async () => {
+  it.each(["commit failed", "stream failure"])("emits error without final and closes the SSE stream after %s", async (message) => {
     const mocks = mockSimulationMessageRoute({
-      runSimulationTurn: vi.fn().mockResolvedValue({ kind: "error", error: "commit failed" }),
+      runSimulationTurn: vi.fn().mockRejectedValue(new Error(message)),
     });
-    const { POST } = await import("@/app/api/simulations/message/route");
-
-    const response = await POST(createSimulationMessageRequest(validInput()));
-    const events = await readSseEvents(response);
+    const { response, events } = await postValidSimulationMessage();
 
     expect(response.status).toBe(200);
     expect(events.map((event) => event.event)).toEqual(["meta", "error"]);
@@ -169,21 +195,10 @@ describe("simulation message route", () => {
     expect(mocks.runSimulationTurn).toHaveBeenCalledOnce();
   });
 
-  it("turns a thrown stream worker error into a typed SSE error event", async () => {
-    mockSimulationMessageRoute({ runSimulationTurn: vi.fn().mockRejectedValue(new Error("stream failure")) });
-    const { POST } = await import("@/app/api/simulations/message/route");
-
-    const response = await POST(createSimulationMessageRequest(validInput()));
-    const events = await readSseEvents(response);
-
-    expect(response.status).toBe(200);
-    expect(events.map((event) => event.event)).toEqual(["meta", "error"]);
-    expect(events.at(-1)?.data).toMatchObject({ error: expect.any(String) });
-  });
 });
 
 function validInput() {
-  return { sessionId, turnId: "22222222-2222-4222-8222-222222222222", message: "Qual impacto isso causa hoje?", phase: "simulation" };
+  return { sessionId, requestId: "22222222-2222-4222-8222-222222222222", expectedStateVersion: 0, message: "Qual impacto isso causa hoje?" };
 }
 
 function mockSimulationMessageRoute({
@@ -194,7 +209,7 @@ function mockSimulationMessageRoute({
     actor: buildSdrActor(),
     startedAt: 0,
   }),
-  runSimulationTurn = vi.fn().mockResolvedValue({ kind: "error", error: "commit failed" }),
+  runSimulationTurn = vi.fn().mockRejectedValue(new Error("commit failed")),
 }: {
   requireRouteActor?: ReturnType<typeof vi.fn>;
   authRouteErrorResponse?: ReturnType<typeof vi.fn>;
@@ -202,7 +217,7 @@ function mockSimulationMessageRoute({
   runSimulationTurn?: ReturnType<typeof vi.fn>;
 } = {}) {
   vi.doMock("@/lib/auth/route-guard", () => ({ requireRouteActor, authRouteErrorResponse }));
-  vi.doMock("@/lib/simulation/run-turn", () => ({ prepareSimulationTurn, runSimulationTurn }));
+  vi.doMock("@/actions/simulation-turn", () => ({ prepareSimulationTurn, runSimulationTurn }));
 
   return { requireRouteActor, authRouteErrorResponse, prepareSimulationTurn, runSimulationTurn };
 }
@@ -214,4 +229,10 @@ async function readSseEvents(response: Response) {
     .split("\n\n")
     .map(parseSseBlock)
     .filter((event) => event !== null);
+}
+
+async function postValidSimulationMessage() {
+  const { POST } = await import("@/app/api/simulations/message/route");
+  const response = await POST(createSimulationMessageRequest(validInput()));
+  return { response, events: await readSseEvents(response) };
 }

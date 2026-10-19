@@ -24,8 +24,6 @@
 
 # Next.js, builds e caches
 /.next/
-/.next-e2e/
-/.next-auth-e2e/
 /out/
 /build/
 /dist/
@@ -37,23 +35,17 @@ next-env.d.ts
 .eslintcache
 .stylelintcache
 
-# Testes, cobertura e artefatos do Playwright
+# Cobertura de testes
 /coverage/
 /.nyc_output/
-/playwright-report/
-/playwright-report-*/
-/blob-report/
-/test-results/
-/.playwright/
-/.playwright-mcp/
-/playwright/.auth/
-/playwright/.cache/
-/e2e/.auth/
 
 # Estados locais de ferramentas e agentes
+/.playwright/
+/.playwright-mcp/
 /.agents/
 /.codex/
 /.superpowers/
+/.fallow/
 /.cursor/
 /.idea/
 /.vscode/
@@ -98,3 +90,14 @@ lerna-debug.log*
 Thumbs.db
 Desktop.ini
 $RECYCLE.BIN/
+
+# Documentos locais de planejamento e diagnóstico
+/docs/diagnosticos/
+/docs/superpowers/
+/docs/validacao-*.md
+/docs/comparacao-modelos-bant.md
+/docs/verification/2026-*.md
+/docs/verification/Q*.md
+/docs/verification/remediacao-*.md
+
+/docs*

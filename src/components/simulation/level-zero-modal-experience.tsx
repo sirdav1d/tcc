@@ -3,11 +3,7 @@
 import { useRouter } from "next/navigation";
 import { LevelZeroWorkspace } from "@/components/simulation/level-zero-workspace";
 
-export function LevelZeroModalExperience({
-  salesFramework,
-}: {
-  salesFramework?: string;
-}) {
+export function LevelZeroModalExperience() {
   const router = useRouter();
 
   function handleComplete() {
@@ -18,7 +14,6 @@ export function LevelZeroModalExperience({
   return (
     <LevelZeroWorkspace
       onComplete={handleComplete}
-      salesFramework={salesFramework}
     />
   );
 }

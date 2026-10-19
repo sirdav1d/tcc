@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { describe, expect, it } from "vitest";
+import { buildTurnResult } from "./support/attempt";
 import { useSimulationStream } from "@/hooks/use-simulation-stream";
 
 function streamedResponse(chunks: string[]) {
@@ -19,9 +20,12 @@ function streamedResponse(chunks: string[]) {
 function StreamHarness({ response }: { response: Response }) {
   const [events, setEvents] = useState<string[]>([]);
   const [terminal, setTerminal] = useState("pending");
-  const stream = useSimulationStream<Record<string, unknown>>({
-    onError: (message, status) => setEvents((current) => [...current, `${status}:${message}`]),
-    onFinal: (payload) => setEvents((current) => [...current, `final:${payload.result}`]),
+  const stream = useSimulationStream({
+    onError: (message, status, aiUsage) => setEvents((current) => [
+      ...current,
+      `${status}:${message}:${aiUsage?.limit ?? "unknown"}:${aiUsage?.used ?? "unknown"}:${aiUsage?.renewsAt ?? "unknown"}`,
+    ]),
+    onFinal: (payload) => setEvents((current) => [...current, `final:${payload.evaluation.leadReplyText}`]),
     onReplace: (text) => setEvents((current) => [...current, `replace:${text}`]),
     onToken: (text) => setEvents((current) => [...current, `token:${text}`]),
   });
@@ -39,6 +43,7 @@ function StreamHarness({ response }: { response: Response }) {
       <output aria-label="eventos">{events.join("|")}</output>
       <output aria-label="terminal">{terminal}</output>
       <output aria-label="estado">{stream.streamState.status}</output>
+      <output aria-label="detalhes da cota">{JSON.stringify(stream.streamState.aiUsage)}</output>
     </div>
   );
 }
@@ -47,7 +52,7 @@ function StreamControllerHarness() {
   const firstController = useRef<AbortController | null>(null);
   const secondController = useRef<AbortController | null>(null);
   const [aborted, setAborted] = useState("pending");
-  const stream = useSimulationStream<Record<string, unknown>>({
+  const stream = useSimulationStream({
     onError: () => undefined,
     onFinal: () => undefined,
     onReplace: () => undefined,
@@ -103,7 +108,7 @@ describe("useSimulationStream", () => {
       <StreamHarness
         response={streamedResponse([
           'event: token\ndata: {"text":"Olá"}\n\nevent: replace\ndata: {"text":"Olá, Marina"}\n\nevent:',
-          ' final\ndata: {"result":"saved"}\n\n',
+          ` final\ndata: ${JSON.stringify({...buildTurnResult("22222222-2222-4222-8222-222222222222"), evaluation:{...buildTurnResult("22222222-2222-4222-8222-222222222222").evaluation,leadReplyText:"saved"}})}\n\n`,
         ])}
       />
     );
@@ -130,7 +135,7 @@ describe("useSimulationStream", () => {
 
     await waitFor(() => {
       expect(screen.getByLabelText("eventos").textContent).toBe(
-        "error:Evento SSE inválido recebido da simulação."
+        "error:Evento SSE inválido recebido da simulação.:unknown:unknown:unknown"
       );
       expect(screen.getByLabelText("terminal").textContent).toBe("error");
       expect(screen.getByLabelText("estado").textContent).toBe("error");
@@ -149,7 +154,7 @@ describe("useSimulationStream", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ler stream" }));
 
     await waitFor(() => {
-      expect(screen.getByLabelText("eventos").textContent).toBe("error:Sessão expirada");
+      expect(screen.getByLabelText("eventos").textContent).toBe("error:Sessão expirada:unknown:unknown:unknown");
       expect(screen.getByLabelText("eventos").textContent).not.toContain("ignorar");
       expect(screen.getByLabelText("terminal").textContent).toBe("error");
     });
@@ -164,7 +169,7 @@ describe("useSimulationStream", () => {
 
     await waitFor(() => {
       expect(screen.getByLabelText("eventos").textContent).toBe(
-        "error:Falha ao abrir streaming SSE."
+        "error:Falha ao abrir streaming SSE.:unknown:unknown:unknown"
       );
       expect(screen.getByLabelText("terminal").textContent).toBe("error");
     });
@@ -185,6 +190,27 @@ describe("useSimulationStream", () => {
     });
   });
 
+  it("preserves a validated quota payload from a terminal SSE error", async () => {
+    const aiUsage = {
+      code: "ai-limit-reached",
+      error: "Limite mensal",
+      href: "/perfil",
+      limit: 500,
+      used: 720,
+      renewsAt: "2026-10-01T03:00:00Z",
+    };
+    render(<StreamHarness response={streamedResponse([
+      `event: error\ndata: ${JSON.stringify({ error: "Limite mensal", aiUsage })}\n\n`,
+    ])} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Ler stream" }));
+
+    await waitFor(() => {
+      expect(JSON.parse(screen.getByLabelText("detalhes da cota").textContent ?? "null")).toEqual(aiUsage);
+      expect(screen.getByLabelText("eventos").textContent).toContain(":500:720:2026-10-01T03:00:00Z");
+    });
+  });
+
   it("keeps the latest controller active when an older request finishes", () => {
     render(<StreamControllerHarness />);
 
@@ -197,3 +223,5 @@ describe("useSimulationStream", () => {
     expect(screen.getByLabelText("cancelamento").textContent).toBe("false:true");
   });
 });
+
+it("rejects a structurally invalid final event",async()=>{render(<StreamHarness response={streamedResponse(['event: final\ndata: {"evaluation":{"currentPatience":100}}\n\n'])}/>);fireEvent.click(screen.getByRole("button",{name:"Ler stream"}));await waitFor(()=>expect(screen.getByLabelText("terminal").textContent).toBe("error"));expect(screen.getByLabelText("eventos").textContent).not.toContain("final:");});

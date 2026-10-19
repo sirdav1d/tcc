@@ -1,7 +1,12 @@
-export type ParsedSseBlock = {
+type ParsedSseBlock = {
   event: string;
   data: unknown;
 };
+
+export function splitSseEventBlocks(buffer: string) {
+  const blocks = buffer.split(/\r?\n\r?\n/);
+  return { complete: blocks.slice(0, -1).filter(Boolean), remainder: blocks.at(-1) ?? "" };
+}
 
 export function parseSseBlock(raw: string): ParsedSseBlock | null {
   const lines = raw.split(/\r?\n/);

@@ -7,8 +7,8 @@ O contexto funcional, acadêmico e de produto está consolidado em
 responsabilidades arquiteturais do código.
 
 A referência visual atual está em `docs/design.md`; tokens, componentes e
-adaptações do produto estão em `docs/design-system.md`. O nome do projeto
-continua sem definição. Aelixa é somente a referência visual, não a marca.
+adaptações do produto estão em `docs/design-system.md`. O nome do produto é
+**cernify**. Aelixa é somente a referência visual, não a marca.
 
 ## Runtime e dependências
 
@@ -16,7 +16,7 @@ continua sem definição. Aelixa é somente a referência visual, não a marca.
 - Executar `nvm use` antes de instalar dependências ou validar o projeto.
 - Manter versões exatas em `package.json` e preservar o `package-lock.json`.
 - Atualizar dependências como uma matriz compatível, validando tipos, lint,
-  testes, build, E2E, árvore de peers e `npm audit`.
+  testes unitários, build, árvore de peers e `npm audit`.
 - Manter `@types/node` na linha 24 para corresponder ao runtime.
 - Manter ESLint 9 enquanto os plugins de `eslint-config-next` não suportarem
   ESLint 10.
@@ -62,24 +62,21 @@ código sem adicionar esses nomes à URL.
 ## Organização dos testes
 
 Todos os testes do projeto devem ficar centralizados na pasta `tests/`, fora de
-`src/`, com somente estas duas categorias na raiz:
+`src/`, dentro de `tests/unit/`:
 
 ```text
 tests/
-├── unit/
-└── e2e/
+└── unit/
 ```
 
 - `tests/unit/` abriga testes unitários de helpers, actions, hooks, componentes
   e demais unidades isoláveis da aplicação.
-- `tests/e2e/` abriga testes de jornadas completas e integração pela interface,
-  incluindo os cenários executados com Playwright.
 - Não criar testes que validem copy, textos literais ou redação da interface,
   nem testes cuja única finalidade seja verificar estilos, classes CSS, tokens
   visuais ou snapshots puramente visuais. Testes de interface devem comprovar
   comportamento, acessibilidade ou contrato funcional observável.
-- Não criar testes dentro de `src/`, pastas `__tests__/`, uma pasta `e2e/`
-  separada na raiz ou qualquer terceira categoria diretamente em `tests/`.
+- Não criar testes dentro de `src/`, pastas `__tests__/` ou outras categorias
+  diretamente em `tests/`.
 - Fixtures, mocks, utilitários e arquivos de apoio devem ficar dentro da
   categoria à qual pertencem, sem criar outra pasta de testes na raiz.
 - Código de produção pode ser importado pelos testes; código em `src/` nunca
@@ -506,3 +503,13 @@ estes gates arquiteturais:
 - Para IDs estáveis entre servidor e cliente, usar `useId`.
 - CSS deve ser importado pelo sistema de módulos do Next.js, não por tags
   `<link>` manuais.
+
+<!-- BEGIN:nextjs-agent-rules -->
+
+# This is NOT the Next.js you know
+
+This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
+
+This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
+
+<!-- END:nextjs-agent-rules -->

@@ -1,6 +1,5 @@
 import {
-  getConfiguredGroqModelName,
-  getConfiguredNvidiaModelName,
+  getConfiguredGroqModelName, getConfiguredOpenRouterModelName, isFreeOpenRouterModel,
   isKnownUnsupportedGroqStructuredOutputModel,
 } from "@/lib/ai/model";
 
@@ -69,13 +68,13 @@ function supabaseReadiness(env: EnvSource): ReadinessCheck {
 }
 
 function aiReadiness(env: EnvSource): ReadinessCheck {
-  const missingEnv = missing(env, ["NVIDIA_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY"]);
+  const missingEnv = missing(env, ["GROQ_API_KEY", "OPENROUTER_API_KEY"]);
   const groqModel = getConfiguredGroqModelName(env);
   const groqStructuredOutputUnsupported =
     hasValue(env.GROQ_API_KEY) && isKnownUnsupportedGroqStructuredOutputModel(groqModel);
-  const openRouterModel = env.OPENROUTER_MODEL ?? "";
+  const openRouterModel = getConfiguredOpenRouterModelName(env);
   const gatewayConfigured = aiGatewayEnvNames.filter((name) => hasValue(env[name]));
-  const fallbackIsFree = openRouterModel.endsWith(":free");
+  const fallbackIsFree = isFreeOpenRouterModel(openRouterModel);
   const aiLiveEnabled = env.AI_LIVE_MODE === "true";
   const input: AiReadinessInput = {
     aiLiveEnabled,
@@ -87,16 +86,16 @@ function aiReadiness(env: EnvSource): ReadinessCheck {
 
   return {
     id: "ai",
-    title: "IA direta via NVIDIA/OpenRouter/Groq",
+    title: "IA direta via Groq/OpenRouter",
     status: aiReadinessStatus(input),
     summary: buildAiSummary(input),
     missingEnv,
     details: [
-      `NVIDIA é o provider principal com NVIDIA_MODEL=${getConfiguredNvidiaModelName(env)}.`,
+      "Groq é o provider principal quando `GROQ_API_KEY` está presente.",
       ...(groqStructuredOutputUnsupported
         ? [`GROQ_MODEL=${groqModel} não suporta saída estruturada json_schema.`]
         : []),
-      "OpenRouter é o primeiro fallback, com modelo gratuito terminado em `:free`; Groq é o segundo fallback.",
+      "OpenRouter deve permanecer apenas como fallback com modelo gratuito terminado em `:free`.",
       "AI Gateway da Vercel não deve ser configurado neste projeto.",
       ...(fallbackIsFree ? [] : ["`OPENROUTER_MODEL` precisa apontar para um modelo gratuito `:free`."]),
       ...gatewayConfigured.map((name) => `${name} deve ser removida para evitar AI Gateway.`),
@@ -161,5 +160,5 @@ function buildAiSummary(input: AiReadinessInput) {
     return "Credenciais existem, mas `AI_LIVE_MODE` está desativado; simulações usam fallback determinístico.";
   }
 
-  return "NVIDIA principal, OpenRouter gratuito e Groq de fallback estão configurados sem AI Gateway.";
+  return "Groq principal e OpenRouter gratuito de fallback estão configurados sem AI Gateway.";
 }

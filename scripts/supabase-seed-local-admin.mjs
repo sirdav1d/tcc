@@ -1,25 +1,26 @@
 import { createClient } from "@supabase/supabase-js";
 import { randomBytes } from "node:crypto";
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import WebSocket from "ws";
-import { readEnvFile, upsertEnvValues } from "./env-file.mjs";
+import { resolveEnvironment, upsertEnvValues } from "./env-file.mjs";
 
-const envFile = resolve(process.env.ENV_FILE ?? ".env");
+const envFile = resolve(process.env.ENV_FILE ?? (existsSync(".env.local") ? ".env.local" : ".env"));
 const USER_PAGE_SIZE = 100;
 const MAX_USER_PAGES = 19;
-const { values } = readEnvFile(envFile);
+const values = new Map(Object.entries(resolveEnvironment()));
 
 const supabaseUrl = values.get("NEXT_PUBLIC_SUPABASE_URL")?.trim();
 const serviceRoleKey = values.get("SUPABASE_SERVICE_ROLE_KEY")?.trim();
 
 if (!supabaseUrl || !serviceRoleKey) {
   console.log("Supabase URL ou service role ausente. Seed de admin local ignorado.");
-  process.exit(0);
+  process.exit(1);
 }
 
 const email = values.get("LOCAL_TEST_ADMIN_EMAIL")?.trim() || "admin.local+tcc@example.com";
 const password =
-  values.get("LOCAL_TEST_ADMIN_PASSWORD")?.trim() ||
+  values.get("LOCAL_TEST_ADMIN_PASSWORD") ||
   `TccLocal-${randomBytes(18).toString("base64url")}aA1!`;
 
 upsertEnvValues(envFile, {
@@ -41,23 +42,12 @@ const user = await findOrCreateUser(supabase, { email, password });
 await ensureTenantState(supabase, user.id);
 
 console.log(`Admin local pronto: ${email}.`);
-console.log("Senha salva em LOCAL_TEST_ADMIN_PASSWORD no .env.");
+console.log(`Senha salva em LOCAL_TEST_ADMIN_PASSWORD em ${envFile}.`);
 
 async function findOrCreateUser(client, input) {
   const existing = await findUserByEmail(client, input.email);
 
-  if (existing) {
-    const { data, error } = await client.auth.admin.updateUserById(existing.id, {
-      password: input.password,
-      email_confirm: true,
-      user_metadata: {
-        full_name: "Admin Local TCC",
-      },
-    });
-
-    if (error) throw error;
-    return data.user;
-  }
+  if (existing) throw new Error("Existing local admin is immutable. Choose a new disposable email.");
 
   const { data, error } = await client.auth.admin.createUser({
     email: input.email,

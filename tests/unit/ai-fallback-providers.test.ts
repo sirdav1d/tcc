@@ -1,5 +1,6 @@
 import { generateText, Output } from "ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_OPENROUTER_MODEL } from "@/constants/ai";
 import { getLiveAiModels } from "@/lib/ai/model";
 import { expectStreamedReply, structuredReplySchema as schema } from "./support/structured-reply";
 
@@ -15,7 +16,6 @@ function completionResponse() {
 
 describe("fallback provider transport", () => {
   beforeEach(() => {
-    vi.stubEnv("NVIDIA_API_KEY", "");
     vi.stubEnv("GROQ_API_KEY", "");
     vi.stubEnv("OPENROUTER_API_KEY", "");
     vi.stubEnv("OPENROUTER_MODEL", undefined);
@@ -39,7 +39,7 @@ describe("fallback provider transport", () => {
 
     expect(result.output).toEqual(output);
     expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({
-      model: "nvidia/nemotron-3-super-120b-a12b:free",
+      model: DEFAULT_OPENROUTER_MODEL,
       reasoning: { enabled: false },
       response_format: { type: "json_schema" },
     });

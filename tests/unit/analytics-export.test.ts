@@ -1,15 +1,15 @@
+import type { AnalyticsSources } from "@/types/analytics";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { academicEvidenceToCsv } from "@/helpers/academic/export";
 import {
   buildLiveAnalyticsSnapshot,
   emptyAnalytics,
-  type AnalyticsSources,
 } from "@/helpers/analytics/snapshot";
 import { createTelemetryRecord, createXapiStatement } from "@/lib/telemetry/xapi";
 import { buildAdminActor } from "./support/actors";
 
 describe("academic analytics exports", () => {
-  it("counts cleared required CRM fields as competence gaps", () => {
+  it("does not infer competence gaps from a cleared CRM field", () => {
     const statement = createXapiStatement({
       tenantId: "tenant-demo",
       userId: "user-demo",
@@ -50,7 +50,18 @@ describe("academic analytics exports", () => {
 
     expect(
       snapshot.gaps.find((gap) => gap.label === "Autoridade não validada")?.value
-    ).toBe(100);
+    ).toBeUndefined();
+  });
+
+  it("keeps unknown costs and absent patience samples distinct from zero", () => {
+    const snapshot = buildLiveAnalyticsSnapshot({
+      telemetry: [], journeys: [{ userId: "idle", currentLevel: 0, completedLevels: [] }], sessions: [],
+      aiUsage: [{ sessionId: "session", provider: "synthetic", model: "unknown", promptTokens: 10, completionTokens: 0, estimatedCostUsd: null, ttfbMs: null }],
+    });
+    expect(snapshot.averageCostPerSession).toBeNull();
+    expect(snapshot.averagePatienceRetention).toBeNull();
+    expect(snapshot.bossWinRate).toBeNull();
+    expect(snapshot.activeSdrs).toBe(0);
   });
 
   it("keeps small AI cost averages visible for managerial analytics", () => {
@@ -111,6 +122,19 @@ describe("academic analytics exports", () => {
     );
 
     expect(snapshot.averageCostPerSession).toBe(0.0036);
+  });
+
+  it("counts learning tokens without attributing standalone learning costs to arena sessions", () => {
+    const usage = { provider: "groq", model: "test", promptTokens: 120, completionTokens: 80, ttfbMs: null };
+    const snapshot = buildLiveAnalyticsSnapshot({
+      telemetry: [], journeys: [], sessions: [],
+      aiUsage: [
+        { ...usage, sessionId: "session-1", estimatedCostUsd: 0.1 },
+        { ...usage, sessionId: null, estimatedCostUsd: 0.02 },
+      ],
+    });
+    expect(snapshot.averageCostPerSession).toBe(0.1);
+    expect(snapshot.aiTokensUsed).toBe(400);
   });
 
   it("keeps completed and in-progress levels separate for each journey", () => {
@@ -191,6 +215,7 @@ describe("academic analytics exports", () => {
       "patience_delta", "ai_provider", "ai_model", "prompt_tokens", "completion_tokens",
       "total_tokens", "estimated_cost_usd", "ttfb_ms", "model_latency_ms", "crm_field",
       "crm_required", "attempt_seed", "persona_name", "persona_mood", "boss_title", "created_at",
+      "source_id", "evidence_version", "provenance", "related_session_id",
     ]);
     expect(csv).toContain("telemetry_xapi");
     expect(csv).toContain("ai_usage");
@@ -333,6 +358,12 @@ describe("academic analytics exports", () => {
 });
 
 describe("academic export route", () => {
+  it("fails the request instead of delivering a partial file when snapshot download is interrupted", async () => {
+    const { getAcademicEvidenceForActor } = mockAcademicExportRoute();
+    getAcademicEvidenceForActor.mockRejectedValue(new Error("Incomplete academic export"));
+    const { GET } = await import("@/app/api/admin/exports/academic/route");
+    await expect(GET(new Request("https://app.test/api/admin/exports/academic?format=csv"))).rejects.toThrow("Incomplete academic export");
+  });
   afterEach(() => {
     vi.doUnmock("@/lib/auth/route-guard");
     vi.doUnmock("@/lib/supabase/store");
@@ -352,12 +383,10 @@ describe("academic export route", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toContain("application/json");
     expect(payload).toMatchObject({ evidence, demoMode: actor.demoMode });
-    expect(getAcademicEvidenceForActor).toHaveBeenCalledWith(actor, {
-      from: "2026-06-01T00:00:00.000Z",
-      to: "2026-06-10T23:59:59.999Z",
-      label: "Desde 2026-06-01 - Ate 2026-06-10",
+    expect(getAcademicEvidenceForActor).toHaveBeenCalledWith(actor, expect.objectContaining({
+      from: "2026-06-01T03:00:00.000Z", toExclusive: "2026-06-11T03:00:00.000Z",
       query: "from=2026-06-01&to=2026-06-10",
-    });
+    }));
   });
 
   it("returns a downloadable CSV evidence export", async () => {

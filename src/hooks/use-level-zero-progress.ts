@@ -3,11 +3,17 @@
 import { useRef, useState, useTransition, type RefObject } from "react";
 import { completeLevelZeroAction } from "@/actions/game";
 import {
-  buildLevelZeroMethodologyCards,
+  LEVEL_ZERO_METHODOLOGY_CARDS,
   LEVEL_ZERO_FLASHCARDS,
   LEVEL_ZERO_MATCHES,
-} from "@/helpers/game/level-zero";
+} from "@/constants/level-zero";
+import { isLevelZeroCrmComplete } from "@/helpers/game/level-zero";
+import { buildLevelZeroMaterial } from "@/helpers/game/level-zero-examples";
+import { useLearningCardReview } from "@/hooks/use-learning-card-review";
+import { useLevelZeroExamples } from "@/hooks/use-level-zero-examples";
+import { useLevelZeroPractice } from "@/hooks/use-level-zero-practice";
 import type { UserJourney } from "@/types/domain";
+import type { LevelZeroLeadDraft } from "@/types/level-zero";
 
 type OnboardingStep =
   | "sdr"
@@ -17,65 +23,49 @@ type OnboardingStep =
   | "leadForm"
   | "methodologyIntro"
   | "methodologyCards"
+  | "practice"
   | "completion";
 
-type LeadDraft = {
-  company: string;
-  contactName: string;
-  role: string;
-  pain: string;
-  nextStep: string;
-};
-
-const methodologyCards = buildLevelZeroMethodologyCards();
-const initialLeadDraft: LeadDraft = {
+const initialLeadDraft: LevelZeroLeadDraft = {
   company: "",
   contactName: "",
-  role: "",
+  authority: "",
   pain: "",
+  budget: "",
+  timing: "",
   nextStep: "",
 };
 
 export function useLevelZeroProgress(onComplete: (journey: UserJourney) => void) {
-  const sessionIdRef = useRef<string | null>(null);
   const [step, setStep] = useState<OnboardingStep>("sdr");
-  const [flippedDiscCards, setFlippedDiscCards] = useState<Record<string, boolean>>({});
-  const [reviewedDiscCards, setReviewedDiscCards] = useState<Record<string, boolean>>({});
-  const [flippedMethodologyCards, setFlippedMethodologyCards] = useState<Record<string, boolean>>({});
-  const [reviewedMethodologyCards, setReviewedMethodologyCards] = useState<Record<string, boolean>>({});
-  const [leadDraft, setLeadDraft] = useState<LeadDraft>(initialLeadDraft);
+  const examples = useLevelZeroExamples();
+  const material = examples.example ? buildLevelZeroMaterial(examples.example) : null;
+  const sessionIdRef = useRef<string | null>(null);
+  const discReview = useLearningCardReview(LEVEL_ZERO_FLASHCARDS);
+  const methodologyReview = useLearningCardReview(LEVEL_ZERO_METHODOLOGY_CARDS);
+  const [leadEdits, setLeadEdits] = useState<Partial<LevelZeroLeadDraft>>({});
+  const leadDraft = { ...(material?.crmDraft ?? initialLeadDraft), ...leadEdits };
+  const questions = material?.questions ?? LEVEL_ZERO_MATCHES;
+  const practice = useLevelZeroPractice(questions);
   const [status, setStatus] = useState("Você pode voltar aqui e revisar os fundamentos quando quiser.");
   const [showCompletionConfetti, setShowCompletionConfetti] = useState(false);
   const [isPending, startTransition] = useTransition();
-  const allFlashcardsReviewed = hasReviewedAll(reviewedDiscCards, LEVEL_ZERO_FLASHCARDS.length);
-  const allMethodologyCardsReviewed = hasReviewedAll(
-    reviewedMethodologyCards,
-    methodologyCards.length
-  );
-  const canComplete = allFlashcardsReviewed && allMethodologyCardsReviewed;
+  const crmComplete = isLevelZeroCrmComplete(leadDraft);
+  const canComplete = discReview.allReviewed && methodologyReview.allReviewed && crmComplete && practice.complete;
 
-  function toggleDiscCard(cardId: string) {
-    setReviewedDiscCards((current) => ({ ...current, [cardId]: true }));
-    setFlippedDiscCards((current) => ({ ...current, [cardId]: !current[cardId] }));
-  }
-
-  function toggleMethodologyCard(cardId: string) {
-    setReviewedMethodologyCards((current) => ({ ...current, [cardId]: true }));
-    setFlippedMethodologyCards((current) => ({ ...current, [cardId]: !current[cardId] }));
-  }
-
-  function updateLeadDraft(field: keyof LeadDraft, value: string) {
-    setLeadDraft((current) => ({ ...current, [field]: value }));
+  function updateLeadDraft(field: keyof LevelZeroLeadDraft, value: string) {
+    setLeadEdits((current) => ({ ...current, [field]: value }));
   }
 
   function openCompletionStep() {
+    if (!canComplete) return;
     setShowCompletionConfetti(true);
     setStep("completion");
   }
 
   function complete() {
     if (!canComplete || isPending) {
-      setStatus("Revise os perfis DiSC e os cards da metodologia antes de avançar.");
+      setStatus("Revise os cards, preencha o CRM e confira as respostas da prática antes de avançar.");
       return;
     }
 
@@ -83,8 +73,10 @@ export function useLevelZeroProgress(onComplete: (journey: UserJourney) => void)
       const result = await completeLevelZeroAction({
         action: "complete-level-zero",
         sessionId: getOrCreateSessionId(sessionIdRef),
-        flashcardsReviewed: LEVEL_ZERO_FLASHCARDS.length,
-        matchScore: LEVEL_ZERO_MATCHES.length,
+        reviewedDiscCards: discReview.reviewedIds,
+        reviewedMethodologyCards: methodologyReview.reviewedIds,
+        answers: practice.answers,
+        leadDraft,
       });
 
       if (!result.ok) {
@@ -98,22 +90,28 @@ export function useLevelZeroProgress(onComplete: (journey: UserJourney) => void)
   }
 
   return {
-    allFlashcardsReviewed,
-    allMethodologyCardsReviewed,
+    examples,
+    discCards: material?.discCards ?? LEVEL_ZERO_FLASHCARDS,
+    questions,
+    practice,
+    crmExample: material?.crmDraft,
+    allFlashcardsReviewed: discReview.allReviewed,
+    allMethodologyCardsReviewed: methodologyReview.allReviewed,
+    crmComplete,
     canComplete,
     complete,
-    flippedDiscCards,
-    flippedMethodologyCards,
+    flippedDiscCards: discReview.flipped,
+    flippedMethodologyCards: methodologyReview.flipped,
     isPending,
     leadDraft,
-    methodologyCards,
+    methodologyCards: material?.methodologyCards ?? LEVEL_ZERO_METHODOLOGY_CARDS,
     openCompletionStep,
     setStep,
     showCompletionConfetti,
     status,
     step,
-    toggleDiscCard,
-    toggleMethodologyCard,
+    toggleDiscCard: discReview.toggle,
+    toggleMethodologyCard: methodologyReview.toggle,
     updateLeadDraft,
   };
 }
@@ -123,8 +121,4 @@ export type LevelZeroProgress = ReturnType<typeof useLevelZeroProgress>;
 function getOrCreateSessionId(sessionIdRef: RefObject<string | null>) {
   if (!sessionIdRef.current) sessionIdRef.current = crypto.randomUUID();
   return sessionIdRef.current;
-}
-
-function hasReviewedAll(reviewed: Record<string, boolean>, total: number) {
-  return Object.values(reviewed).filter(Boolean).length === total;
 }

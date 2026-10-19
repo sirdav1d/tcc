@@ -16,6 +16,16 @@ describe("analytics source rows", () => {
       ],
       aiUsage: [
         {
+          session_id: "marker-row",
+          related_session_id: "session-1",
+          provider: "accounting-marker",
+          model: "simulation-commit",
+          prompt_tokens: 0,
+          completion_tokens: 0,
+          estimated_cost_usd: "0",
+          ttfb_ms: null,
+        },
+        {
           session_id: "session-1",
           provider: "groq",
           model: "model-1",
@@ -48,7 +58,11 @@ describe("analytics source rows", () => {
           tenantId: "tenant-1",
           userId: "",
           sessionId: "",
-          xapiStatement: { verb: { id: "answered" } },
+          xapiStatement: {
+            actor: { id: null }, verb: { id: "answered" }, object: {},
+            result: { score: {}, extensions: { sessionId: null } },
+            context: { extensions: { tenantId: "tenant-1", userId: null, sessionId: null } },
+          },
           createdAt: "2026-08-10T12:00:00.000Z",
         },
       ],
@@ -104,7 +118,11 @@ describe("analytics source rows", () => {
           tenantId: "tenant-1",
           userId: "user-2",
           sessionId: "session-2",
-          xapiStatement: {},
+          xapiStatement: {
+            actor: { id: "user-2" }, verb: {}, object: {},
+            result: { score: {}, extensions: { sessionId: "session-2" } },
+            context: { extensions: { tenantId: "tenant-1", userId: "user-2", sessionId: "session-2" } },
+          },
           createdAt: "2026-08-11T12:00:00.000Z",
         },
       ],

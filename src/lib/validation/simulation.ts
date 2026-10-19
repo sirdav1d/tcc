@@ -1,26 +1,23 @@
 import { z } from "zod";
 import {
   MAX_CRM_FIELD_LENGTH,
+  MIN_LEARNING_CRM_FIELD_LENGTH,
   MAX_SIMULATION_MESSAGE_LENGTH,
-  MAX_SIMULATION_HISTORY_MESSAGES,
 } from "@/constants/game";
-import { LEVEL_ZERO_FLASHCARDS, LEVEL_ZERO_MATCHES } from "@/helpers/game/level-zero";
+import { LEVEL_ZERO_FLASHCARDS, LEVEL_ZERO_METHODOLOGY_CARDS } from "@/constants/level-zero";
+import { WARMUPS, WARMUP_VERSION } from "@/constants/warmups";
+import type { WarmupLevel } from "@/types/warmup";
+
+export const submitWarmupSchema = z.object({
+  levelId:z.number().int().min(1).max(5), expectedJourneyVersion:z.number().int().nonnegative(),
+  version:z.literal(WARMUP_VERSION), answers:z.record(z.string().max(30),z.string().max(30)),
+}).strict().refine(input=>Object.entries(input.answers).every(([id,answer])=>
+  WARMUPS[input.levelId as WarmupLevel]?.some(q=>q.id===id && q.options.some(option=>option.id===answer))),
+  {message:"Questão ou alternativa inválida."});
 
 export const gameLevelIdSchema = z.coerce.number().int().min(0).max(5);
 
 const gamePhaseSchema = z.enum(["briefing", "warmup", "simulation", "boss"]);
-
-const crmFieldSchema = z.enum([
-  "company",
-  "contactName",
-  "authority",
-  "pain",
-  "budget",
-  "timing",
-  "nextStep",
-  "scheduledAt",
-  "notes",
-]);
 
 const crmValueSchema = z.string().trim().max(MAX_CRM_FIELD_LENGTH).optional();
 
@@ -36,37 +33,94 @@ export const crmStateSchema = z.object({
   notes: crmValueSchema,
 });
 
-export const simulationMessagePayloadSchema = z.object({
-  message: z.string().trim().min(1).max(MAX_SIMULATION_MESSAGE_LENGTH),
-  levelId: gameLevelIdSchema.optional(),
-  phase: gamePhaseSchema.default("simulation"),
-  sessionId: z.string().uuid(),
-  turnId: z.string().uuid(),
-  currentPatience: z.number().finite().min(0).max(100).optional(),
-  crmState: crmStateSchema.optional(),
-  journey: z.unknown().optional(),
-  history: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(MAX_SIMULATION_MESSAGE_LENGTH) })).max(MAX_SIMULATION_HISTORY_MESSAGES).optional(),
-});
+const learningCrmValue = z.string().trim().min(MIN_LEARNING_CRM_FIELD_LENGTH).max(MAX_CRM_FIELD_LENGTH);
 
 export const completeLevelZeroPayloadSchema = z.object({
   action: z.literal("complete-level-zero"),
   sessionId: z.string().uuid(),
-  flashcardsReviewed: z.number().int().min(0).max(LEVEL_ZERO_FLASHCARDS.length),
-  matchScore: z.number().int().min(0).max(LEVEL_ZERO_MATCHES.length),
+  reviewedDiscCards: z.array(z.string().max(30)).max(LEVEL_ZERO_FLASHCARDS.length),
+  reviewedMethodologyCards: z.array(z.string().max(30)).max(LEVEL_ZERO_METHODOLOGY_CARDS.length),
+  answers: z.object({
+    budget: z.string().max(30),
+    authority: z.string().max(30),
+    need: z.string().max(30),
+    timing: z.string().max(30),
+    disc: z.string().max(30),
+    handoff: z.string().max(30),
+  }),
+  leadDraft: z.object({
+    company: learningCrmValue,
+    contactName: learningCrmValue,
+    authority: learningCrmValue,
+    pain: learningCrmValue,
+    budget: learningCrmValue,
+    timing: learningCrmValue,
+    nextStep: learningCrmValue,
+  }),
 });
 
 export const setPhasePayloadSchema = z.object({
   action: z.literal("set-phase"),
   levelId: gameLevelIdSchema,
   phase: gamePhaseSchema,
+  expectedJourneyVersion: z.number().int().nonnegative(),
+  adminOverride: z.boolean().default(false),
+}).strict();
+
+export const simulationMessagePayloadSchema = z.object({
+  sessionId: z.string().uuid(), requestId: z.string().uuid(),
+  expectedStateVersion: z.number().int().nonnegative(),
+  message: z.string().trim().min(1).max(MAX_SIMULATION_MESSAGE_LENGTH),
+}).strict();
+export const startSimulationAttemptSchema = z.object({
+  requestId: z.string().uuid(), expectedJourneyVersion: z.number().int().nonnegative(),
+  phase: z.enum(["simulation", "boss"]),
+}).strict();
+export const restartSimulationAttemptSchema = startSimulationAttemptSchema.extend({
+  sessionId: z.string().uuid(), expectedStateVersion: z.number().int().nonnegative(),
+});
+export const syncSimulationClockSchema = z.object({ sessionId: z.string().uuid() }).strict();
+export const crmPatchSchema = z.object({
+  sessionId: z.string().uuid(), requestId: z.string().uuid(),
+  expectedCrmVersion: z.number().int().nonnegative(), patch: crmStateSchema.strict(),
+}).strict();
+
+export const attemptViewSchema = z.object({
+  id: z.string().uuid(), levelId: z.number().int().min(1).max(5),
+  phase: z.enum(["simulation", "boss"]), status: z.enum(["active", "completed", "game_over", "abandoned"]),
+  stateVersion: z.number().int().nonnegative(), crmVersion: z.number().int().nonnegative(),
+  patience: z.number().min(0).max(100), crm: crmStateSchema.required().strict(),
+  messages: z.array(z.object({ id: z.string(), role: z.enum(["user", "assistant"]), content: z.string() }).strict()),
+  serverNow: z.string().datetime({ offset: true }), activeElapsedMs: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER), clockPaused: z.boolean(),
+}).strict();
+
+export const simulationTurnRejectionSchema = z.object({
+  code: z.enum(["state-conflict", "turn-not-replayable"]),
+  attempt: attemptViewSchema.nullable().catch(null),
 });
 
-export const crmFieldPayloadSchema = z.object({
-  sessionId: z.string().uuid(),
-  levelId: gameLevelIdSchema.min(4),
-  phase: z.enum(["simulation", "boss"]),
-  currentPatience: z.number().finite().min(0).max(100).optional(),
-  field: crmFieldSchema,
-  valueLength: z.number().int().min(0).max(MAX_CRM_FIELD_LENGTH),
-  crmState: crmStateSchema,
+export const simulationEvaluationSchema = z.object({
+  ruleVersion: z.enum(["pedagogy-v2", "attempt-v2-unconfigured"]).optional(), failureCodes: z.array(z.string()).optional(), evidenceIds: z.array(z.string()).optional(),
+  leadReplyText: z.string(), patienceDelta: z.number(), currentPatience: z.number().min(0).max(100),
+  techniqueIdentified: z.enum(["triagem", "investigacao_de_dor", "acolhimento_de_objecao", "qualificacao_avancada", "fechamento", "prompt_injection", "superficial", "produto_antes_da_dor"]), feedback: z.string(), gameOver: z.boolean(), levelCompleted: z.boolean(),
+  bossUnlocked: z.boolean(), recoveryWinsNeeded: z.number().int().nonnegative(), telemetryVerbs: z.array(z.string()),
+  promptInjectionDetected: z.boolean(), ttfbMs: z.number().nonnegative().nullable().optional(),
+  modelLatencyMs: z.number().nonnegative().optional(), modelUsed: z.string().optional(), usageAccounted: z.boolean().optional(),
+  promptTokens: z.number().int().nonnegative().optional(), completionTokens: z.number().int().nonnegative().optional(),
+  totalTokens: z.number().int().nonnegative().optional(), estimatedCostUsd: z.number().nonnegative().optional(),
+  aiFallbackReason: z.literal("live-ai-provider-or-schema-error").optional(), aiFailureModels: z.array(z.string()).optional(),
+}).strict().superRefine((value, context) => {
+  if (value.ruleVersion !== "pedagogy-v2") return;
+  for (const field of ["failureCodes", "evidenceIds"] as const) {
+    if (!value[field]) context.addIssue({ code: "custom", path: [field], message: "Versioned assessment metadata required." });
+  }
 });
+export const simulationJourneySchema = z.object({
+  id: z.string(), userId: z.string(), version: z.number().int().nonnegative(), currentLevel: z.number().int().min(0).max(5),
+  phase: gamePhaseSchema, bossFightsUnlocked: z.record(z.string(), z.boolean()), recoveryWinsNeeded: z.number().int().nonnegative(),
+  warmupCompletedLevels: z.array(z.number().int().min(1).max(5)).optional(),
+  consecutiveSimulationWins: z.number().int().nonnegative(), completedLevels: z.array(z.number().int().min(0).max(5)),
+}).strict();
+export const simulationTurnResultSchema = z.object({
+  requestId: z.string().uuid(), attempt: attemptViewSchema, journey: simulationJourneySchema, evaluation: simulationEvaluationSchema,
+}).strict();

@@ -1,33 +1,28 @@
+"use client";
+
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { BrandMark } from "@/components/brand/brand-mark";
-import { Button } from "@/components/ui/button";
+import { LANDING_NAV_ITEMS } from "@/constants/landing";
 
 export function PublicHeader() {
+  const reducedMotion = useReducedMotion();
+
   return (
-    <header className="site-header page-container">
-      <div className="surface-inverted grid h-(--header-height) grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-3 rounded-b-xl px-3 py-4 sm:px-5 md:flex md:justify-between md:px-8">
-        <Link aria-label="Página inicial" className="shrink-0" href="/">
-          <BrandMark />
-        </Link>
-        <nav aria-label="Navegação pública" className="order-3 col-span-2 flex w-full gap-5 overflow-x-auto text-sm md:order-none md:w-auto md:flex-1 md:pl-7">
-          <Link className="whitespace-nowrap transition-colors hover:text-foreground" href="/#metodo">Como funciona</Link>
-          <Link className="whitespace-nowrap transition-colors hover:text-foreground" href="/#trilha">Trilha</Link>
-          <Link className="whitespace-nowrap transition-colors hover:text-foreground" href="/#evidencias">Evidências</Link>
+    <motion.header
+      className="site-header page-container landing-header"
+      initial={{ transform: "translateY(-100%)" }}
+      animate={{ transform: "translateY(0)" }}
+      transition={{ duration: reducedMotion ? 0 : 0.45, ease: [0.22, 1, 0.36, 1] }}
+    >
+      <div className="landing-header-inner">
+        <Link aria-label="Página inicial" className="landing-brand" href="/"><BrandMark /></Link>
+        <nav aria-label="Navegação pública">
+          {LANDING_NAV_ITEMS.map(({ href, label }) => <Link href={href} key={href}>{label}</Link>)}
         </nav>
-        <div className="flex items-center gap-2">
-          <Button asChild className="hidden sm:inline-flex" size="sm" variant="ghost">
-            <Link href="/auth">Entrar</Link>
-          </Button>
-          <Button asChild size="sm">
-            <Link href="/auth">
-              <span className="sm:hidden">Começar</span>
-              <span className="hidden sm:inline">Começar grátis</span>
-              <ArrowRight className="hidden sm:block" data-icon="inline-end" />
-            </Link>
-          </Button>
-        </div>
+        <Link className="landing-signin" href="/auth">Entrar <ArrowUpRight aria-hidden="true" /></Link>
       </div>
-    </header>
+    </motion.header>
   );
 }

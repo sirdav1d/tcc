@@ -1,39 +1,39 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { parseSseBlock } from "@/helpers/sse";
+import { useEffect, useRef, useState } from "react";
+import { parseSseBlock, splitSseEventBlocks } from "@/helpers/sse";
+import { aiUsageErrorPayloadSchema } from "@/lib/validation/ai-usage";
+import type { AiUsageErrorPayload } from "@/types/ai-usage";
+import { simulationTurnResultSchema, simulationTurnRejectionSchema } from "@/lib/validation/simulation";
+import type { TurnResult, AttemptView } from "@/types/simulation";
 import type { StreamState } from "@/types/simulation-ui";
 
 type StreamTerminal = "final" | "error" | null;
 
-type SimulationStreamHandlers<FinalPayload> = {
-  onError: (message: string, status: Extract<StreamState["status"], "error" | "interrupted">) => void;
-  onFinal: (payload: FinalPayload) => void;
+type SimulationStreamHandlers = {
+  onError: (message: string, status: Extract<StreamState["status"], "error" | "interrupted">, aiUsage?: AiUsageErrorPayload) => void;
+  onFinal: (payload: TurnResult) => void;
+  onConflict?: (attempt: AttemptView | null) => void;
   onReplace: (text: string) => void;
   onToken: (text: string) => void;
 };
 
-export function splitSseEventBlocks(buffer: string) {
-  const blocks = buffer.split("\n\n");
 
-  return {
-    complete: blocks.slice(0, -1).filter(Boolean),
-    remainder: blocks.at(-1) ?? "",
-  };
-}
-
-export function useSimulationStream<FinalPayload>(
-  handlers: SimulationStreamHandlers<FinalPayload>
+export function useSimulationStream(
+  handlers: SimulationStreamHandlers
 ) {
   const [streamState, setStreamState] = useState<StreamState>({ status: "idle" });
   const streamControllerRef = useRef<AbortController | null>(null);
 
+  useEffect(() => () => streamControllerRef.current?.abort(), []);
+
   function failStream(
     message: string,
-    status: Extract<StreamState["status"], "error" | "interrupted"> = "error"
+    status: Extract<StreamState["status"], "error" | "interrupted"> = "error",
+    aiUsage?: AiUsageErrorPayload
   ) {
-    setStreamState({ status, message });
-    handlers.onError(message, status);
+    setStreamState({ status, message, aiUsage });
+    handlers.onError(message, status, aiUsage);
   }
 
   function handleSseEvent(raw: string): StreamTerminal {
@@ -59,22 +59,30 @@ export function useSimulationStream<FinalPayload>(
       return null;
     }
 
-    if (parsed.event === "final") {
-      handlers.onFinal(data as FinalPayload);
-      setStreamState({ status: "idle" });
-      return "final";
-    }
-
-    if (parsed.event === "error") {
-      failStream(
-        typeof data.error === "string"
-          ? data.error
-          : "Falha ao persistir consumo da simulação."
-      );
-      return "error";
-    }
+    if (parsed.event === "final") return finishStream(data);
+    if (parsed.event === "error") return rejectStream(data);
 
     return null;
+  }
+
+
+  function finishStream(data: Record<string, unknown>): StreamTerminal {
+    const final = simulationTurnResultSchema.safeParse(data);
+    if (!final.success) { failStream("Resposta final inválida."); return "error"; }
+    handlers.onFinal(final.data as TurnResult);
+    setStreamState({ status: "idle" });
+    return "final";
+  }
+
+  function rejectStream(data: Record<string, unknown>): StreamTerminal {
+    const rejection = simulationTurnRejectionSchema.safeParse(data);
+    if (rejection.success) handlers.onConflict?.(rejection.data.attempt as AttemptView | null);
+    const aiUsage = aiUsageErrorPayloadSchema.safeParse(data.aiUsage);
+    failStream(
+      typeof data.error === "string" ? data.error : "Falha ao persistir consumo da simulação.",
+      "error", aiUsage.success ? aiUsage.data : undefined
+    );
+    return "error";
   }
 
   async function readResponse(response: Response) {

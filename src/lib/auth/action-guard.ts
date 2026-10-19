@@ -1,4 +1,7 @@
+import type { CurrentActor } from "@/types/auth";
 import { z } from "zod";
+import { AiUsageError } from "@/lib/ai/usage-error";
+import type { AiUsageErrorPayload } from "@/types/ai-usage";
 import {
   assertActorRole,
   AuthConfigurationError,
@@ -6,13 +9,13 @@ import {
   AuthorizationError,
   getCurrentActor,
   ProfileProvisioningError,
-  type CurrentActor,
 } from "@/lib/auth/current-user";
 import type { UserRole } from "@/types/domain";
 
 export type ActionFailure = {
   ok: false;
   error: string;
+  aiUsage?: AiUsageErrorPayload;
   issues?: ReturnType<z.ZodError["flatten"]>;
 };
 
@@ -27,6 +30,7 @@ export function actionValidationError(error: z.ZodError): ActionFailure {
 }
 
 export function actionErrorResult(error: unknown, fallback: string): ActionFailure {
+  if (error instanceof AiUsageError) return { ok: false, error: error.message, aiUsage: error.payload };
   if (error instanceof AuthenticationRequiredError) {
     return { ok: false, error: error.message };
   }

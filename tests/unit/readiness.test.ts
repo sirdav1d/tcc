@@ -7,16 +7,10 @@ const completeEnv = {
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
   SUPABASE_SERVICE_ROLE_KEY: "service-role-secret",
   AI_LIVE_MODE: "true",
-  NVIDIA_API_KEY: "nvidia-secret",
   GROQ_API_KEY: "groq-secret",
   OPENROUTER_API_KEY: "openrouter-secret",
-  OPENROUTER_MODEL: "nvidia/nemotron-3-super-120b-a12b:free",
+  OPENROUTER_MODEL: "openai/gpt-oss-20b:free",
 };
-
-function aiReadinessWith(overrides: Record<string, string | undefined>) {
-  const readiness = getOperationalReadiness({ ...completeEnv, ...overrides });
-  return { readiness, ai: readiness.checks.find((check) => check.id === "ai") };
-}
 
 describe("operational readiness", () => {
   afterEach(() => {
@@ -42,7 +36,6 @@ describe("operational readiness", () => {
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
         completeEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
       AI_LIVE_MODE: "true",
-      NVIDIA_API_KEY: completeEnv.NVIDIA_API_KEY,
       GROQ_API_KEY: completeEnv.GROQ_API_KEY,
       OPENROUTER_API_KEY: completeEnv.OPENROUTER_API_KEY,
       OPENROUTER_MODEL: completeEnv.OPENROUTER_MODEL,
@@ -54,7 +47,6 @@ describe("operational readiness", () => {
       "SUPABASE_SERVICE_ROLE_KEY",
     ]);
     expect(serialized).not.toContain(completeEnv.GROQ_API_KEY);
-    expect(serialized).not.toContain(completeEnv.NVIDIA_API_KEY);
     expect(serialized).not.toContain(completeEnv.OPENROUTER_API_KEY);
   });
 
@@ -71,32 +63,28 @@ describe("operational readiness", () => {
   });
 
   it("names absent primary and fallback credentials without exposing configured values", () => {
-    const { readiness, ai } = aiReadinessWith({
-      NVIDIA_API_KEY: "",
-      GROQ_API_KEY: "",
-      OPENROUTER_API_KEY: "",
-    });
+    const { readiness, ai } = getAiReadiness({ GROQ_API_KEY: "", OPENROUTER_API_KEY: "" });
 
     expect(readiness.status).toBe("blocked");
     expect(ai).toMatchObject({
       status: "blocked",
-      missingEnv: ["NVIDIA_API_KEY", "OPENROUTER_API_KEY", "GROQ_API_KEY"],
+      missingEnv: ["GROQ_API_KEY", "OPENROUTER_API_KEY"],
     });
     expect(JSON.stringify(readiness)).not.toContain("service-role-secret");
   });
 
   it("warns when compatible providers are configured but live AI is disabled", () => {
-    const { readiness, ai } = aiReadinessWith({ AI_LIVE_MODE: "false" });
+    const { readiness, ai } = getAiReadiness({ AI_LIVE_MODE: "false" });
 
     expect(readiness.status).toBe("warning");
     expect(ai).toMatchObject({ status: "warning", missingEnv: [] });
   });
 
-  it("blocks a configured fallback whose model is absent", () => {
-    const { readiness, ai } = aiReadinessWith({ OPENROUTER_MODEL: undefined });
+  it("uses the same explicit free default as model selection when no override exists", () => {
+    const { readiness, ai } = getAiReadiness({ OPENROUTER_MODEL: undefined });
 
-    expect(readiness.status).toBe("blocked");
-    expect(ai).toMatchObject({ status: "blocked" });
+    expect(readiness.status).toBe("ready");
+    expect(ai).toMatchObject({ status: "ready" });
     expect(ai?.missingEnv).toEqual([]);
   });
 
@@ -114,7 +102,7 @@ describe("operational readiness", () => {
       env: { GROQ_MODEL: "llama-3.3-70b-versatile" },
     },
   ])("blocks $name", ({ env, secret }) => {
-    const { readiness, ai } = aiReadinessWith(env);
+    const { readiness, ai } = getAiReadiness({ ...env });
 
     expect(readiness.status).toBe("blocked");
     expect(ai).toMatchObject({ status: "blocked", missingEnv: [] });
@@ -160,3 +148,8 @@ describe("operational readiness", () => {
     expect(body).not.toContain(secret);
   });
 });
+
+function getAiReadiness(overrides: Record<string, string | undefined>) {
+  const readiness = getOperationalReadiness({ ...completeEnv, ...overrides });
+  return { readiness, ai: readiness.checks.find((check) => check.id === "ai") };
+}

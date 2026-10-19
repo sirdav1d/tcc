@@ -2,8 +2,8 @@ const headlineOpening = "Prepare seu time.";
 const headlineEmphasis = "Venda com confiança.";
 
 export const BRAND_CONTENT = {
-  name: "",
-  descriptor: "Treinamento SDR",
+  name: "cernify",
+  descriptor: "Treinamento comercial",
   promise: "Reduza o tempo entre a contratação e a execução comercial.",
   headline: `${headlineOpening} ${headlineEmphasis}`,
   headlineOpening,

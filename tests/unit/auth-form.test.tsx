@@ -25,6 +25,13 @@ describe("AuthModeTabs", () => {
 });
 
 describe("AuthForm", () => {
+  it("opens sign-up directly while retaining the validated destination", () => {
+    render(<AuthForm nextPath="/sdr" initialMode="signup" />);
+    expect(screen.getByLabelText("Nome completo")).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Criar conta" }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByDisplayValue("/sdr")).toBeTruthy();
+  });
+
   it("keeps the validated destination when the user changes to sign-up", () => {
     render(<AuthForm nextPath="/sdr" />);
 

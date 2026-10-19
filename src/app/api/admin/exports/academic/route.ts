@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { academicEvidenceToCsv } from "@/helpers/academic/export";
-import { parseAnalyticsDateRange } from "@/helpers/analytics/filters";
+import { AnalyticsRangeError, parseAnalyticsDateRange } from "@/helpers/analytics/filters";
 import { authRouteErrorResponse, requireRouteActor } from "@/lib/auth/route-guard";
 import { getAcademicEvidenceForActor } from "@/lib/supabase/store";
 
@@ -8,6 +8,7 @@ export async function GET(request: Request) {
   try {
     return await exportAcademicEvidence(request);
   } catch (error) {
+    if (error instanceof AnalyticsRangeError) return NextResponse.json({ error: "Invalid analytics range." }, { status: 400 });
     return rethrowRouteError(error);
   }
 }

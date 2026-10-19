@@ -1,8 +1,9 @@
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { readEnvFile, upsertEnvValues } from "./env-file.mjs";
+import { resolveEnvironment, upsertEnvValues } from "./env-file.mjs";
 
-const envFile = resolve(process.env.ENV_FILE ?? ".env");
-const { values } = readEnvFile(envFile);
+const envFile = resolve(process.env.ENV_FILE ?? (existsSync(".env.local") ? ".env.local" : ".env"));
+const values = new Map(Object.entries(resolveEnvironment()));
 
 const updates = {
   NEXT_PUBLIC_APP_URL: "http://localhost:3000",
