@@ -274,3 +274,4 @@ export const LANDING_FOOTER_GROUPS = [
 ] as const;
 
 export const DEMO_MESSAGE_INTERVAL_MS = 900;
+export const DEMO_TYPING_SPEED_MS = 18;

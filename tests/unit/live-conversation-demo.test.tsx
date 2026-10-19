@@ -1,9 +1,16 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LiveConversationDemo } from "@/components/landing/live-conversation-demo";
-import { LANDING_DEMOS } from "@/constants/landing";
+import { DEMO_MESSAGE_INTERVAL_MS, DEMO_TYPING_SPEED_MS, LANDING_DEMOS } from "@/constants/landing";
 
 let observerCallback: IntersectionObserverCallback;
+
+function finishMessage(index: number) {
+  const length = Array.from(LANDING_DEMOS.qualification.messages[index].text).length;
+  for (let step = 0; step < length; step++) {
+    act(() => vi.advanceTimersByTime(DEMO_TYPING_SPEED_MS));
+  }
+}
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -41,13 +48,22 @@ describe("live conversation demo", () => {
         {} as IntersectionObserver,
       ),
     );
-    act(() => vi.advanceTimersByTime(901));
+    act(() => vi.advanceTimersByTime(DEMO_TYPING_SPEED_MS));
+    expect(demo.dataset.stage).toBe("0");
+    finishMessage(0);
+    act(() => vi.advanceTimersByTime(DEMO_MESSAGE_INTERVAL_MS));
     expect(demo.dataset.stage).toBe("1");
     fireEvent.click(
       screen.getByRole("button", { name: "Pausar demonstração" }),
     );
+    const pausedContent = demo.textContent;
     act(() => vi.advanceTimersByTime(2000));
     expect(demo.dataset.stage).toBe("1");
+    expect(demo.textContent).toBe(pausedContent);
+    fireEvent.click(screen.getByRole("button", { name: "Reproduzir demonstração" }));
+    finishMessage(1);
+    act(() => vi.advanceTimersByTime(DEMO_MESSAGE_INTERVAL_MS));
+    expect(demo.dataset.stage).toBe("2");
   });
 
   it("stays paused while outside the viewport", () => {
@@ -82,8 +98,24 @@ describe("live conversation demo", () => {
     expect(demo.dataset.stage).toBe("0");
     visibility = "visible";
     act(() => document.dispatchEvent(new Event("visibilitychange")));
-    act(() => vi.advanceTimersByTime(901));
+    finishMessage(0);
+    act(() => vi.advanceTimersByTime(DEMO_MESSAGE_INTERVAL_MS));
     expect(demo.dataset.stage).toBe("1");
+  });
+
+  it("restarts typing from the first message after the final message completes", () => {
+    render(<LiveConversationDemo />);
+    const demo = screen.getByTestId("live-conversation-demo");
+    act(() => observerCallback([{ isIntersecting: true } as IntersectionObserverEntry], {} as IntersectionObserver));
+    for (let index = 0; index < LANDING_DEMOS.qualification.messages.length; index++) {
+      finishMessage(index);
+      act(() => vi.advanceTimersByTime(DEMO_MESSAGE_INTERVAL_MS));
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Reiniciar demonstração" }));
+    expect(demo.dataset.stage).toBe("0");
+    act(() => vi.advanceTimersByTime(DEMO_MESSAGE_INTERVAL_MS));
+    expect(demo.dataset.stage).toBe("0");
+    expect(screen.getByRole("button", { name: "Pausar demonstração" })).toBeTruthy();
   });
 
   it("shows a stable final state with reduced motion", async () => {

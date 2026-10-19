@@ -13,7 +13,9 @@ export function LandingFooter() {
             <Link href="/" aria-label="Página inicial"><BrandMark /></Link>
             <p>{preventOrphan("Treinamento comercial personalizado para os desafios do seu negócio.")}</p>
           </div>
-          {LANDING_FOOTER_GROUPS.map((group) => <nav aria-label={group.label} key={group.label}>{group.links.map((link) => <Link href={link.href} key={link.label} prefetch={link.href.startsWith("/#")}>{preventOrphan(link.label)}</Link>)}</nav>)}
+          <div className="landing-footer-links">
+            {LANDING_FOOTER_GROUPS.map((group) => <nav aria-label={group.label} key={group.label}>{group.links.map((link) => <Link href={link.href} key={link.label} prefetch={link.href.startsWith("/#")}>{preventOrphan(link.label)}</Link>)}</nav>)}
+          </div>
         </div>
         <div className="landing-footer-bottom">
           <p>© 2026 cernify. Todos os direitos reservados.</p>

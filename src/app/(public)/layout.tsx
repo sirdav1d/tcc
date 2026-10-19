@@ -3,7 +3,7 @@ import { PublicHeader } from "@/components/layout/public-header";
 
 export default function PublicLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="[--header-height:112px] md:[--header-height:80px]">
+    <div className="header-offset [--header-height:112px] md:[--header-height:80px]">
       <PublicHeader />
       {children}
     </div>

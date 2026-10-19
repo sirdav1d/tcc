@@ -41,6 +41,8 @@ export function LiveConversationDemo({ variant = "qualification" }: { variant?: 
   const demo = LANDING_DEMOS[variant];
   const finalStage = demo.messages.length - 1;
   const [stage, setStage] = useState(0);
+  const [completedStage, setCompletedStage] = useState(-1);
+  const [replay, setReplay] = useState(0);
   const [inViewport, setInViewport] = useState(false);
   const [playing, setPlaying] = useState(true);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -61,21 +63,23 @@ export function LiveConversationDemo({ variant = "qualification" }: { variant?: 
   }, []);
 
   useEffect(() => {
-    if (reducedMotion || !playing || !inViewport || !documentVisible || stage >= finalStage) return;
+    if (reducedMotion || !playing || !inViewport || !documentVisible || completedStage !== stage || stage >= finalStage) return;
     const timeout = window.setTimeout(() => setStage((current) => current + 1), DEMO_MESSAGE_INTERVAL_MS);
     return () => window.clearTimeout(timeout);
-  }, [documentVisible, finalStage, inViewport, playing, reducedMotion, stage]);
+  }, [completedStage, documentVisible, finalStage, inViewport, playing, reducedMotion, stage]);
 
   function togglePlayback() {
-    if (stage === finalStage) {
+    if (completedStage === finalStage) {
       setStage(0);
+      setCompletedStage(-1);
+      setReplay((value) => value + 1);
       setPlaying(true);
       return;
     }
     setPlaying((value) => !value);
   }
 
-  const finished = stage === finalStage;
+  const finished = completedStage === finalStage;
   return (
     <div ref={rootRef} data-stage={visibleStage} data-testid="live-conversation-demo" data-playing={playing}>
       <ol aria-label="Transcrição da simulação" className="sr-only">
@@ -88,11 +92,11 @@ export function LiveConversationDemo({ variant = "qualification" }: { variant?: 
         </button>
       )}>
         <div className="landing-conversation-body" aria-hidden="true">
-          <div className="landing-messages">
+          <div className="landing-messages" key={replay}>
             {demo.messages.slice(0, visibleStage + 1).map((message, index) => (
               <div className="landing-message-entry" key={message.text}>
-                <DemoMessage message={message} />
-                {index === demo.callout.afterMessage && (
+                <DemoMessage message={message} animate={!reducedMotion} paused={!playing || !inViewport || !documentVisible} onTypingComplete={() => setCompletedStage(index)} />
+                {index === demo.callout.afterMessage && (reducedMotion || completedStage >= index) && (
                   <div className="landing-discovery"><CornerDownRight /><div><strong>{preventOrphan(demo.callout.title)}</strong><p>{preventOrphan(demo.callout.detail)}</p></div></div>
                 )}
               </div>

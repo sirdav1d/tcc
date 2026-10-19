@@ -16,6 +16,8 @@ describe("solution accordion", () => {
     expect(triggers.map((button) => button.getAttribute("aria-expanded"))).toEqual(["true", "false"]);
     expect(screen.getAllByRole("region")).toHaveLength(1);
     expect(screen.getByRole("region").getAttribute("aria-labelledby")).toBe(triggers[0].id);
+    const description = document.getElementById(triggers[0].getAttribute("aria-controls")!);
+    expect(description?.getAttribute("aria-labelledby")).toBe(triggers[0].id);
     triggers[1].focus();
     fireEvent.click(triggers[1]);
     expect(triggers.map((button) => button.getAttribute("aria-expanded"))).toEqual(["false", "true"]);
