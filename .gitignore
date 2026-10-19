@@ -99,3 +99,5 @@ $RECYCLE.BIN/
 /docs/verification/2026-*.md
 /docs/verification/Q*.md
 /docs/verification/remediacao-*.md
+
+/docs*

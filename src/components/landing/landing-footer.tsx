@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { BrandMark } from "@/components/brand/brand-mark";
+import { BRAND_CONTENT } from "@/constants/brand";
 import { LANDING_NAV_ITEMS } from "@/constants/landing";
 
 export function LandingFooter() {
@@ -22,10 +23,11 @@ export function LandingFooter() {
         <nav aria-label="Acesso à plataforma" className="grid content-start gap-2 text-sm">
           <Link href="/auth">Criar conta</Link>
           <Link href="/dashboard">Dashboard</Link>
+          <Link href="/design-system" prefetch={false}>Design system</Link>
         </nav>
       </div>
       <div className="mx-auto mt-8 max-w-7xl border-t pt-5 text-xs text-muted-foreground">
-        Projeto acadêmico de Engenharia de Software
+        © 2026 {BRAND_CONTENT.name}. Todos os direitos reservados.
       </div>
     </footer>
   );

@@ -7,8 +7,8 @@ O contexto funcional, acadêmico e de produto está consolidado em
 responsabilidades arquiteturais do código.
 
 A referência visual atual está em `docs/design.md`; tokens, componentes e
-adaptações do produto estão em `docs/design-system.md`. O nome do projeto
-continua sem definição. Aelixa é somente a referência visual, não a marca.
+adaptações do produto estão em `docs/design-system.md`. O nome do produto é
+**cernify**. Aelixa é somente a referência visual, não a marca.
 
 ## Runtime e dependências
 

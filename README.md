@@ -1,4 +1,4 @@
-# Serious Game SDR
+# cernify
 
 Plataforma B2B multi-tenant para treinamento de SDRs com Serious Game, IA
 generativa, telemetria xAPI-SG e dashboards de learning analytics. O acesso
@@ -14,7 +14,7 @@ atual é gratuito nesta fase.
 
 O design system segue a referência visual [Aelixa](https://aelixa.webflow.io/); os tokens e
 as regras de aplicação estão em [docs/design-system.md](docs/design-system.md).
-O nome do produto ainda não foi definido.
+O nome do produto é **cernify**.
 
 ## Rodar localmente
 
