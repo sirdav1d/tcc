@@ -6,8 +6,8 @@ import { AuthFields } from "@/components/auth/auth-fields";
 import { AuthModeTabs, type AuthMode } from "@/components/auth/auth-mode-tabs";
 import { Card, CardContent } from "@/components/ui/card";
 
-export function AuthForm({ nextPath }: { nextPath: string }) {
-  const [mode, setMode] = useState<AuthMode>("signin");
+export function AuthForm({ nextPath, initialMode = "signin" }: { nextPath: string; initialMode?: AuthMode }) {
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [signInState, signInFormAction, signInPending] = useActionState(
     signInAction,
     {},

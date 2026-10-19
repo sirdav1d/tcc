@@ -7,11 +7,12 @@ import { Card, CardContent } from "@/components/ui/card";
 export default async function AuthPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ next?: string | string[] }>;
+  searchParams?: Promise<{ next?: string | string[]; mode?: string | string[] }>;
 }) {
   const params = await searchParams;
   const nextValue = Array.isArray(params?.next) ? params.next[0] : params?.next;
   const nextPath = sanitizeNextPath(nextValue);
+  const initialMode = params?.mode === "signup" ? "signup" : "signin";
 
   return (
     <main className="page-container py-10 md:py-16">
@@ -30,7 +31,7 @@ export default async function AuthPage({
             </div>
           </CardContent>
         </Card>
-        <AuthForm nextPath={nextPath} />
+        <AuthForm key={initialMode} nextPath={nextPath} initialMode={initialMode} />
       </div>
     </main>
   );

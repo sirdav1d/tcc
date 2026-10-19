@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LiveConversationDemo } from "@/components/landing/live-conversation-demo";
+import { LANDING_DEMOS } from "@/constants/landing";
 
 let observerCallback: IntersectionObserverCallback;
 
@@ -97,9 +98,9 @@ describe("live conversation demo", () => {
     render(<LiveConversationDemo />);
     await act(async () => undefined);
     const demo = screen.getByTestId("live-conversation-demo");
-    expect(demo.dataset.stage).toBe("5");
+    expect(demo.dataset.stage).toBe(String(LANDING_DEMOS.qualification.messages.length - 1));
     act(() => vi.advanceTimersByTime(5000));
-    expect(demo.dataset.stage).toBe("5");
+    expect(demo.dataset.stage).toBe(String(LANDING_DEMOS.qualification.messages.length - 1));
     expect(
       screen.getByRole("list", { name: "Transcrição da simulação" }),
     ).toBeTruthy();
