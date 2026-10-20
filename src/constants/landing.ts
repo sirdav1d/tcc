@@ -49,10 +49,10 @@ export const LANDING_PHOTOS = {
     "alt": "Vendedor lendo o retorno de uma prática no computador."
   },
   "monitoring": {
-    "src": "/landing/monitoring.webp",
-    "width": 1491,
-    "height": 1055,
-    "sizes": "(max-width: 767px) calc(100vw - 32px), 720px",
+    "src": "/landing/monitoring-portrait.webp",
+    "width": 1184,
+    "height": 1328,
+    "sizes": "(max-width: 767px) calc(100vw - 32px), 600px",
     "alt": "Três profissionais em uma reunião para acompanhar os resultados do time."
   }
 } as const;

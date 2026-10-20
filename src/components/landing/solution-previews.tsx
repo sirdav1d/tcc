@@ -67,7 +67,7 @@ export function FeedbackPreview() {
             <Progress className="landing-report-progress" tone="primary" value={80} aria-label="Critérios atendidos na prática selecionada" />
             <dl>
               <div><dt>O que fez bem</dt><dd>{preventOrphan("Combinou com o cliente o retorno da Camila às 14h.")}</dd></div>
-              <div><dt>O que faltou</dt><dd>{preventOrphan("Não identificou quem aprova o pedido.")}</dd></div>
+              <div><dt>O que faltou</dt><dd>{preventOrphan("Não confirmou quem aprova o pedido.")}</dd></div>
               <Item asChild variant="highlight" size="preview" className="p-2.5"><div className="landing-report-next"><dt>No próximo treino</dt><dd>{preventOrphan("Confirmar quem aprova a compra antes de passar o pedido para a Camila.")}</dd></div></Item>
             </dl>
             </CardContent>
