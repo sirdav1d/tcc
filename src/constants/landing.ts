@@ -1,19 +1,21 @@
 import type { DemoMessage } from "@/types/landing";
 
 export const LANDING_SIGNUP_HREF = "/auth?mode=signup";
+export const PAIN_REVEAL_SCROLL_DISTANCE = "100svh";
+export const PAIN_REVEAL_COMPLETE_PROGRESS = 0.6;
 
 export const LANDING_NAV_ITEMS = [
+  {
+    "href": "/#beneficios",
+    "label": "Benefícios"
+  },
   {
     "href": "/#como-funciona",
     "label": "Como funciona"
   },
   {
-    "href": "/#metodo",
-    "label": "O método"
-  },
-  {
-    "href": "/#simulacao",
-    "label": "Simulação"
+    "href": "/#duvidas",
+    "label": "FAQ"
   }
 ] as const;
 
@@ -211,8 +213,8 @@ export const LANDING_FOOTER_GROUPS = [
         "label": "Como funciona"
       },
       {
-        "href": "/#simulacao",
-        "label": "Simulação"
+        "href": "/#beneficios",
+        "label": "Benefícios"
       },
       {
         "href": "/#trilha",
@@ -251,6 +253,10 @@ export const LANDING_FOOTER_GROUPS = [
       {
         "href": "/seguranca",
         "label": "Segurança"
+      },
+      {
+        "href": "/politica-de-cookies",
+        "label": "Política de cookies"
       },
       {
         "href": "/design-system",

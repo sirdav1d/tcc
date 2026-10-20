@@ -19,7 +19,7 @@ export function PageHeading({
         <p className="text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
           {eyebrow}
         </p>
-        <h1 className="font-heading text-3xl font-semibold tracking-tight text-foreground md:text-4xl">
+        <h1 className="font-heading text-3xl font-semibold text-foreground md:text-4xl">
           {title}
         </h1>
         {description ? (

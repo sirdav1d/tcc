@@ -1,18 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 import {
   createServerSupabaseClient,
   hasSupabasePublicEnv,
   isLocalSupabaseDemoAllowed,
 } from "@/lib/supabase/clients";
 import { signInSchema, signUpSchema } from "@/lib/validation/auth";
-import { sanitizeNextPath } from "@/helpers/auth/paths";
-
-export type AuthActionState = {
-  error?: string;
-};
+import { resolveAuthDestination } from "@/helpers/auth/paths";
+import { getCurrentActor } from "@/lib/auth/current-user";
+import type { AuthActionState } from "@/types/auth";
 
 export async function signInAction(
   _state: AuthActionState,
@@ -28,29 +26,35 @@ export async function signInAction(
   });
 
   if (!payload.success) {
-    return { error: "Dados de acesso inválidos." };
+    return { error: "Dados de acesso inválidos.", fieldErrors: payload.error.flatten().fieldErrors };
   }
 
-  const { email, password } = payload.data;
-  const nextPath = sanitizeNextPath(payload.data.next);
-  const supabase = await createServerSupabaseClient();
-  const { error } = await supabase.auth.signInWithPassword({ email, password });
+  const { email, password, next } = payload.data;
+  let destination: string;
+  try {
+    const supabase = await createServerSupabaseClient();
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) return { error: error.message };
+    if (!data.session || !data.user) return { error: "Não foi possível iniciar a sessão." };
 
-  if (error) {
-    return { error: error.message };
+    const actor = await getCurrentActor();
+    if (actor.demoMode || actor.supabaseUserId !== data.user.id) {
+      return { error: "Não foi possível carregar o perfil da sessão." };
+    }
+    destination = resolveAuthDestination(next, actor.user.role);
+  } catch (error) {
+    unstable_rethrow(error);
+    return { error: "Não foi possível carregar a sessão e o perfil. Tente novamente." };
   }
 
   revalidatePath("/", "layout");
-  redirect(nextPath);
+  redirect(destination);
 }
 
 export async function signUpAction(
   _state: AuthActionState,
   formData: FormData
 ): Promise<AuthActionState> {
-  const unavailableSupabase = unavailableSupabaseError();
-  if (unavailableSupabase) return unavailableSupabase;
-
   const payload = signUpSchema.safeParse({
     email: formData.get("email"),
     password: formData.get("password"),
@@ -59,29 +63,10 @@ export async function signUpAction(
   });
 
   if (!payload.success) {
-    return { error: "Dados de cadastro inválidos." };
+    return { error: "Dados de cadastro inválidos.", fieldErrors: payload.error.flatten().fieldErrors };
   }
 
-  const { email, password, fullName } = payload.data;
-  const supabase = await createServerSupabaseClient();
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
-  const { error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      emailRedirectTo: `${appUrl}/auth/callback`,
-      data: {
-        full_name: fullName,
-      },
-    },
-  });
-
-  if (error) {
-    return { error: error.message };
-  }
-
-  revalidatePath("/", "layout");
-  redirect("/dashboard?signup=created");
+  return { status: "confirmation-required", preview: true };
 }
 
 export async function signOutAction() {

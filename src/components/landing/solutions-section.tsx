@@ -6,7 +6,7 @@ import { LANDING_SOLUTIONS } from "@/constants/landing";
 
 export function SolutionsSection() {
   return (
-    <section className="landing-solutions" id="como-funciona" aria-labelledby="solutions-title">
+    <section className="landing-solutions" id="beneficios" aria-labelledby="solutions-title">
       <div className="page-container">
         <LandingHeading title="Veja onde seu time precisa melhorar." complement="Excelência é um hábito, não um ato." id="solutions-title" />
         <SolutionAccordion items={LANDING_SOLUTIONS} panels={[

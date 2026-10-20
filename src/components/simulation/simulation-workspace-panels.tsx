@@ -147,7 +147,7 @@ export function SimulationChat({ model }: { model: ChatModel }) {
     <section className="flex min-h-[680px] min-w-0 flex-col rounded-lg border bg-card">
       <div className="border-b p-5">
         <p className="text-sm text-muted-foreground">{model.level.focus}</p>
-        <h2 className="font-heading text-xl font-semibold tracking-tight">{model.level.title}</h2>
+        <h2 className="font-heading text-xl font-semibold">{model.level.title}</h2>
       </div>
       <div className="flex-1 space-y-4 overflow-y-auto p-5">
         {model.phase === "briefing" && model.level.briefing ? (

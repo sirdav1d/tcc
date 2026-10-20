@@ -17,7 +17,6 @@ export function HeroSection() {
         <p>{preventOrphan("Simulações de vendas com IA para praticar perguntas,\nenfrentar objeções e conduzir a conversa\naté o próximo passo.")}</p>
         <div className="landing-hero-actions">
           <Button asChild size="lg"><Link href={LANDING_SIGNUP_HREF}>Criar conta grátis <ArrowUpRight data-icon="inline-end" /></Link></Button>
-          <Button asChild size="lg" variant="outline"><Link href="/sdr">Ver simulador</Link></Button>
         </div>
       </div>
     </section>

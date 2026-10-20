@@ -1,15 +1,9 @@
-import type { GameLevelId, SalesTechnique, TelemetryRecord } from "@/types/domain";
+import type { TelemetryRecord } from "@/types/domain";
 export type AnalyticsDateRange = {
   from?: string; toExclusive?: string;
   fromDate?: string; toDateInclusive?: string;
   label: string; query: string;
 };
-export type AssessmentEvent = {
-  sessionId: string; turnId: string; levelId: GameLevelId; ruleVersion: string;
-  applicableCriteria: string[]; failureCodes: string[]; success: boolean;
-  technique: SalesTechnique; terminalOutcome?: "active" | "won" | "lost";
-};
-export type AnalyticsGap = { code: string; value: number; numerator: number; denominator: number };
 export type AnalyticsSources = {
   telemetry: TelemetryRecord[];
   aiUsage: Array<{

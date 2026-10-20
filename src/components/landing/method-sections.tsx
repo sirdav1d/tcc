@@ -2,6 +2,9 @@ import { Check } from "lucide-react";
 import { LandingHeading } from "@/components/landing/landing-heading";
 import { LandingPhoto } from "@/components/landing/landing-photo";
 import { MockFrame } from "@/components/landing/mock-frame";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { Separator } from "@/components/ui/separator";
 import { LANDING_LEVELS } from "@/constants/landing";
 import { preventOrphan } from "@/helpers/prevent-orphan";
 
@@ -11,7 +14,7 @@ function ConfigurationPreview() {
     ["Quem compra", "Comércios e indústrias que enviam produtos."],
     ["O que dificulta a compra", "Frete alto em pedidos menores."],
   ];
-  return <MockFrame title="Contexto da empresa" className="landing-config-preview"><dl>{fields.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{preventOrphan(value)}</dd></div>)}</dl></MockFrame>;
+  return <MockFrame title="Contexto da empresa" className="landing-config-preview"><dl>{fields.map(([label, value], index) => <div key={label}><dt>{label}</dt><dd>{preventOrphan(value)}{index < fields.length - 1 && <Separator />}</dd></div>)}</dl></MockFrame>;
 }
 
 function JourneyPreview() {
@@ -21,11 +24,12 @@ function JourneyPreview() {
         {LANDING_LEVELS.map((name, index) => (
           <li key={name} data-complete={index < 2} aria-current={index === 2 ? "step" : undefined}>
             <span className="landing-level-name">{name}</span>
-            <span className="landing-level-circle">{index < 2 ? <><Check aria-hidden="true" /><span className="sr-only">Concluído</span></> : index}</span>
+            <Badge size="circle" variant={index < 2 ? "inverse" : index === 2 ? "default" : "outline"} className="landing-level-circle">{index < 2 ? <><Check aria-hidden="true" /><span className="sr-only">Concluído</span></> : index}</Badge>
             <span className="landing-level-number">Nível {index}</span>
           </li>
         ))}
       </ol>
+      <Separator className="landing-journey-divider" />
       <div className="landing-journey-objective"><p>Nível 2: Autoridade</p><span>{preventOrphan("Confirmar quem é o responsável por aprovar as compras.")}</span></div>
     </MockFrame>
   );
@@ -37,7 +41,8 @@ function TeamResultsPreview() {
     <MockFrame title="Acompanhamento do time" className="landing-team-preview">
       <div className="landing-team-body">
         <div className="landing-team-title"><strong>Acertos por critério</strong><span>Últimos 30 dias</span></div>
-        <dl className="landing-team-scores">{scores.map(([name, score]) => <div key={name} data-highlighted={name === "Autoridade"}><dt>{name}</dt><dd><span className="landing-team-bar" aria-hidden="true"><span style={{ width: `${score}%` }} /></span><span>{score}%</span></dd></div>)}</dl>
+        <dl className="landing-team-scores">{scores.map(([name, score]) => <div key={name} data-highlighted={name === "Autoridade"}><dt>{name}</dt><dd><Progress className="landing-team-bar" tone={name === "Autoridade" ? "primary" : "muted"} value={score} aria-label={name} /><span>{score}%</span></dd></div>)}</dl>
+        <Separator className="landing-team-divider" />
         <p>{preventOrphan("Critérios demonstrados em 24 práticas avaliadas.")}</p>
       </div>
     </MockFrame>
@@ -46,7 +51,7 @@ function TeamResultsPreview() {
 
 export function MethodSections() {
   return (
-    <div id="metodo">
+    <div id="como-funciona">
       <section className="page-container landing-method landing-method-context" id="personalizacao" aria-labelledby="context-title">
         <div className="landing-method-copy"><LandingHeading title="O treino é personalizado" complement="para o seu negócio." id="context-title" /><p>{preventOrphan("Informe o que você vende, quem compra\ne quais objeções aparecem para dar\ncontexto aos exercícios.")}</p></div>
         <div className="landing-method-visual landing-context-visual"><div className="landing-method-photo"><LandingPhoto scene="configuration" /></div><ConfigurationPreview /></div>

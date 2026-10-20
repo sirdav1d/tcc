@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoAnalytics, demoTenant, demoUsers } from "@/constants/demo";
 import type { CurrentActor } from "@/types/auth";
 import type { AnalyticsDateRange } from "@/types/analytics";
-import { emptyAnalytics } from "@/helpers/analytics/snapshot";
+import { emptyAnalytics } from "./support/analytics";
 
 const actor: CurrentActor = {
   user: demoUsers[0],

@@ -99,6 +99,21 @@ describe("conversational configuration", () => {
     expect(mocks.save).not.toHaveBeenCalled();
   });
 
+  it("submits Enter only after composition finishes and leaves Shift+Enter available for a newline", async () => {
+    const { input } = renderForm();
+    fireEvent.change(input, { target: { value: "Software de logística." } });
+    fireEvent.compositionStart(input);
+    fireEvent.keyDown(input, { key: "Enter", isComposing: true });
+    expect(mocks.turn).not.toHaveBeenCalled();
+    fireEvent.compositionEnd(input);
+    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    expect(mocks.turn).not.toHaveBeenCalled();
+    expect(input.value).toBe("Software de logística.");
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(input.value).toBe(""));
+    expect(mocks.turn).toHaveBeenCalledTimes(1);
+  });
+
   it("preserves the answer and summary when quota denies generation and exposes personal usage", async () => {
     mocks.turn.mockResolvedValue({
       ok: false,

@@ -1,81 +1,61 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { createServerSupabaseClientMock } from "./support/supabase";
 
-const mocks = vi.hoisted(() => ({
-  createServerSupabaseClient: vi.fn(),
-  redirect: vi.fn((url: URL) => ({
-    status: 307,
-    headers: new Headers({ location: url.toString() }),
-  })),
-}));
-
-vi.mock("next/server", () => ({
-  NextResponse: { redirect: mocks.redirect },
-}));
+const mocks = vi.hoisted(() => ({ createServerSupabaseClient: vi.fn() }));
 vi.mock("@/lib/supabase/clients", () => ({
   createServerSupabaseClient: mocks.createServerSupabaseClient,
+  hasSupabasePublicEnv: () => true,
 }));
 
-describe("auth callback route", () => {
-  afterEach(() => {
-    vi.clearAllMocks();
-    vi.resetModules();
+describe("legacy PKCE callback", () => {
+  afterEach(() => { vi.clearAllMocks(); vi.resetModules(); });
+
+  it("keeps missing-code callbacks public without creating a client", async () => {
+    const { GET } = await import("@/app/(public)/auth/callback/route");
+    const response = await GET(request("/auth/callback?next=/sdr?level=2"));
+    const url = new URL(response.headers.get("location")!);
+    expect(url.pathname).toBe("/auth");
+    expect(url.searchParams.has("error")).toBe(true);
+    expect(url.searchParams.get("next")).toBe("/sdr?level=2");
+    expect(mocks.createServerSupabaseClient).not.toHaveBeenCalled();
   });
 
-  it("redirects a callback without a code to the default private route", async () => {
-    const exchangeCodeForSession = mockSupabaseClient();
+  it.each(["exchange", "session", "user", "profile", "throw"] as const)("keeps %s failure public", async (missing) => {
+    mockClient({ missing });
     const { GET } = await import("@/app/(public)/auth/callback/route");
-
-    const response = await GET(buildRequest("/auth/callback"));
-
-    expect(exchangeCodeForSession).not.toHaveBeenCalled();
-    expect(response.headers.get("location")).toBe("https://app.example.com/dashboard");
+    const response = await GET(request("/auth/callback?code=expired&next=/sdr"));
+    const url = new URL(response.headers.get("location")!);
+    expect(url.pathname).toBe("/auth");
+    expect(url.searchParams.has("error")).toBe(true);
+    expect(url.searchParams.get("next")).toBe("/sdr");
   });
 
-  it("exchanges a callback code before redirecting to a valid next path", async () => {
-    const exchangeCodeForSession = mockSupabaseClient();
+  it.each([
+    ["sdr", undefined, "/sdr"],
+    ["sdr", "/sdr?level=2#top", "/sdr?level=2#top"],
+    ["sdr", "/dashboard", "/sdr"],
+    ["sdr", "https://attacker.example", "/sdr"],
+    ["sdr", "/auth/callback", "/sdr"],
+    ["admin", "/sdr", "/sdr"],
+    ["admin", undefined, "/dashboard"],
+  ] as const)("resolves %s callback with next=%s", async (role, next, target) => {
+    const exchange = mockClient({ role });
     const { GET } = await import("@/app/(public)/auth/callback/route");
-
-    const response = await GET(buildRequest("/auth/callback?code=one-time-code&next=/sdr?level=2"));
-
-    expect(exchangeCodeForSession).toHaveBeenCalledWith("one-time-code");
-    expect(response.headers.get("location")).toBe("https://app.example.com/sdr?level=2");
-  });
-
-  it("redirects after Supabase reports a code exchange error", async () => {
-    const exchangeCodeForSession = mockSupabaseClient({ error: { message: "expired code" } });
-    const { GET } = await import("@/app/(public)/auth/callback/route");
-
-    const response = await GET(buildRequest("/auth/callback?code=expired-code&next=/sdr"));
-
-    expect(exchangeCodeForSession).toHaveBeenCalledWith("expired-code");
-    expect(response.headers.get("location")).toBe("https://app.example.com/sdr");
-  });
-
-  it("sanitizes a malicious callback next destination", async () => {
-    const exchangeCodeForSession = mockSupabaseClient();
-    const { GET } = await import("@/app/(public)/auth/callback/route");
-
-    const response = await GET(
-      buildRequest("/auth/callback?code=one-time-code&next=https://attacker.example/phish")
-    );
-
-    expect(exchangeCodeForSession).toHaveBeenCalledWith("one-time-code");
-    expect(response.headers.get("location")).toBe("https://app.example.com/dashboard");
+    const params = new URLSearchParams({ code: "one-time-code" });
+    if (next) params.set("next", next);
+    const response = await GET(request(`/auth/callback?${params}`));
+    expect(exchange).toHaveBeenCalledWith("one-time-code");
+    expect(response.headers.get("location")).toBe(`https://app.example.com${target}`);
   });
 });
 
-function buildRequest(path: string) {
-  return { url: new URL(path, "https://app.example.com").toString() } as never;
-}
+function request(path: string) { return { url: new URL(path, "https://app.example.com").toString() } as never; }
 
-function mockSupabaseClient(result: { error?: { message: string } | null } = {}) {
-  const exchangeCodeForSession = vi.fn().mockResolvedValue({
-    data: { session: null, user: null },
-    error: result.error ?? null,
-  });
-  mocks.createServerSupabaseClient.mockResolvedValue({
-    auth: { exchangeCodeForSession },
-  });
-
+function mockClient(input: { role?: "admin" | "sdr"; missing?: "exchange" | "session" | "user" | "profile" | "throw" } = {}) {
+  const user = { id: "user-1", email: "sdr@example.com", app_metadata: { role: "admin" } };
+  const client = createServerSupabaseClientMock({ user, profile: { data: input.missing === "profile" ? null : { id: user.id, role: input.role ?? "sdr", tenant_id: "tenant-1" }, error: null } });
+  const exchangeCodeForSession = vi.fn().mockResolvedValue({ data: { user: input.missing === "user" ? null : user, session: input.missing === "session" ? null : { user } }, error: input.missing === "exchange" ? { message: "expired" } : null });
+  if (input.missing === "throw") exchangeCodeForSession.mockRejectedValue(new Error("network"));
+  mocks.createServerSupabaseClient.mockResolvedValue({ ...client, auth: { ...client.auth, exchangeCodeForSession } });
   return exchangeCodeForSession;
 }

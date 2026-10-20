@@ -38,6 +38,18 @@ afterEach(() => {
 });
 
 describe("live conversation demo", () => {
+  it("keeps its visual composer disabled and outside the focus order", () => {
+    const { container } = render(<LiveConversationDemo />);
+    const input = container.querySelector("input");
+    const send = container.querySelector<HTMLButtonElement>("button[aria-label='Enviar resposta demonstrativa']");
+    expect(input).not.toBeNull();
+    expect(input?.disabled).toBe(true);
+    expect(input?.tabIndex).toBe(-1);
+    expect(send?.disabled).toBe(true);
+    expect(input?.closest("[inert]")).not.toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+  });
+
   it("advances only while visible and pauses by user control", () => {
     render(<LiveConversationDemo />);
     const demo = screen.getByTestId("live-conversation-demo");
