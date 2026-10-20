@@ -1,0 +1,11 @@
+import type { ReactNode } from "react";
+import { PublicHeader } from "@/components/layout/public-header";
+
+export default function SiteLayout({ children }: { children: ReactNode }) {
+  return (
+    <div className="header-offset [--header-height:112px] md:[--header-height:80px]">
+      <PublicHeader />
+      {children}
+    </div>
+  );
+}

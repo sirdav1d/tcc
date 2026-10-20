@@ -10,20 +10,17 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
-vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
+vi.mock("next/navigation", async (importOriginal) => ({ ...await importOriginal<typeof import("next/navigation")>(), redirect: mocks.redirect }));
 vi.mock("@/lib/supabase/clients", () => ({
   createServerSupabaseClient: mocks.createServerSupabaseClient,
   hasSupabasePublicEnv: mocks.hasSupabasePublicEnv,
   isLocalSupabaseDemoAllowed: mocks.isLocalSupabaseDemoAllowed,
 }));
 
-const originalAppUrl = process.env.NEXT_PUBLIC_APP_URL;
-
 describe("authentication actions", () => {
   afterEach(() => {
     vi.clearAllMocks();
     vi.resetModules();
-    restoreAppUrl();
   });
 
   it.each([
@@ -92,7 +89,7 @@ describe("authentication actions", () => {
       email: "sdr@example.com",
       password: "valid-password",
     });
-    expect(mocks.redirect).toHaveBeenCalledWith("/dashboard");
+    expect(mocks.redirect).toHaveBeenCalledWith("/sdr");
   });
 
   it("returns the provider failure from sign in without redirecting", async () => {
@@ -112,50 +109,53 @@ describe("authentication actions", () => {
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
 
-  it("signs up a valid user with the callback URL", async () => {
-    process.env.NEXT_PUBLIC_APP_URL = "https://app.example.com";
-    const auth = mockSupabaseClient();
+  it.each([true, false])("previews valid signup without SDK, env checks or redirects (configured=%s)", async (hasPublicEnv) => {
+    const auth = mockSupabaseClient({ hasPublicEnv });
     const { signUpAction } = await import("@/actions/auth");
-
-    await expect(
-      signUpAction(
-        {},
-        formDataFrom({
-          email: "sdr@example.com",
-          password: "valid-password",
-          fullName: "Pessoa SDR",
-        })
-      )
-    ).rejects.toBe(mocks.redirectSignal);
-
-    expect(auth.signUp).toHaveBeenCalledWith(
-      expect.objectContaining({
-        email: "sdr@example.com",
-        password: "valid-password",
-        options: expect.objectContaining({
-          emailRedirectTo: "https://app.example.com/auth/callback",
-        }),
-      })
-    );
-    expect(mocks.redirect).toHaveBeenCalledWith("/dashboard?signup=created");
+    const result = await signUpAction({}, formDataFrom({ email: "sdr@example.com", password: "password", fullName: "Pessoa SDR", next: "/dashboard" }));
+    expect(result).toEqual({ status: "confirmation-required", preview: true });
+    expect(mocks.createServerSupabaseClient).not.toHaveBeenCalled();
+    expect(mocks.hasSupabasePublicEnv).not.toHaveBeenCalled();
+    expect(mocks.isLocalSupabaseDemoAllowed).not.toHaveBeenCalled();
+    expect(auth.signUp).not.toHaveBeenCalled();
+    expect(mocks.redirect).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 
-  it("returns the provider failure from sign up without redirecting", async () => {
-    const auth = mockSupabaseClient({ signUpError: { message: "provider unavailable" } });
+  it("returns invalid signup fields for accessible form errors", async () => {
+    mockSupabaseClient();
     const { signUpAction } = await import("@/actions/auth");
+    const result = await signUpAction({}, formDataFrom({ email: "invalid", password: "short", fullName: "x" }));
+    expect(result).toMatchObject({ fieldErrors: { email: expect.any(Array), password: expect.any(Array), fullName: expect.any(Array) } });
+  });
 
-    const result = await signUpAction(
-      {},
-      formDataFrom({
-        email: "sdr@example.com",
-        password: "valid-password",
-        fullName: "Pessoa SDR",
-      })
-    );
+  it("redirects SDR login without next using the persisted role instead of submitted metadata", async () => {
+    mockSupabaseClient();
+    const { signInAction } = await import("@/actions/auth");
+    await expect(signInAction({}, formDataFrom({ email: "sdr@example.com", password: "x", role: "admin" }))).rejects.toBe(mocks.redirectSignal);
+    expect(mocks.redirect).toHaveBeenCalledWith("/sdr");
+  });
 
-    expect(auth.signUp).toHaveBeenCalledTimes(1);
-    expect(result).toMatchObject({ error: expect.any(String) });
+  it("allows persisted admins to visit SDR destinations", async () => {
+    mockSupabaseClient({ role: "admin" });
+    const { signInAction } = await import("@/actions/auth");
+    await expect(signInAction({}, formDataFrom({ email: "admin@example.com", password: "x", next: "/sdr" }))).rejects.toBe(mocks.redirectSignal);
+    expect(mocks.redirect).toHaveBeenCalledWith("/sdr");
+  });
+
+  it.each(["/auth", "/dashboard", "/contexto-da-empresa"])("does not send SDR login to %s", async (next) => {
+    mockSupabaseClient();
+    const { signInAction } = await import("@/actions/auth");
+    await expect(signInAction({}, formDataFrom({ email: "sdr@example.com", password: "x", next }))).rejects.toBe(mocks.redirectSignal);
+    expect(mocks.redirect).toHaveBeenCalledWith("/sdr");
+  });
+
+  it.each(["profile", "session", "user"] as const)("does not report successful login without a %s", async (missing) => {
+    mockSupabaseClient({ missing });
+    const { signInAction } = await import("@/actions/auth");
+    expect(await signInAction({}, formDataFrom({ email: "sdr@example.com", password: "x" }))).toMatchObject({ error: expect.any(String) });
     expect(mocks.redirect).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 
   it("signs out through Supabase when it is configured", async () => {
@@ -221,29 +221,24 @@ function mockSupabaseClient(input: {
   hasPublicEnv?: boolean;
   localDemoAllowed?: boolean;
   signInError?: { message: string } | null;
-  signUpError?: { message: string } | null;
+  role?: "admin" | "sdr";
+  missing?: "profile" | "session" | "user";
 } = {}) {
+  const user = { id: "user-1", email: "sdr@example.com", app_metadata: { role: "admin" } };
   const auth = {
-    signInWithPassword: vi.fn().mockResolvedValue({ error: input.signInError ?? null }),
-    signUp: vi.fn().mockResolvedValue({ error: input.signUpError ?? null }),
+    signInWithPassword: vi.fn().mockResolvedValue({ data: { user: input.missing === "user" ? null : user, session: input.missing === "session" ? null : { user } }, error: input.signInError ?? null }),
+    getUser: vi.fn().mockResolvedValue({ data: { user }, error: null }),
+    signUp: vi.fn().mockResolvedValue({ error: null }),
     signOut: vi.fn().mockResolvedValue({ error: null }),
   };
 
   mocks.hasSupabasePublicEnv.mockReturnValue(input.hasPublicEnv ?? true);
   mocks.isLocalSupabaseDemoAllowed.mockReturnValue(input.localDemoAllowed ?? false);
-  mocks.createServerSupabaseClient.mockResolvedValue({ auth });
+  const query = { select: vi.fn(() => query), eq: vi.fn(() => query), maybeSingle: vi.fn().mockResolvedValue({ data: input.missing === "profile" ? null : { id: user.id, role: input.role ?? "sdr", tenant_id: "tenant-1" }, error: null }) };
+  mocks.createServerSupabaseClient.mockResolvedValue({ auth, from: vi.fn(() => query) });
   mocks.redirect.mockImplementation(() => {
     throw mocks.redirectSignal;
   });
 
   return auth;
-}
-
-function restoreAppUrl() {
-  if (originalAppUrl === undefined) {
-    delete process.env.NEXT_PUBLIC_APP_URL;
-    return;
-  }
-
-  process.env.NEXT_PUBLIC_APP_URL = originalAppUrl;
 }

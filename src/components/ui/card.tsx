@@ -6,16 +6,20 @@ function Card({
   className,
   size = "default",
   tone = "default",
+  variant = "default",
   ...props
-}: React.ComponentProps<"div"> & { size?: "default" | "sm"; tone?: "default" | "inverse" }) {
+}: React.ComponentProps<"div"> & { size?: "default" | "sm"; tone?: "default" | "inverse" | "muted"; variant?: "default" | "preview" }) {
   return (
     <div
       data-slot="card"
       data-size={size}
       data-tone={tone}
+      data-variant={variant}
       className={cn(
         "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-lg border border-border/80 bg-card py-(--card-spacing) text-sm text-card-foreground [--card-spacing:--spacing(6)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(4)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-lg *:[img:last-child]:rounded-b-lg",
         tone === "inverse" && "surface-inverted",
+        tone === "muted" && "bg-background/90",
+        variant === "preview" && "gap-0 rounded-[20px] border-border/70 bg-card/70 py-0 shadow-surface backdrop-blur-md [&>[data-slot=card-header]]:min-h-10 [&>[data-slot=card-header]]:grid-cols-[1fr_auto] [&>[data-slot=card-header]]:items-center [&>[data-slot=card-header]]:gap-4 [&>[data-slot=card-header]]:rounded-none [&>[data-slot=card-header]]:bg-foreground [&>[data-slot=card-header]]:px-6 [&>[data-slot=card-header]]:py-2 [&>[data-slot=card-header]]:text-card [&>[data-slot=card-header]>[data-slot=card-action]]:row-span-1 [&>[data-slot=card-header]>[data-slot=card-action]]:self-center [&>[data-slot=card-header]>[data-slot=card-title]]:text-base [&>[data-slot=card-header]>[data-slot=card-title]]:font-semibold [&>[data-slot=card-header]>[data-slot=card-title]]:leading-6 [&>[data-slot=card-content]]:p-0",
         className
       )}
       {...props}

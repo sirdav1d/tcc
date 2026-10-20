@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AnalyticsCharts } from "@/components/admin/analytics-charts";
-import { emptyAnalytics } from "@/helpers/analytics/snapshot";
+import { emptyAnalytics } from "./support/analytics";
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
 
 beforeEach(() => {

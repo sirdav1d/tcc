@@ -1,18 +1,10 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
 import { Progress } from "@/components/ui/progress";
-import {
-  Sheet,
-  SheetClose,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
 
 describe("design system control contracts", () => {
 
@@ -37,27 +29,22 @@ describe("design system control contracts", () => {
     expect(screen.getByRole("alert")).toBeTruthy();
   });
 
-  it("opens and closes the public Sheet primitive", async () => {
+  it("forwards native input props and focuses a grouped input from its addon", () => {
     render(
-      <Sheet>
-        <SheetTrigger asChild>
-          <Button>Abrir menu</Button>
-        </SheetTrigger>
-        <SheetContent>
-          <SheetHeader>
-            <SheetTitle>Navegação</SheetTitle>
-            <SheetDescription>Acesse as seções da página.</SheetDescription>
-          </SheetHeader>
-          <SheetClose asChild>
-            <Button>Fechar menu</Button>
-          </SheetClose>
-        </SheetContent>
-      </Sheet>,
+      <InputGroup controlSize="lg">
+        <InputGroupAddon>@</InputGroupAddon>
+        <InputGroupInput aria-label="Contato" aria-invalid type="email" name="email" size={30} defaultValue="user@example.com" />
+      </InputGroup>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Abrir menu" }));
-    expect(await screen.findByRole("dialog")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Fechar menu" }));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const input = screen.getByRole("textbox", { name: "Contato" }) as HTMLInputElement;
+    expect(input.name).toBe("email");
+    expect(input.size).toBe(30);
+    expect(input.value).toBe("user@example.com");
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    fireEvent.change(input, { target: { value: "next@example.com" } });
+    expect(input.value).toBe("next@example.com");
+    fireEvent.click(screen.getByText("@"));
+    expect(document.activeElement).toBe(input);
   });
 });

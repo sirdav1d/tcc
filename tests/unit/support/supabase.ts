@@ -2,7 +2,7 @@ import { vi } from "vitest";
 
 type QueryResult<T> = { data: T; error: { message: string } | null };
 
-export function createFluentSupabaseQuery<T>(result: QueryResult<T>) {
+function createFluentSupabaseQuery<T>(result: QueryResult<T>) {
   const query = {
     select: vi.fn(() => query),
     eq: vi.fn(() => query),

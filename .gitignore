@@ -41,6 +41,7 @@ next-env.d.ts
 
 # Estados locais de ferramentas e agentes
 /.playwright/
+/.playwright-cli/
 /.playwright-mcp/
 /.agents/
 /.codex/

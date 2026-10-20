@@ -5,23 +5,11 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { DEMO_MESSAGE_INTERVAL_MS, LANDING_DEMOS } from "@/constants/landing";
 import { DemoMessage } from "@/components/landing/demo-message";
 import { MockFrame } from "@/components/landing/mock-frame";
+import { Button } from "@/components/ui/button";
+import { InputGroup, InputGroupInput } from "@/components/ui/input-group";
+import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
+import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import { preventOrphan } from "@/helpers/prevent-orphan";
-
-const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
-
-function subscribeReducedMotion(onStoreChange: () => void) {
-  const media = window.matchMedia(REDUCED_MOTION_QUERY);
-  media.addEventListener("change", onStoreChange);
-  return () => media.removeEventListener("change", onStoreChange);
-}
-
-function getReducedMotionSnapshot() {
-  return window.matchMedia(REDUCED_MOTION_QUERY).matches;
-}
-
-function getReducedMotionServerSnapshot() {
-  return false;
-}
 
 function subscribeDocumentVisibility(onStoreChange: () => void) {
   document.addEventListener("visibilitychange", onStoreChange);
@@ -46,7 +34,7 @@ export function LiveConversationDemo({ variant = "qualification" }: { variant?: 
   const [inViewport, setInViewport] = useState(false);
   const [playing, setPlaying] = useState(true);
   const rootRef = useRef<HTMLDivElement>(null);
-  const reducedMotion = useSyncExternalStore(subscribeReducedMotion, getReducedMotionSnapshot, getReducedMotionServerSnapshot);
+  const reducedMotion = useReducedMotion();
   const documentVisible = useSyncExternalStore(subscribeDocumentVisibility, getDocumentVisibilitySnapshot, getDocumentVisibilityServerSnapshot);
   const visibleStage = reducedMotion ? finalStage : stage;
 
@@ -87,12 +75,13 @@ export function LiveConversationDemo({ variant = "qualification" }: { variant?: 
       </ol>
       <p className="sr-only">{demo.callout.title} {demo.callout.detail}</p>
       <MockFrame title="Conversa" className="landing-conversation" actions={!reducedMotion && (
-        <button className="landing-playback" type="button" onClick={togglePlayback} aria-label={finished ? "Reiniciar demonstração" : playing ? "Pausar demonstração" : "Reproduzir demonstração"}>
+        <Button variant="ghost-inverse" size="icon-compact" type="button" onClick={togglePlayback} aria-label={finished ? "Reiniciar demonstração" : playing ? "Pausar demonstração" : "Reproduzir demonstração"}>
           {finished ? <RotateCcw /> : playing ? <Pause /> : <Play />}
-        </button>
+        </Button>
       )}>
         <div className="landing-conversation-body" aria-hidden="true">
-          <div className="landing-messages" key={replay}>
+          <Conversation aria-hidden="true" initial="instant" resize={reducedMotion ? "instant" : "smooth"} key={replay}>
+          <ConversationContent className="landing-messages">
             {demo.messages.slice(0, visibleStage + 1).map((message, index) => (
               <div className="landing-message-entry" key={message.text}>
                 <DemoMessage message={message} animate={!reducedMotion} paused={!playing || !inViewport || !documentVisible} onTypingComplete={() => setCompletedStage(index)} />
@@ -101,8 +90,13 @@ export function LiveConversationDemo({ variant = "qualification" }: { variant?: 
                 )}
               </div>
             ))}
+          </ConversationContent>
+          <ConversationScrollButton tabIndex={-1} />
+          </Conversation>
+          <div className="landing-demo-input" inert>
+            <InputGroup controlSize="md"><InputGroupInput aria-label="Resposta demonstrativa" placeholder="Escreva sua resposta" disabled tabIndex={-1} /></InputGroup>
+            <Button size="icon" aria-label="Enviar resposta demonstrativa" disabled tabIndex={-1}><ArrowUp aria-hidden="true" /></Button>
           </div>
-          <div className="landing-demo-input"><span>Escreva sua resposta</span><span className="landing-demo-send"><ArrowUp /></span></div>
         </div>
       </MockFrame>
     </div>

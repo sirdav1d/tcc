@@ -57,7 +57,7 @@ function UsageSummary({ report }: { report: PersonalAiUsageReport }) {
       <CardContent className="grid gap-5 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,2fr)] sm:items-center">
         <div>
           <p className="text-xs font-medium text-muted-foreground">Tokens utilizados no mês</p>
-          <p className="mt-1 text-3xl font-semibold tracking-tight">{formatAiUsageNumber(report.totalTokens)}</p>
+          <p className="mt-1 text-3xl font-semibold">{formatAiUsageNumber(report.totalTokens)}</p>
         </div>
         <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 xl:grid-cols-5">
           <Metric label="Limite" value={report.monthlyTokenLimit === null ? "Sem limite definido" : formatAiUsageNumber(report.monthlyTokenLimit)} />

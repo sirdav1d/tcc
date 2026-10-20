@@ -1,10 +1,11 @@
 import { BRAND_CONTENT } from "@/constants/brand";
+import { cn } from "@/lib/utils";
 
-export function BrandMark({ compact = false }: { compact?: boolean }) {
+export function BrandMark({ compact = false, size = "default" }: { compact?: boolean; size?: "default" | "lg" }) {
   return (
     <svg
       aria-label={BRAND_CONTENT.name || BRAND_CONTENT.descriptor}
-      className={compact ? "size-6 shrink-0" : "h-7 w-auto shrink-0 sm:h-8"}
+      className={cn("shrink-0", compact ? "size-6" : size === "lg" ? "h-8 w-auto" : "h-7 w-auto sm:h-8")}
       height="64"
       role="img"
       viewBox={compact ? "0 0 64 64" : "0 0 218.34 64"}

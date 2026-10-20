@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SolutionAccordion } from "@/components/landing/solution-accordion";
 
 const items = [
@@ -7,9 +7,32 @@ const items = [
   { id: "second", title: "Second option", description: "Second detail" },
 ];
 const panels = [<p key="first">First preview</p>, <p key="second">Second preview</p>];
-afterEach(cleanup);
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+});
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("solution accordion", () => {
+  it("makes the outgoing preview inert and waits before exposing the next preview", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    render(<SolutionAccordion items={items} panels={[
+      <button key="first" type="button">First preview action</button>,
+      <button key="second" type="button">Second preview action</button>,
+    ]} />);
+    const outgoing = screen.getByRole("button", { name: "First preview action" });
+    const nextTrigger = screen.getByRole("button", { name: /Second\s+option/ });
+    nextTrigger.focus();
+    fireEvent.click(nextTrigger);
+    expect(screen.queryByRole("button", { name: "Second preview action" })).toBeNull();
+    expect(outgoing.closest("[inert]")).not.toBeNull();
+    expect(outgoing.closest('[aria-hidden="true"]')).not.toBeNull();
+    await screen.findByRole("button", { name: "Second preview action" });
+    expect(outgoing.isConnected).toBe(false);
+    expect(screen.getAllByRole("region")).toHaveLength(1);
+    expect(screen.getByRole("region").getAttribute("aria-labelledby")).toBe(nextTrigger.id);
+    expect(document.activeElement).toBe(nextTrigger);
+  });
+
   it("keeps one expanded control and its matching preview visible", () => {
     render(<SolutionAccordion items={items} panels={panels} />);
     const triggers = screen.getAllByRole("button");

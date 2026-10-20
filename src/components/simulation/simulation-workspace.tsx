@@ -33,7 +33,7 @@ function StartAttempt({ journey, onStarted, onJourneyChanged, canTestAllLevels }
   const foundations = useLevelZeroReview();
   const { ready, pending, error, start } = useStartSimulationAttempt(journey, onStarted);
   return <section className="rounded-lg border bg-card p-6">
-    <h2 className="font-heading text-xl font-semibold tracking-tight">{LEVELS[journey.currentLevel].title}</h2>
+    <h2 className="font-heading text-xl font-semibold">{LEVELS[journey.currentLevel].title}</h2>
     {canTestAllLevels && <div className="my-4 space-y-3">
       <SimulationJourneyControls model={{ canEditJourney: true, isBusy: pending || transition.pending, levelId: journey.currentLevel, phase: journey.phase,
         onLevelChange: (id, origin) => { if (id === 0) foundations.open(origin); else transition.change("briefing", id); }, onPhaseChange: transition.change }} />

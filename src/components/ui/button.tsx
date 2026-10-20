@@ -15,11 +15,14 @@ const buttonVariants = cva(
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
+        "ghost-inverse": "text-background/70 hover:text-background [&_svg]:text-current",
         ghost:
           "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-foreground underline-offset-4 hover:underline",
+        "link-primary": "text-primary hover:underline underline-offset-4 [&_svg]:text-current",
+        "link-muted": "text-muted-foreground hover:underline underline-offset-4",
       },
       size: {
         default:
@@ -27,7 +30,10 @@ const buttonVariants = cva(
         xs: "h-8 gap-1 px-3 text-xs [&_svg:not([class*='size-'])]:size-3",
         sm: "h-10 gap-1.5 px-4 text-sm [&_svg:not([class*='size-'])]:size-3.5",
         lg: "h-12 gap-3 px-6 text-base",
+        inline: "h-auto gap-2 p-0 font-normal max-md:text-[13px]",
+        "inline-sm": "h-auto gap-2 p-0 text-xs font-normal",
         icon: "size-11",
+        "icon-compact": "size-6 [&_svg:not([class*='size-'])]:size-3.5",
         "icon-xs":
           "size-8 [&_svg:not([class*='size-'])]:size-3",
         "icon-sm":

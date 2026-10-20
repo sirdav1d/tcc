@@ -218,7 +218,7 @@ function TypingAnimationContent({
     <MotionComponent
       ref={elementRef}
       className={cn(
-        "leading-20 tracking-[-0.02em]",
+        "leading-20",
         Component === "span" && "inline-block",
         className
       )}

@@ -37,7 +37,7 @@ function ConfigSummary({ model }: { model: ConfigModel }) {
   const summaryId = useId();
   return (
     <section aria-label="Resumo" className="order-2 min-h-0 min-w-0 rounded-lg border bg-card p-5 lg:order-1 lg:flex lg:flex-col lg:pb-5">
-      <h2 className="hidden font-heading text-3xl font-semibold tracking-tight lg:block">Resumo</h2>
+      <h2 className="hidden font-heading text-3xl font-semibold lg:block">Resumo</h2>
       <button aria-controls={summaryId} aria-expanded={expanded} className="flex w-full items-center justify-between gap-3 text-left font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden" onClick={() => setExpanded(!expanded)} type="button">
         Resumo
         <ChevronDown className={cn("size-4 transition-transform", expanded && "rotate-180")} />
