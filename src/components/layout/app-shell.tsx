@@ -3,6 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { signOutAction } from "@/actions/auth";
 import { BrandMark } from "@/components/brand/brand-mark";
 import { AppNav } from "@/components/layout/app-nav";
+import { PageTransition } from "@/components/layout/page-transition";
 import { Button } from "@/components/ui/button";
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -14,7 +15,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <BrandMark />
           </Link>
           <form action={signOutAction} className="lg:order-3">
-            <Button size="sm" type="submit" variant="outline">
+            <Button size="sm" type="submit" variant="outline-destructive">
               Sair
             </Button>
           </form>
@@ -23,7 +24,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </header>
-      {children}
+      <PageTransition>{children}</PageTransition>
     </div>
   );
 }

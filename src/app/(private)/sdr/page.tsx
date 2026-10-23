@@ -1,5 +1,4 @@
 import { PageHeading } from "@/components/layout/page-heading";
-import { AppShell } from "@/components/layout/app-shell";
 import { LevelZeroModalExperience } from "@/components/simulation/level-zero-modal-experience";
 import { SimulationWorkspace } from "@/components/simulation/simulation-workspace";
 import { requirePageActor } from "@/lib/auth/page-guard";
@@ -25,15 +24,13 @@ export default async function SdrPage() {
   }
 
   return (
-    <AppShell>
-      <main className="mx-auto w-full max-w-7xl space-y-6 px-4 py-8">
-        <PageHeading eyebrow={actor.tenant.name} title="Arena de treino SDR" />
-        <SimulationWorkspace
-          canTestAllLevels={actor.user.role === "admin"}
-          initialJourney={journey}
-          initialAttempt={activeAttempt}
-        />
-      </main>
-    </AppShell>
+    <main className="private-page">
+      <PageHeading title="Arena de treino SDR" />
+      <SimulationWorkspace
+        canTestAllLevels={actor.user.role === "admin"}
+        initialJourney={journey}
+        initialAttempt={activeAttempt}
+      />
+    </main>
   );
 }

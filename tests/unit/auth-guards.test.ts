@@ -11,6 +11,13 @@ afterEach(() => {
 });
 
 describe("page auth guards", () => {
+  it("returns the authenticated actor for the shared private layout", async () => {
+    const actor = buildAdminActor();
+    const setup = await mockPageGuard(actor);
+    await expect(setup.requirePrivateSession()).resolves.toBe(actor);
+    expect(setup.getCurrentActor).toHaveBeenCalledOnce();
+  });
+
   it("returns an authorized page actor", async () => {
     const actor = buildAdminActor();
     const setup = await mockPageGuard(actor);

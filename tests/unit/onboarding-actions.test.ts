@@ -57,6 +57,7 @@ describe("conversational tenant configuration actions", () => {
     expect(mocks.update).toHaveBeenCalledWith(actor, tenantConfigPayload);
     expect(mocks.generate).not.toHaveBeenCalled();
     expect(mocks.revalidate).toHaveBeenCalledWith("/contexto-da-empresa");
+    expect(mocks.revalidate).toHaveBeenCalledWith("/(private)", "layout");
   });
 
   it("accepts an explicitly reviewed summary to resume without saving and rejects extra identity in it", async () => {
@@ -97,6 +98,14 @@ describe("conversational tenant configuration actions", () => {
     expect(mocks.read).not.toHaveBeenCalled();
     expect(mocks.generate).not.toHaveBeenCalled();
     expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.revalidate).not.toHaveBeenCalled();
+  });
+
+  it("does not advance setup after a failed save", async () => {
+    mocks.update.mockRejectedValueOnce(new Error("unavailable"));
+    const { saveTenantConfigDraftAction } = await import("@/actions/onboarding");
+    expect(await saveTenantConfigDraftAction(draft)).toMatchObject({ ok: false });
+    expect(mocks.revalidate).not.toHaveBeenCalled();
   });
 
   it("records failed generation attempts but leaves commercial data unchanged", async () => {

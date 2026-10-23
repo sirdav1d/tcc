@@ -1,5 +1,6 @@
 import type { TelemetryRecord } from "@/types/domain";
 export type AnalyticsDateRange = {
+  period?: string;
   from?: string; toExclusive?: string;
   fromDate?: string; toDateInclusive?: string;
   label: string; query: string;

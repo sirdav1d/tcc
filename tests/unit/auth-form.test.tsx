@@ -95,7 +95,7 @@ describe("authentication submissions", () => {
     submit(); submit();
     expect(actions.signin).toHaveBeenCalledTimes(1);
     expect(screen.getAllByRole("tab").every((tab) => (tab as HTMLButtonElement).disabled)).toBe(true);
-    expect((screen.getByRole("button", { name: /Entrando/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole("tabpanel").querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(true);
     await act(async () => resolve({ fieldErrors: { password: ["invalid-password"] }, error: "invalid-input" }));
     await waitFor(() => expect(document.activeElement).toBe(input));
     expect(input.getAttribute("aria-invalid")).toBe("true");

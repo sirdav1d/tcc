@@ -40,6 +40,7 @@ export type AppUser = {
   role: UserRole;
   email: string;
   fullName: string;
+  avatarId?: string | null;
 };
 
 export type BossFightDefinition = {

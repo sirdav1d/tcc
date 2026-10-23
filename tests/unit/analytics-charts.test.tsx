@@ -1,7 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AnalyticsCharts } from "@/components/admin/analytics-charts";
-import { emptyAnalytics } from "./support/analytics";
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
 
 beforeEach(() => {
@@ -12,11 +11,12 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("analytics chart interaction", () => {
   it("formats numeric tooltip values for the application locale", async () => {
-    render(<AnalyticsCharts analytics={{ ...emptyAnalytics, progressByLevel: [{ level: "N1", completed: 1234, inProgress: 0 }] }} />);
+    render(<AnalyticsCharts weeks={[{ label: "01–07 jun", wins: 1234, losses: 0 }]} gaps={[]} />);
     const chart = screen.getByRole("application");
     fireEvent.focus(chart); fireEvent.keyDown(chart, { key: "ArrowRight" });
     await waitFor(() => expect(screen.getAllByRole("status").some(status => status.textContent?.includes("1.234"))).toBe(true));
   });
+
   it("honors consumer tooltip formatting and hides an inactive tooltip", () => {
     const payload = [{ graphicalItemId: "completed-bar", name: "completed", value: 12, dataKey: "completed", payload: { completed: 12 } }];
     const { rerender } = render(<ChartContainer config={{ completed: { label: "Concluídos" } }}>
@@ -26,46 +26,28 @@ describe("analytics chart interaction", () => {
     rerender(<ChartContainer config={{ completed: { label: "Concluídos" } }}><ChartTooltipContent active={false} payload={payload} /></ChartContainer>);
     expect(screen.queryByLabelText("Valor formatado")).toBeNull();
   });
-  it("exposes all three datasets as named charts and keeps their values available by keyboard", async () => {
-    render(<AnalyticsCharts analytics={{
-      ...emptyAnalytics,
-      progressByLevel: [{ level: "N0", completed: 12, inProgress: 3 }],
-      patienceTrend: [{ day: "Hoje", average: 73 }],
-      gaps: [{ label: "Qualificação", value: 42 }],
-    }} />);
-    const regions = screen.getAllByRole("region");
-    expect(regions).toHaveLength(3);
-    for (const [index, values] of [["N0", "12", "3"], ["Hoje", "73%"], ["Qualificação", "42%"]].entries()) {
-      const region = regions[index];
-      const chart = within(region).getByRole("application");
-      expect(chart.getAttribute("aria-label")).toBeTruthy();
-      fireEvent.focus(chart);
-      fireEvent.keyDown(chart, { key: "ArrowRight" });
-      await waitFor(() => {
-        const tooltip = within(region).getByRole("status");
-        for (const value of values) expect(tooltip.textContent).toContain(value);
-      });
-      fireEvent.keyDown(chart, { key: "Escape" });
-      await waitFor(() => expect(within(region).queryByRole("status")).toBeNull());
-    }
+
+  it("keeps weekly values and assessment denominators available without a graphical chart", () => {
+    render(<AnalyticsCharts weeks={[{ label: "01–07 jun", wins: 14, losses: 10 }]}
+      gaps={[{ code: "n5.handoff-complete", label: "Handoff", value: 50, numerator: 1, denominator: 2 }]} />);
+    const table = screen.getByRole("table");
+    expect(within(table).getByRole("cell", { name: "14" })).toBeTruthy();
+    expect(within(table).getByRole("cell", { name: "10" })).toBeTruthy();
+    const progress = screen.getByRole("progressbar", { name: "Handoff" });
+    expect(progress.getAttribute("aria-valuenow")).toBe("50");
+    expect(progress.getAttribute("aria-valuetext")).toContain("1 de 2");
   });
 
-  it("shows an empty state for absent datasets instead of leaving an empty interactive chart", () => {
-    render(<AnalyticsCharts analytics={{ ...emptyAnalytics, progressByLevel: [], patienceTrend: [], gaps: [] }} />);
-    expect(screen.getAllByRole("region")).toHaveLength(3);
+  it("shows an empty state for absent evidence instead of an empty interactive chart", () => {
+    render(<AnalyticsCharts weeks={[]} gaps={[]} />);
     expect(screen.queryAllByRole("application")).toHaveLength(0);
-    expect(screen.getAllByRole("status")).toHaveLength(3);
+    expect(screen.queryAllByRole("progressbar")).toHaveLength(0);
+    expect(screen.getAllByRole("region")).toHaveLength(2);
   });
-});
 
-it("exposes real calendar samples and missing values in an accessible data table", () => {
-  render(<AnalyticsCharts analytics={{ ...emptyAnalytics,
-    patienceTrend: [{ day: "2024-01-01", average: 70, samples: 2 }, { day: "2024-01-02", average: null, samples: 0 }],
-    gaps: [{ code: "n5.handoff-complete", label: "Handoff", value: 50, numerator: 1, denominator: 2 }],
-  }} />);
-  const tables = screen.getAllByRole("table");
-  expect(tables).toHaveLength(2);
-  expect(within(tables[0]).getByRole("cell", { name: "2024-01-02" })).toBeTruthy();
-  expect(within(tables[0]).getByRole("cell", { name: "70%" })).toBeTruthy();
-  expect(within(tables[1]).getByRole("cell", { name: "1 / 2" })).toBeTruthy();
+  it("preserves measured zero gaps and excludes criteria with no assessed attempts", () => {
+    render(<AnalyticsCharts weeks={[]} gaps={[{ label: "Sem falhas", value: 0, numerator: 0, denominator: 2 }, { label: "Sem amostra", value: 0, numerator: 0, denominator: 0 }]} />);
+    expect(screen.getByRole("progressbar", { name: "Sem falhas" }).getAttribute("aria-valuenow")).toBe("0");
+    expect(screen.queryByRole("progressbar", { name: "Sem amostra" })).toBeNull();
+  });
 });

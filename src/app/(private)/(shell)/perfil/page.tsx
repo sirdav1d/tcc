@@ -1,11 +1,14 @@
 import { PageHeading } from "@/components/layout/page-heading";
 import { ProfileForms } from "@/components/profile/profile-forms";
+import { ProfileAvatarForm } from "@/components/profile/profile-avatar-form";
 import { PersonalAiUsage } from "@/components/profile/personal-ai-usage";
 import { requirePageActor } from "@/lib/auth/page-guard";
 import { getPersonalAiUsageReport } from "@/lib/supabase/ai-usage-report";
 import type { PersonalAiUsageReport } from "@/types/ai-usage";
+import { PERSONAL_AI_PROVIDER_ENABLED } from "@/constants/ai-usage";
 
 export const dynamic = "force-dynamic";
+export const metadata = { title: "Perfil" };
 
 export default async function ProfilePage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -13,13 +16,14 @@ export default async function ProfilePage({ searchParams }: {
   const actor = await requirePageActor("sdr", "/perfil");
   const params = await searchParams;
   const requestedPage = typeof params.page === "string" ? Number(params.page) : 1;
-  const usage = await loadUsageReport(actor, requestedPage);
+  const usage = PERSONAL_AI_PROVIDER_ENABLED ? await loadUsageReport(actor, requestedPage) : null;
 
   return (
-    <main className="mx-auto grid w-full max-w-7xl gap-8 px-4 py-8">
-      <PageHeading eyebrow={actor.tenant.name} title="Perfil" />
+    <main className="private-page">
+      <PageHeading title="Perfil" />
+      <ProfileAvatarForm demoMode={actor.demoMode} avatarId={actor.user.avatarId} />
       <ProfileForms demoMode={actor.demoMode} email={actor.user.email} fullName={actor.user.fullName} />
-      <PersonalAiUsage demoMode={actor.demoMode} report={usage.report} reportError={usage.error} />
+      {usage && <PersonalAiUsage demoMode={actor.demoMode} report={usage.report} reportError={usage.error} />}
     </main>
   );
 }

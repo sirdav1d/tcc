@@ -90,6 +90,7 @@ describe("SDR page level zero shell", () => {
     });
 
     expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByRole("navigation")).toBeNull();
     expect(screen.getByRole("button", {name:"Iniciar simulação"})).toHaveProperty("disabled",true);
     expect(within(screen.getByRole("main")).getByRole("heading", { level: 1 })).toBeTruthy();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);

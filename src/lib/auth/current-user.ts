@@ -1,6 +1,8 @@
 import type { CurrentActor } from "@/types/auth";
 import type { User } from "@supabase/supabase-js";
+import { cache } from "react";
 import { demoTenant, demoUsers } from "@/constants/demo";
+import { getProfileAvatar } from "@/helpers/profile-avatar";
 import {
   createServerSupabaseClient,
   hasSupabasePublicEnv,
@@ -57,7 +59,7 @@ function getDemoActor(role: AppUser["role"]): CurrentActor {
   };
 }
 
-async function getAuthenticatedActor(): Promise<CurrentActor> {
+const getAuthenticatedActor = cache(async (): Promise<CurrentActor> => {
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase.auth.getUser();
 
@@ -82,7 +84,7 @@ async function getAuthenticatedActor(): Promise<CurrentActor> {
     supabaseUserId: data.user.id,
     demoMode: false,
   };
-}
+});
 
 function buildAppUser(
   profile: Partial<NonNullable<Awaited<ReturnType<typeof getProfileFromDatabase>>>>,
@@ -99,6 +101,7 @@ function buildAppUser(
     role,
     email,
     fullName: valueOrFallback(profile.full_name, defaultName),
+    avatarId: getProfileAvatar(user.user_metadata?.avatar_id)?.id ?? null,
   };
 }
 

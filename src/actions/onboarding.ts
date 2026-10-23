@@ -60,6 +60,7 @@ export async function saveTenantConfigDraftAction(input: unknown) {
     const result = await updateTenantConfig(actor, config);
     revalidatePath("/dashboard");
     revalidatePath(COMPANY_CONTEXT_PATH);
+    revalidatePath("/(private)", "layout");
     return { ok: true as const, ...result };
   } catch (error) {
     return actionErrorResult(error, "Não foi possível salvar. O resumo foi mantido para você tentar novamente.");

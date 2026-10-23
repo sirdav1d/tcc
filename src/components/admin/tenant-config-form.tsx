@@ -1,21 +1,27 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
-import { ChevronDown, LoaderCircle } from "lucide-react";
+import Image from "next/image";
+import dynamic from "next/dynamic";
+import { ArrowUp, CheckCircle2, ChevronDown, Circle, LoaderCircle, MessagesSquare } from "lucide-react";
 import { AiQuotaDetails } from "@/components/ai-usage/quota-details";
 import { CompanyContextSavedDialog } from "@/components/admin/company-context-saved-dialog";
 import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
-import { MessageResponse } from "@/components/ai-elements/message";
 import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
 import { Button } from "@/components/ui/button";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { Message, MessageContent } from "@/components/ui/message";
 import { COMPANY_CONTEXT_SAVE_LABEL, TENANT_CONFIG_FIELD_LABELS, TENANT_CONFIG_MAX_MESSAGE_LENGTH, TENANT_CONFIG_SUMMARY_FIELDS } from "@/constants/tenant-config";
 import { formatTenantConfigValue } from "@/helpers/tenant-config/brief";
 import { useTenantConfigForm } from "@/hooks/use-tenant-config-form";
 import { cn } from "@/lib/utils";
-import type { TenantConfigDraft } from "@/types/tenant-config";
+import type { TenantConfigDraft, TenantConfigMessage } from "@/types/tenant-config";
 
 type ConfigModel = ReturnType<typeof useTenantConfigForm>;
 type AnswerRef = RefObject<HTMLTextAreaElement | null>;
+const MessageResponse = dynamic(() => import("@/components/ai-elements/message").then((module) => module.MessageResponse));
 
 export function TenantConfigForm({ initialDraft }: { initialDraft: TenantConfigDraft }) {
   const model = useTenantConfigForm(initialDraft);
@@ -24,9 +30,9 @@ export function TenantConfigForm({ initialDraft }: { initialDraft: TenantConfigD
     ? "O que sua empresa vende?"
     : "O que você gostaria de atualizar nas informações da empresa?");
   return (
-    <div className="grid min-h-0 gap-6 lg:flex-1 lg:grid-cols-2 lg:gap-8">
-      <ConfigSummary model={model} />
+    <div className="grid min-h-0 gap-6 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)] xl:grid-cols-[minmax(0,1fr)_400px]">
       <ConfigConversation model={model} welcome={welcome} inputRef={inputRef} />
+      <ConfigSummary model={model} />
       <CompanyContextSavedDialog open={model.showSaveCelebration} onOpenChange={model.setShowSaveCelebration} returnFocusRef={inputRef} />
     </div>
   );
@@ -36,56 +42,82 @@ function ConfigSummary({ model }: { model: ConfigModel }) {
   const [expanded, setExpanded] = useState(false);
   const summaryId = useId();
   return (
-    <section aria-label="Resumo" className="order-2 min-h-0 min-w-0 rounded-lg border bg-card p-5 lg:order-1 lg:flex lg:flex-col lg:pb-5">
-      <h2 className="hidden font-heading text-3xl font-semibold lg:block">Resumo</h2>
-      <button aria-controls={summaryId} aria-expanded={expanded} className="flex w-full items-center justify-between gap-3 text-left font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden" onClick={() => setExpanded(!expanded)} type="button">
-        Resumo
-        <ChevronDown className={cn("size-4 transition-transform", expanded && "rotate-180")} />
-      </button>
-      <div className={cn("mt-6 min-h-0 lg:flex lg:flex-1 lg:flex-col", !expanded && "hidden")} id={summaryId}>
-        <div aria-label="Informações da empresa" className="min-h-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:pr-4" role="region" tabIndex={0}>
-          <dl className="space-y-6">
-            {TENANT_CONFIG_SUMMARY_FIELDS.map((field) => (
-              <div key={field}>
-                <dt className="mb-2 text-xs font-medium text-muted-foreground">{TENANT_CONFIG_FIELD_LABELS[field]}</dt>
-                <dd className={cn("wrap-break-word text-base leading-7", model.draft[field] === null ? "text-muted-foreground" : "text-foreground")}>
-                  {formatTenantConfigValue(model.draft[field])}
-                </dd>
-              </div>
-            ))}
+    <Card variant="context-summary" role="region" aria-label="Resumo" className="min-h-0 min-w-0">
+      <CardHeader>
+        <CardTitle>
+          <h2 className="hidden lg:block">Resumo da empresa</h2>
+          <Button aria-label="Resumo" aria-controls={summaryId} aria-expanded={expanded} className="w-full justify-between lg:hidden" onClick={() => setExpanded(!expanded)} size="inline" type="button" variant="ghost">
+            Resumo da empresa<ChevronDown data-icon="inline-end" className={cn("transition-transform", expanded && "rotate-180")} />
+          </Button>
+        </CardTitle>
+        <CardDescription>O assistente organiza aqui o contexto da sua empresa.</CardDescription>
+      </CardHeader>
+      <div className={cn("min-h-0 flex-1 flex-col gap-6 lg:flex", expanded ? "flex" : "hidden")} id={summaryId}>
+        <CardContent aria-label="Informações da empresa" className="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset" role="region" tabIndex={0}>
+          <dl className="flex flex-col">
+            {TENANT_CONFIG_SUMMARY_FIELDS.map((field) => <ConfigSummaryField field={field} key={field} value={model.draft[field]} />)}
           </dl>
-          {model.hasChanges ? <p className="mt-4 text-sm text-muted-foreground">
-            {model.isComplete ? "Revise o resumo antes de salvar." : "Continue a conversa para completar os itens pendentes."}
-          </p> : null}
-        </div>
-        <Button className="mt-4 w-full shrink-0" disabled={!model.canSave} onClick={model.save} type="button">
-          {model.isSaving ? <LoaderCircle aria-hidden className="size-4 animate-spin" /> : null}
-          {COMPANY_CONTEXT_SAVE_LABEL}
-        </Button>
+        </CardContent>
+        <CardFooter>
+          <Button className="w-full shrink-0" disabled={!model.canSave} onClick={model.save} type="button">
+            {model.isSaving ? <LoaderCircle aria-hidden data-icon="inline-start" className="animate-spin" /> : null}
+            {COMPANY_CONTEXT_SAVE_LABEL}
+          </Button>
+          <p className="text-center text-xs text-muted-foreground">{model.isComplete ? "Revise as informações antes de salvar." : "Complete as informações na conversa para salvar."}</p>
+        </CardFooter>
       </div>
-    </section>
+    </Card>
+  );
+}
+
+function ConfigSummaryField({ field, value }: { field: keyof TenantConfigDraft; value: TenantConfigDraft[keyof TenantConfigDraft] }) {
+  const isComplete = value !== null;
+  const Icon = isComplete ? CheckCircle2 : Circle;
+  const label = TENANT_CONFIG_FIELD_LABELS[field];
+  return (
+    <div className="flex min-h-13 flex-col justify-center gap-2 border-b py-3 last:border-b-0">
+      <dt className="flex items-center gap-3 text-[13px] leading-[1.45] text-muted-foreground">
+        <Icon aria-label={`${isComplete ? "Preenchido" : "Pendente"}: ${label}`} role="img" className="size-3.5 shrink-0" /><span>{label}</span>
+      </dt>
+      <dd className={cn("pl-6.5 text-sm leading-relaxed wrap-break-word", !isComplete && "sr-only")}>{formatTenantConfigValue(value)}</dd>
+    </div>
   );
 }
 
 function ConfigConversation({ model, welcome, inputRef }: { model: ConfigModel; welcome: string; inputRef: AnswerRef }) {
+  const showIntroduction = model.messages.length === 0 && !model.isSending;
   return (
-    <section aria-label="Conversa sobre o contexto da empresa" className="order-1 flex h-[max(480px,68svh)] min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border bg-card lg:order-2 lg:h-full">
-      <h2 className="shrink-0 border-b px-5 py-3 text-sm font-medium">Preencha ou atualize as informações da sua empresa</h2>
-      <Conversation className="min-h-0" initial="instant" resize="instant" aria-label="Mensagens sobre o contexto da empresa">
-        <ConversationContent className="gap-5 p-5">
-          <div className="text-sm leading-6">{welcome}</div>
-          {model.messages.map((message, index) => (
-            <div className={cn("max-w-[92%] wrap-break-word text-sm leading-6", message.role === "user" ? "ml-auto rounded-md bg-primary px-4 py-3 whitespace-pre-wrap text-primary-foreground" : "mr-auto")} key={index}>
-              {message.role === "assistant" ? <MessageResponse>{message.content}</MessageResponse> : message.content}
-            </div>
-          ))}
-          {model.isSending ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle aria-hidden className="size-4 animate-spin" />Atualizando o resumo...</p> : null}
-        </ConversationContent>
-        <ConversationScrollButton aria-label="Ver mensagens mais recentes" />
-      </Conversation>
+    <Card variant="context-conversation" role="region" aria-label="Conversa sobre o contexto da empresa" className="h-[max(36rem,68svh)] min-h-0 min-w-0 lg:h-full">
+      <CardHeader className="shrink-0"><MessagesSquare aria-hidden className="size-4.5 text-muted-foreground" /><CardTitle><h2>Conversa guiada</h2></CardTitle></CardHeader>
+      <CardContent className="flex min-h-0 flex-1">
+        <Conversation className="min-h-0" initial="instant" resize="instant" aria-label="Mensagens sobre o contexto da empresa">
+          <ConversationContent className={cn("gap-5 p-5 lg:p-8", showIntroduction && "justify-center")}>
+            {showIntroduction ? <ConfigIntroduction welcome={welcome} /> : <ConfigMessage role="assistant" content={welcome} />}
+            {model.messages.map((message, index) => <ConfigMessage {...message} key={index} />)}
+            {model.isSending ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle aria-hidden className="size-4 animate-spin" />Atualizando o resumo...</p> : null}
+          </ConversationContent>
+          <ConversationScrollButton aria-label="Ver mensagens mais recentes" />
+        </Conversation>
+      </CardContent>
       <ConfigComposer model={model} inputRef={inputRef} />
-    </section>
+    </Card>
   );
+}
+
+function ConfigIntroduction({ welcome }: { welcome: string }) {
+  return <Empty variant="conversation"><EmptyHeader className="w-full">
+    <EmptyMedia><Image alt="" src="/illustrations/company-context-start.webp" width={256} height={192} className="h-auto w-40 object-contain sm:w-64" priority /></EmptyMedia>
+    <EmptyTitle><h3>{welcome}</h3></EmptyTitle>
+    <EmptyDescription>Conte com suas palavras. O resumo será montado ao lado.</EmptyDescription>
+  </EmptyHeader></Empty>;
+}
+
+function ConfigMessage({ role, content }: TenantConfigMessage) {
+  return <Message align={role === "user" ? "end" : "start"}><MessageContent>
+    <Bubble variant={role === "user" ? "default" : "ghost"}><BubbleContent className={cn(role === "user" && "whitespace-pre-wrap")}>
+      {role === "assistant" ? <MessageResponse>{content}</MessageResponse> : content}
+    </BubbleContent></Bubble>
+  </MessageContent></Message>;
 }
 
 function ConfigComposer({ model, inputRef }: { model: ConfigModel; inputRef: AnswerRef }) {
@@ -99,7 +131,7 @@ function ConfigComposer({ model, inputRef }: { model: ConfigModel; inputRef: Ans
   }, [model.isSending, inputRef]);
 
   return (
-    <div className="shrink-0 p-4">
+    <CardFooter className="shrink-0 flex-col items-stretch">
       {model.feedback.message ? (
         <div className="mb-3 text-sm text-muted-foreground" role={model.feedback.isError ? "alert" : "status"}>
           <p>{model.feedback.message}</p>
@@ -111,7 +143,7 @@ function ConfigComposer({ model, inputRef }: { model: ConfigModel; inputRef: Ans
           <PromptInputTextarea
             ref={inputRef}
             aria-label="Sua resposta"
-            className="min-h-20 px-3 pt-3 text-sm lg:max-h-[min(12rem,20dvh)]"
+            className="min-h-20 px-4 pt-3 text-sm lg:max-h-[min(12rem,20dvh)]"
             disabled={model.isPending}
             maxLength={TENANT_CONFIG_MAX_MESSAGE_LENGTH}
             onChange={(event) => model.setInput(event.target.value)}
@@ -120,9 +152,9 @@ function ConfigComposer({ model, inputRef }: { model: ConfigModel; inputRef: Ans
           />
         </PromptInputBody>
         <PromptInputFooter className="justify-end px-3 pb-3">
-          <PromptInputSubmit aria-label="Enviar resposta" disabled={!model.canSend} status={model.isSending ? "submitted" : "ready"} />
+          <PromptInputSubmit aria-label="Enviar resposta" className="size-9" disabled={!model.canSend} status={model.isSending ? "submitted" : "ready"}>{model.isSending ? null : <ArrowUp aria-hidden />}</PromptInputSubmit>
         </PromptInputFooter>
       </PromptInput>
-    </div>
+    </CardFooter>
   );
 }

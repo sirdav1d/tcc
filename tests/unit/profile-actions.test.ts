@@ -1,7 +1,10 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildSdrActor } from "./support/actors";
 
 const actor = buildSdrActor();
+const features = vi.hoisted(() => ({ personalAi: true }));
+vi.mock("@/constants/ai-usage", async (original) => ({ ...await original<typeof import("@/constants/ai-usage")>(), get PERSONAL_AI_PROVIDER_ENABLED() { return features.personalAi; } }));
+beforeEach(() => { features.personalAi = true; });
 
 describe("profile actions", () => {
   afterEach(() => {
@@ -13,6 +16,31 @@ describe("profile actions", () => {
     ]) vi.doUnmock(modulePath);
     vi.resetModules();
     vi.restoreAllMocks();
+  });
+
+  it("saves only a whitelisted avatar in the authenticated user metadata", async () => {
+    const mocks = mockProfileActions();
+    const { updateProfileAvatarAction } = await import("@/actions/profile");
+    expect((await updateProfileAvatarAction({ avatarId: "ana-martins" })).ok).toBe(true);
+    expect(mocks.updateUser).toHaveBeenCalledWith({ data: { avatar_id: "ana-martins" } });
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/", "layout");
+  });
+
+  it("rejects external avatar URLs and client-supplied identities", async () => {
+    const mocks = mockProfileActions();
+    const { updateProfileAvatarAction } = await import("@/actions/profile");
+    expect((await updateProfileAvatarAction({ avatarId: "https://external.test/photo.png" })).ok).toBe(false);
+    expect((await updateProfileAvatarAction({ avatarId: "ana-martins", userId: "other" })).ok).toBe(false);
+    expect(mocks.updateUser).not.toHaveBeenCalled();
+  });
+
+  it("prevents personal token-limit changes while user-provided providers are unavailable", async () => {
+    features.personalAi = false;
+    const mocks = mockProfileActions();
+    const { updateProfileTokenLimitAction } = await import("@/actions/profile");
+    expect((await updateProfileTokenLimitAction({ monthlyTokenLimit: 100 })).ok).toBe(false);
+    expect(mocks.updatePersonalAiTokenLimit).not.toHaveBeenCalled();
   });
 
   it("rejects client-supplied identity before updating the profile", async () => {

@@ -1,27 +1,26 @@
 import type { ReactNode } from "react";
+import { AnimatedPageTitle } from "@/components/layout/animated-page-title";
 
 type PageHeadingProps = {
-  eyebrow: string;
   title: string;
+  titleAccessory?: ReactNode;
   description?: string;
   actions?: ReactNode;
 };
 
 export function PageHeading({
-  eyebrow,
   title,
+  titleAccessory,
   description,
   actions,
 }: PageHeadingProps) {
   return (
-    <header className="flex flex-col justify-between gap-4 border-b border-border/80 pb-6 sm:flex-row sm:items-end">
-      <div className="flex max-w-2xl flex-col gap-3">
-        <p className="text-xs font-semibold tracking-[0.12em] text-muted-foreground uppercase">
-          {eyebrow}
-        </p>
-        <h1 className="font-heading text-3xl font-semibold text-foreground md:text-4xl">
-          {title}
-        </h1>
+    <header className="flex min-h-11 shrink-0 flex-wrap items-center justify-between gap-4">
+      <div className="flex min-w-0 max-w-2xl flex-col gap-2">
+        <div className="flex items-center gap-2.5">
+          <h1 aria-label={title} className="font-heading text-[32px] leading-[1.2] font-semibold"><AnimatedPageTitle title={title} /></h1>
+          {titleAccessory}
+        </div>
         {description ? (
           <p className="text-sm leading-6 text-muted-foreground">{description}</p>
         ) : null}

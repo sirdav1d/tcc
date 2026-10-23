@@ -42,13 +42,17 @@ function AvatarImage({
 
 function AvatarFallback({
   className,
+  variant = "default",
   ...props
-}: React.ComponentProps<typeof AvatarPrimitive.Fallback>) {
+}: React.ComponentProps<typeof AvatarPrimitive.Fallback> & {
+  variant?: "default" | "interactive"
+}) {
   return (
     <AvatarPrimitive.Fallback
       data-slot="avatar-fallback"
       className={cn(
         "flex size-full items-center justify-center rounded-full bg-muted text-sm text-muted-foreground group-data-[size=sm]/avatar:text-xs",
+        variant === "interactive" && "transition-colors duration-(--motion-fast) group-hover/button:bg-primary group-hover/button:text-primary-foreground",
         className
       )}
       {...props}

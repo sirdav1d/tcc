@@ -44,6 +44,20 @@ async function waitForComposerReady(input: HTMLTextAreaElement) {
 }
 
 describe("conversational configuration", () => {
+  it("replaces the introduction with conversation history and updates read-only field completion", async () => {
+    const { input, send } = renderForm();
+    expect(screen.getByRole("heading", { level: 3 })).toBeTruthy();
+    const summary = screen.getByRole("region", { name: "Resumo" });
+    expect(within(summary).queryByRole("textbox")).toBeNull();
+    expect(within(summary).getAllByRole("img", { name: /^Pendente:/ })).toHaveLength(6);
+    await sendComposerMessage(input, send, "Software de logística.");
+    expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+    expect(within(summary).queryAllByRole("img", { name: /^Pendente:/ })).toHaveLength(0);
+    expect(within(summary).getAllByRole("img", { name: /^Preenchido:/ })).toHaveLength(6);
+    expect(screen.getByText("Software de logística.")).toBeTruthy();
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
   it("celebrates only confirmed persistence, offers the training route and restores focus when dismissed", async () => {
     let finish!: () => void;
     mocks.save.mockImplementation(() => new Promise((resolve) => {

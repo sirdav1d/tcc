@@ -13,6 +13,7 @@ export function parseAnalyticsDateRange(input: URLSearchParams | Record<string, 
   if (period && (from || to)) throw new AnalyticsRangeError();
   if (period && !Object.hasOwn(ANALYTICS_PRESET_DAYS, period)) throw new AnalyticsRangeError();
   validateDate(from); validateDate(to);
+  const selectedPeriod = period || (!from && !to ? `${ANALYTICS_DEFAULT_DAYS}d` : undefined);
   const today = calendarDate(now);
   if (period || (!from && !to)) {
     const days = ANALYTICS_PRESET_DAYS[period as keyof typeof ANALYTICS_PRESET_DAYS] ?? ANALYTICS_DEFAULT_DAYS;
@@ -24,7 +25,7 @@ export function parseAnalyticsDateRange(input: URLSearchParams | Record<string, 
   const query = new URLSearchParams();
   if (from) query.set("from", from);
   query.set("to", to);
-  return { from: from ? calendarBoundary(from) : undefined,
+  return { period: selectedPeriod, from: from ? calendarBoundary(from) : undefined,
     toExclusive, fromDate: from || undefined, toDateInclusive: to,
     label: `${from ? "Desde " + from : "Histórico"} - Até ${to}`, query: query.toString() };
 }

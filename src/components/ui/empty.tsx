@@ -2,12 +2,14 @@ import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
 
-function Empty({ className, ...props }: React.ComponentProps<"div">) {
+function Empty({ className, variant = "default", ...props }: React.ComponentProps<"div"> & { variant?: "default" | "panel" | "conversation" }) {
   return (
     <div
       data-slot="empty"
       className={cn(
         "flex w-full min-w-0 flex-1 flex-col items-center justify-center gap-4 rounded-lg border-dashed p-6 text-center text-balance",
+        variant === "panel" && "gap-6 border border-solid bg-card p-4 sm:p-12 [&>[data-slot=empty-header]]:max-w-[480px] [&>[data-slot=empty-header]]:gap-3 [&_[data-slot=empty-icon]]:mb-0 [&_[data-slot=empty-title]]:text-2xl [&_[data-slot=empty-title]]:leading-tight [&_[data-slot=empty-title]]:font-semibold [&_[data-slot=empty-description]]:max-w-[315px] [&_[data-slot=empty-description]]:text-wrap",
+        variant === "conversation" && "p-0 [&>[data-slot=empty-header]]:max-w-none [&>[data-slot=empty-header]]:gap-4 [&_[data-slot=empty-icon]]:mb-0 [&_[data-slot=empty-title]]:text-xl sm:[&_[data-slot=empty-title]]:text-2xl [&_[data-slot=empty-title]]:leading-tight [&_[data-slot=empty-title]]:font-semibold [&_[data-slot=empty-description]]:text-wrap",
         className
       )}
       {...props}

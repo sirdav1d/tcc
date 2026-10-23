@@ -26,7 +26,7 @@ export function resolveAuthDestination(next: unknown, role: UserRole): string {
   const pathname = decodeURIComponent(new URL(candidate, "https://tcc.invalid").pathname);
   const sharedPaths = ["/sdr", "/perfil"];
   const allowedPaths = role === "admin"
-    ? [...sharedPaths, "/dashboard", "/contexto-da-empresa"]
+    ? [...sharedPaths, "/dashboard", "/contexto-da-empresa", "/vendedores"]
     : sharedPaths;
   const allowed = allowedPaths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
   return allowed ? candidate : fallback;

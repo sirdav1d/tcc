@@ -8,14 +8,33 @@ import {
   type ActionFailure,
 } from "@/lib/auth/action-guard";
 import { updatePersonalAiTokenLimit } from "@/lib/supabase/ai-usage-report";
+import { PERSONAL_AI_PROVIDER_ENABLED } from "@/constants/ai-usage";
 import { createServerSupabaseClient } from "@/lib/supabase/clients";
 import {
   profileNameSchema,
+  profileAvatarSchema,
   profilePasswordSchema,
   profileTokenLimitSchema,
 } from "@/lib/validation/profile";
 
 type ProfileActionResult = { ok: true } | ActionFailure;
+
+export async function updateProfileAvatarAction(input: unknown): Promise<ProfileActionResult> {
+  const parsed = profileAvatarSchema.safeParse(input);
+  if (!parsed.success) return actionValidationError(parsed.error);
+  try {
+    const actor = await requireActionActor("sdr");
+    if (!actor.demoMode) {
+      const client = await createServerSupabaseClient();
+      const { data, error } = await client.auth.updateUser({ data: { avatar_id: parsed.data.avatarId } });
+      if (error || !data.user) return { ok: false, error: "Não foi possível salvar seu avatar." };
+    }
+    revalidatePath("/", "layout");
+    return { ok: true };
+  } catch (error) {
+    return actionErrorResult(error, "Não foi possível salvar seu avatar.");
+  }
+}
 
 export async function updateProfileNameAction(input: unknown): Promise<ProfileActionResult> {
   const parsed = profileNameSchema.safeParse(input);
@@ -55,6 +74,7 @@ export async function updateProfilePasswordAction(input: unknown): Promise<Profi
 export async function updateProfileTokenLimitAction(input: unknown): Promise<ProfileActionResult> {
   const parsed = profileTokenLimitSchema.safeParse(input);
   if (!parsed.success) return actionValidationError(parsed.error);
+  if (!PERSONAL_AI_PROVIDER_ENABLED) return { ok: false, error: "O limite pessoal de IA está disponível apenas com um provedor próprio configurado." };
 
   try {
     const actor = await requireActionActor("sdr");

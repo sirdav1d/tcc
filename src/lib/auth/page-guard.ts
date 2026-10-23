@@ -7,8 +7,20 @@ import {
   AuthorizationError,
   getCurrentActor,
 } from "@/lib/auth/current-user";
-import { sanitizeNextPath } from "@/helpers/auth/paths";
+import { resolveAuthDestination, sanitizeNextPath } from "@/helpers/auth/paths";
 import type { UserRole } from "@/types/domain";
+
+export async function redirectAuthenticatedActor(): Promise<void> {
+  let actor: CurrentActor;
+  try {
+    actor = await getCurrentActor();
+  } catch (error) {
+    if (error instanceof AuthenticationRequiredError || error instanceof AuthConfigurationError) return;
+    throw error;
+  }
+
+  if (!actor.demoMode) redirect(resolveAuthDestination(undefined, actor.user.role));
+}
 
 export async function requirePageActor(
   role: UserRole,
@@ -35,9 +47,9 @@ export async function requirePageActor(
   }
 }
 
-export async function requirePrivateSession(): Promise<void> {
+export async function requirePrivateSession(): Promise<CurrentActor> {
   try {
-    await getCurrentActor();
+    return await getCurrentActor();
   } catch (error) {
     if (error instanceof AuthenticationRequiredError) {
       redirect("/auth?next=/dashboard");

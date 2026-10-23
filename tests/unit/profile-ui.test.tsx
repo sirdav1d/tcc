@@ -66,7 +66,7 @@ describe("profile UI", () => {
     fireEvent.change(screen.getByLabelText("Senha atual"), { target: { value: "old-password" } });
     fireEvent.change(screen.getByLabelText("Nova senha"), { target: { value: "new-password" } });
     fireEvent.change(screen.getByLabelText("Confirmar nova senha"), { target: { value: "new-password" } });
-    fireEvent.click(within(screen.getByRole("form", { name: "Senha" })).getByRole("button"));
+    fireEvent.click(within(screen.getByRole("form", { name: "Senha" })).getByRole("button", { name: "Alterar senha" }));
 
     await waitFor(() => expect(actions.password).toHaveBeenCalledWith({
       currentPassword: "old-password",
