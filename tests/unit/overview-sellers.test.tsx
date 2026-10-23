@@ -35,6 +35,7 @@ describe("overview seller interactions", () => {
     expect(names[0]).toContain("Vendedor 0");
     fireEvent.click(screen.getByRole("button", { name: "Ver desempenho de Vendedor 0" }));
     expect(screen.getByRole("dialog", { name: "Vendedor 0" })).toBeTruthy();
-    expect(within(screen.getByRole("dialog")).getAllByText("—")).toHaveLength(2);
+    expect(within(screen.getByRole("dialog")).getByRole("status")).toBeTruthy();
+    expect(within(screen.getByRole("dialog")).queryByText("Treinos avaliados", { selector: "dt" })).toBeNull();
   });
 });

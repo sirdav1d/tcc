@@ -22,6 +22,7 @@
     "check": "npm audit && npm run lint && npm run typecheck && npm run test:coverage && npm run fallow",
     "setup:local": "node scripts/setup-local-env.mjs",
     "supabase:seed-admin": "node scripts/supabase-seed-local-admin.mjs",
+    "supabase:seed-operation": "node scripts/supabase-seed-operation.mjs",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage.enabled --coverage.provider=v8 --coverage.reporter=text --coverage.reporter=json --coverage.reporter=json-summary",
     "typecheck": "tsc --noEmit"

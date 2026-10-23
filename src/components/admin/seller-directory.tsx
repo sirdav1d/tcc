@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import Image from "next/image";
+import sellersNotFound from "../../../public/illustrations/sellers-not-found.webp";
 import { Plus, Search } from "lucide-react";
 import { AnalyticsPeriodFilter } from "@/components/admin/analytics-period-filter";
 import { CreateSellerButton } from "@/components/admin/create-seller-button";
@@ -43,7 +44,14 @@ export function SellerDirectory({ sellers: initialSellers, range }: { sellers: S
         <Select value={query.stage} onValueChange={(stage) => changeQuery({ stage })}><SelectTrigger variant="filter" aria-label="Filtrar por etapa" className="w-full sm:w-45"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="all">Todas as etapas</SelectItem>{Object.keys(LEVELS).map((level) => <SelectItem key={level} value={level}>N{level} · {sellerStage(Number(level))}</SelectItem>)}</SelectGroup></SelectContent></Select>
         <Select value={query.sort} onValueChange={(sort: SellerSort) => changeQuery({ sort })}><SelectTrigger variant="filter" aria-label="Ordenar vendedores" className="w-full sm:ml-auto sm:w-38"><SelectValue /></SelectTrigger><SelectContent><SelectGroup><SelectItem value="active">Mais ativos</SelectItem><SelectItem value="recent">Mais recentes</SelectItem><SelectItem value="name">Nome</SelectItem></SelectGroup></SelectContent></Select>
       </div></CardHeader>
-      <CardContent>{results.total > 0 ? <SellersTable sellers={results.items} onAction={open} /> : <Empty className="min-h-60"><EmptyHeader><EmptyTitle>Nenhum vendedor encontrado</EmptyTitle><EmptyDescription>Tente outro nome ou selecione outra etapa.</EmptyDescription></EmptyHeader><EmptyContent><Button variant="outline" onClick={() => setQuery({ search: "", stage: "all", sort: "active", page: 1 })}>Limpar filtros</Button></EmptyContent></Empty>}</CardContent>
+      <CardContent>{results.total > 0 ? <SellersTable sellers={results.items} onAction={open} /> : <Empty variant="conversation" className="min-h-80 py-6">
+        <EmptyHeader>
+          <EmptyMedia><Image src={sellersNotFound} alt="" width={192} height={144} sizes="192px" loading="eager" /></EmptyMedia>
+          <EmptyTitle><h2>Nenhum vendedor encontrado</h2></EmptyTitle>
+          <EmptyDescription>Tente outro nome ou selecione outra etapa.</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent><Button variant="outline" onClick={() => setQuery({ search: "", stage: "all", sort: "active", page: 1 })}>Limpar filtros</Button></EmptyContent>
+      </Empty>}</CardContent>
       {results.total > 0 && <CardFooter className="flex-wrap justify-between gap-4"><p aria-live="polite" className="text-xs text-muted-foreground">{results.start + 1}–{results.start + results.items.length} de {results.total} vendedores</p><SellerPagination page={results.page} lastPage={results.lastPage} onPageChange={(page) => setQuery((current) => ({ ...current, page }))} /></CardFooter>}
     </Card>}
     <SellerDialogs state={dialog} sellers={sellers} range={range} onChange={setDialog} onSellersChange={setSellers} onNotice={setNotice} focusTarget={focusTarget} />

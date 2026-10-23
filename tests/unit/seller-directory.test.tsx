@@ -12,6 +12,22 @@ const seller: Seller = { id: "00000000-0000-4000-8000-000000000001", name: "Ana 
 
 beforeEach(() => { vi.clearAllMocks(); vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} }); });
 
+it.each([0, 4])("shows the appropriate performance state for %s training attempts", async (attempts) => {
+  render(<SellerDirectory sellers={[{ ...seller, attempts, patience: 0, winRate: 0 }]} range={range} />);
+  fireEvent.keyDown(screen.getByRole("button", { name: "Ações de Ana Martins" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Ver vendedor" }));
+  const dialog = within(await screen.findByRole("dialog"));
+  if (attempts === 0) {
+    expect(dialog.getByRole("status")).toBeTruthy();
+    expect(dialog.queryByText("Treinos", { selector: "dt" })).toBeNull();
+  } else {
+    expect(dialog.queryByRole("status")).toBeNull();
+    expect(dialog.getByText("Treinos", { selector: "dt" }).nextElementSibling?.textContent).toBe("4");
+    expect(dialog.getAllByText("0%", { selector: "dd" })).toHaveLength(2);
+  }
+  expect(dialog.getByRole("button", { name: "Editar vendedor" })).toBeTruthy();
+});
+
 it("opens creation from an empty directory and keeps the submitted data when registration fails", async () => {
   mocks.create.mockResolvedValue({ ok: false, error: "Convite não enviado.", fieldErrors: { email: "Endereço indisponível." } });
   render(<SellerDirectory sellers={[]} range={range} />);

@@ -33,6 +33,35 @@ Supabase configurado, rotas privadas e APIs protegidas exigem uma sessão válid
 do Supabase Auth. Não existe fallback silencioso para o usuário demo em
 produção.
 
+### Popular uma operação de demonstração
+
+Com as migrations aplicadas e a chave de servidor configurada, informe o UUID
+da empresa que receberá os dados. Primeiro confira o plano; depois aplique:
+
+```bash
+nvm use
+npm run supabase:seed-operation -- --tenant <uuid-da-empresa>
+npm run supabase:seed-operation -- --tenant <uuid-da-empresa> --apply
+```
+
+O seed preenche as vagas disponíveis até cinco vendedores, além do gestor,
+com perfis em estágios diferentes e até 180 treinos distribuídos em 84 dias.
+Inclui vitórias, derrotas, CRM, avaliações e telemetria para os indicadores.
+Contas e dados existentes são preservados; não são enviados convites nem
+gerados gastos ou consumo de IA. As contas fictícias não têm senha e usam
+e-mails do domínio reservado `seed.cernify.example`.
+
+As reexecuções completam registros pendentes sem duplicar ou atualizar os
+anteriores. A data final padrão é ontem, no fuso `America/Sao_Paulo`; use
+`--date YYYY-MM-DD` na primeira execução para fixar outra data histórica.
+Depois, a data original é reutilizada. O script lê `.env`, `.env.local`,
+`ENV_FILE` e variáveis do processo pela mesma resolução dos scripts locais.
+
+Os dados são sintéticos e entram nos indicadores dessa empresa. São
+identificados por `cernify-operation-v1` em `app_metadata.cernify_seed_id`
+das contas, `simulation_sessions.attempt_seed`, `simulation_turns.evaluation.seedId`
+e `telemetry_xapi.xapi_statement.result.extensions.seedId`.
+
 ## Dependências
 
 As dependências são fixadas em versões exatas e o `package-lock.json` deve ser

@@ -5,6 +5,7 @@ import { Trash2 } from "lucide-react";
 import { removeSellerAction } from "@/actions/sellers";
 import { SellerForm } from "@/components/admin/seller-form";
 import { SellerAvatar } from "@/components/admin/sellers-table";
+import { SellerPerformanceEmpty } from "@/components/admin/seller-performance-empty";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogMedia, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
@@ -43,7 +44,7 @@ function SellerDetails({ seller, range, onClose, onEdit }: { seller: Seller; ran
     <DialogHeader><DialogTitle>Dados do vendedor</DialogTitle><DialogDescription className="sr-only">Dados cadastrais e desempenho no período selecionado.</DialogDescription></DialogHeader>
     <div className="flex min-w-0 items-center gap-4"><SellerAvatar seller={seller} size="detail" /><div className="flex min-w-0 flex-col gap-1.5"><h3 className="font-heading text-lg font-semibold">{seller.name}</h3><p className="text-[13px] break-all text-muted-foreground">{seller.email}</p><Badge variant="stage" className="w-fit">Vendedor</Badge></div></div>
     <Separator />
-    <div className="flex flex-col gap-4"><div className="flex flex-col gap-1"><h3 className="font-medium">Desempenho no período</h3><p className="text-xs text-muted-foreground">{analyticsPeriodLabel(range)}</p></div><dl className="grid grid-cols-3 gap-4">{[["Treinos", seller.attempts], ["Paciência", sellerPercent(seller.patience)], ["Vitórias", sellerPercent(seller.winRate)]].map(([label, value]) => <div className="flex flex-col gap-2" key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="font-heading text-[28px] leading-tight font-semibold">{value}</dd></div>)}</dl></div>
+    <div className="flex flex-col gap-4"><div className="flex flex-col gap-1"><h3 className="font-medium">Desempenho no período</h3><p className="text-xs text-muted-foreground">{analyticsPeriodLabel(range)}</p></div>{seller.attempts === 0 ? <SellerPerformanceEmpty /> : <dl className="grid grid-cols-3 gap-4">{[["Treinos", seller.attempts], ["Paciência", sellerPercent(seller.patience)], ["Vitórias", sellerPercent(seller.winRate)]].map(([label, value]) => <div className="flex flex-col gap-2" key={label}><dt className="text-xs text-muted-foreground">{label}</dt><dd className="font-heading text-[28px] leading-tight font-semibold">{value}</dd></div>)}</dl>}</div>
     <dl className="flex flex-col gap-4"><div className="flex justify-between gap-4"><dt className="text-xs text-muted-foreground">Etapa atual</dt><dd className="text-right text-[13px]">N{seller.currentLevel} · {sellerStage(seller.currentLevel)}</dd></div><div className="flex justify-between gap-4"><dt className="text-xs text-muted-foreground">Último treino</dt><dd className="text-right text-[13px]">{sellerLastTraining(seller.lastTrainingAt)}</dd></div></dl>
     <DialogFooter><Button data-action="cancel" variant="outline" onClick={onClose}>Fechar</Button><Button onClick={onEdit}>Editar vendedor</Button></DialogFooter>
   </>;

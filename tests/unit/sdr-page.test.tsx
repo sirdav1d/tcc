@@ -56,8 +56,10 @@ describe("SDR page level zero shell", () => {
     mocks.getActiveAttempt.mockResolvedValue(null);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     cleanup();
+    // Radix restores focus on the next timer tick; finish before jsdom teardown.
+    await new Promise((resolve) => setTimeout(resolve, 0));
     Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
     vi.unstubAllGlobals();
   });

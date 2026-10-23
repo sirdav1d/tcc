@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { OVERVIEW_SELLERS_PAGE_SIZE } from "@/constants/overview";
 import { SellerPagination } from "@/components/admin/seller-pagination";
+import { SellerPerformanceEmpty } from "@/components/admin/seller-performance-empty";
 import { sellerInitials as initials, sellerLastTraining as lastTraining, sellerPercent as percent, sellerStage as stage } from "@/helpers/sellers";
 import type { OverviewSeller } from "@/types/overview";
 
@@ -58,7 +59,7 @@ function SellerRow({ seller }: { seller: OverviewSeller }) {
     <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{lastTraining(seller.lastTrainingAt)}</TableCell>
     <TableCell><Dialog><DialogTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Ver desempenho de ${seller.name}`}><ChevronRight /></Button></DialogTrigger><DialogContent>
       <DialogHeader><DialogTitle>{seller.name}</DialogTitle><DialogDescription>Nível {seller.currentLevel} · {stage(seller.currentLevel)}. Resultados no período selecionado.</DialogDescription></DialogHeader>
-      <dl className="grid grid-cols-2 gap-6"><div><dt className="text-sm text-muted-foreground">Treinos avaliados</dt><dd className="font-heading text-2xl font-semibold">{seller.attempts}</dd></div><div><dt className="text-sm text-muted-foreground">Retenção de paciência</dt><dd className="font-heading text-2xl font-semibold">{percent(seller.patience)}</dd></div><div><dt className="text-sm text-muted-foreground">Vitórias</dt><dd className="font-heading text-2xl font-semibold">{percent(seller.winRate)}</dd></div><div><dt className="text-sm text-muted-foreground">Último treino</dt><dd>{lastTraining(seller.lastTrainingAt)}</dd></div></dl>
+      {seller.attempts === 0 ? <SellerPerformanceEmpty /> : <dl className="grid grid-cols-2 gap-6"><div><dt className="text-sm text-muted-foreground">Treinos avaliados</dt><dd className="font-heading text-2xl font-semibold">{seller.attempts}</dd></div><div><dt className="text-sm text-muted-foreground">Retenção de paciência</dt><dd className="font-heading text-2xl font-semibold">{percent(seller.patience)}</dd></div><div><dt className="text-sm text-muted-foreground">Vitórias</dt><dd className="font-heading text-2xl font-semibold">{percent(seller.winRate)}</dd></div><div><dt className="text-sm text-muted-foreground">Último treino</dt><dd>{lastTraining(seller.lastTrainingAt)}</dd></div></dl>}
     </DialogContent></Dialog></TableCell>
   </TableRow>;
 }
