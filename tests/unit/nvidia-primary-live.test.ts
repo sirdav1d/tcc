@@ -109,7 +109,6 @@ describe.skipIf(!enabled)("NVIDIA primary (opt-in; consumes provider quota)", ()
     expect(result.usageAccounted).toBe(true);
     expect(result.totalTokens).toBeGreaterThan(0);
     expect(partials.length).toBeGreaterThan(0);
-    expect(result.currentPatience).toBe(deterministic.currentPatience);
     expect(result.levelCompleted).toBe(deterministic.levelCompleted);
   }, 45000);
 });

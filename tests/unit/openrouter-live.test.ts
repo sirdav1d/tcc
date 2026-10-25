@@ -21,7 +21,6 @@ it.skipIf(process.env.RUN_OPENROUTER_LIVE !== "true")(
       sessionId: crypto.randomUUID(),
       levelId: 1,
       phase: "simulation",
-      currentPatience: 100,
       message: "Como funciona a operação comercial de vocês e quantos SDRs trabalham na equipe hoje?",
       journey: { ...createInitialJourney(demoUsers[1].id), currentLevel: 1, phase: "simulation" },
     }, {

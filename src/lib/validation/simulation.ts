@@ -89,9 +89,13 @@ export const attemptViewSchema = z.object({
   id: z.string().uuid(), levelId: z.number().int().min(1).max(5),
   phase: z.enum(["simulation", "boss"]), status: z.enum(["active", "completed", "game_over", "abandoned"]),
   stateVersion: z.number().int().nonnegative(), crmVersion: z.number().int().nonnegative(),
-  patience: z.number().min(0).max(100), crm: crmStateSchema.required().strict(),
+  crm: crmStateSchema.required().strict(),
   messages: z.array(z.object({ id: z.string(), role: z.enum(["user", "assistant"]), content: z.string() }).strict()),
   serverNow: z.string().datetime({ offset: true }), activeElapsedMs: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER), clockPaused: z.boolean(),
+  bossTimeLimitMs: z.number().int().positive(),
+  terminationReason: z.enum(["time_expired", "prompt_injection"]).nullable(),
+  lead: z.object({ name: z.string(), role: z.string(), disc: z.enum(["D", "I", "S", "C"]).nullable() }).strict().nullable(),
+  observedCriteria: z.array(z.string()),
 }).strict();
 
 export const simulationTurnRejectionSchema = z.object({
@@ -101,10 +105,10 @@ export const simulationTurnRejectionSchema = z.object({
 
 export const simulationEvaluationSchema = z.object({
   ruleVersion: z.enum(["pedagogy-v2", "attempt-v2-unconfigured"]).optional(), failureCodes: z.array(z.string()).optional(), evidenceIds: z.array(z.string()).optional(),
-  leadReplyText: z.string(), patienceDelta: z.number(), currentPatience: z.number().min(0).max(100),
+  leadReplyText: z.string(),
   techniqueIdentified: z.enum(["triagem", "investigacao_de_dor", "acolhimento_de_objecao", "qualificacao_avancada", "fechamento", "prompt_injection", "superficial", "produto_antes_da_dor"]), feedback: z.string(), gameOver: z.boolean(), levelCompleted: z.boolean(),
   bossUnlocked: z.boolean(), recoveryWinsNeeded: z.number().int().nonnegative(), telemetryVerbs: z.array(z.string()),
-  promptInjectionDetected: z.boolean(), ttfbMs: z.number().nonnegative().nullable().optional(),
+  promptInjectionDetected: z.boolean(), terminationReason: z.literal("prompt_injection").optional(), ttfbMs: z.number().nonnegative().nullable().optional(),
   modelLatencyMs: z.number().nonnegative().optional(), modelUsed: z.string().optional(), usageAccounted: z.boolean().optional(),
   promptTokens: z.number().int().nonnegative().optional(), completionTokens: z.number().int().nonnegative().optional(),
   totalTokens: z.number().int().nonnegative().optional(), estimatedCostUsd: z.number().nonnegative().optional(),

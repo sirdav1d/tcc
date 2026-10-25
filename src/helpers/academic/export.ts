@@ -14,8 +14,8 @@ const CSV_COLUMNS = [
   "success",
   "score",
   "technique",
-  "patience",
-  "patience_delta",
+  "message_count",
+  "active_elapsed_ms",
   "ai_provider",
   "ai_model",
   "prompt_tokens",
@@ -29,6 +29,7 @@ const CSV_COLUMNS = [
   "attempt_seed",
   "persona_name",
   "persona_mood",
+  "persona_disc",
   "boss_title",
   "created_at",
   "source_id",
@@ -75,7 +76,7 @@ export function academicEvidenceToCsv(input: AcademicEvidenceExport) {
         user_id: session.userId,
         level_id: session.levelId,
         phase: session.phase,
-        patience: session.patienceCurrent,
+        active_elapsed_ms: session.activeElapsedMs,
         success: session.status === "completed",
         attempt_seed: session.attemptSeed ?? "",
         ...flattenPersonaContext(session.personaContext),
@@ -138,8 +139,8 @@ function flattenTelemetryRecord(record: TelemetryRecord) {
     success: definedOr(result.success, ""),
     score: definedOr(score.scaled, definedOr(score.raw, "")),
     technique: stringExtension(extensions.technique),
-    patience: numberExtension(extensions.patience),
-    patience_delta: numberExtension(extensions.patienceDelta),
+    message_count: numberExtension(extensions.messageCount),
+    active_elapsed_ms: numberExtension(extensions.activeElapsedMs),
     prompt_tokens: numberExtension(extensions.promptTokens),
     completion_tokens: numberExtension(extensions.completionTokens),
     total_tokens: numberExtension(extensions.totalTokens),
@@ -151,6 +152,7 @@ function flattenTelemetryRecord(record: TelemetryRecord) {
     attempt_seed: stringExtension(extensions.attemptSeed),
     persona_name: stringExtension(extensions.persona),
     persona_mood: stringExtension(extensions.personaMood),
+    persona_disc: stringExtension(extensions.personaDisc),
     boss_title: stringExtension(extensions.bossTitle),
     created_at: definedOr(statement.timestamp, record.createdAt),
   };
@@ -159,7 +161,7 @@ function flattenTelemetryRecord(record: TelemetryRecord) {
 function flattenPersonaContext(value: unknown) {
   const context = value as {
     attemptSeed?: unknown;
-    persona?: { name?: unknown; mood?: unknown };
+    persona?: { name?: unknown; mood?: unknown; disc?: unknown };
     bossContext?: { title?: unknown };
   };
 
@@ -171,6 +173,7 @@ function flattenPersonaContext(value: unknown) {
     attempt_seed: stringExtension(context.attemptSeed),
     persona_name: stringExtension(context.persona?.name),
     persona_mood: stringExtension(context.persona?.mood),
+    persona_disc: stringExtension(context.persona?.disc),
     boss_title: stringExtension(context.bossContext?.title),
   };
 }

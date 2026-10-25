@@ -23,7 +23,7 @@ export async function getOverviewForActor(actor: CurrentActor, range: AnalyticsD
       .order("user_id").range(from, to).returns<Array<{ user_id: string; current_level: number }>>()),
     readPages<OverviewSessionSource>((from, to) => {
       let query = client.from("simulation_sessions")
-        .select("id, user_id, level_id, status, patience_current, completed_at")
+        .select("id, user_id, level_id, status, active_elapsed_ms, completed_at")
         .eq("tenant_id", actor.tenant.id).eq("schema_version", 2)
         .in("phase", ["simulation", "boss"]).in("status", ["completed", "game_over"])
         .lt("completed_at", range.toExclusive!);
@@ -45,7 +45,7 @@ async function readAssessments(actor: CurrentActor, sessions: OverviewSessionSou
   for (let offset = 0; offset < sessions.length; offset += OVERVIEW_SESSION_BATCH_SIZE) {
     const ids = sessions.slice(offset, offset + OVERVIEW_SESSION_BATCH_SIZE).map((session) => session.id);
     const turns = await readPages<OverviewAssessmentSource>((from, to) => client.from("simulation_turns")
-      .select("session_id, evaluation").eq("tenant_id", actor.tenant.id).in("session_id", ids)
+      .select("session_id, ordinal, evaluation").eq("tenant_id", actor.tenant.id).in("session_id", ids)
       .eq("status", "committed").eq("rule_version", PEDAGOGY_RULE_VERSION)
       .order("id").range(from, to).returns<OverviewAssessmentSource[]>());
     rows.push(...turns);

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { applyOperationSeed, assertSeedAccount, resolveSeedDate } from "../../scripts/operation-seed-store.mjs";
+import { applyOperationSeed, assertSeedAccount, resetOperationSeed, resolveSeedDate } from "../../scripts/operation-seed-store.mjs";
 import { OPERATION_SEED_ID, operationSeedSellers } from "../../scripts/operation-seed-data.mjs";
 
 const tenant = "d0631f14-fd54-47d5-8829-6e2cc11da88f";
@@ -46,6 +46,17 @@ describe("operation seed persistence", () => {
     await applyOperationSeed(client, { ...plan, newSellers: [], missing: { journeys: [], sessions: [], turns: [], telemetry: [] } });
     expect(writes).toEqual([]);
     expect(createUser).toHaveBeenCalledTimes(1);
+  });
+
+  it("resets only the seed accounts that already exist", async () => {
+    const [existing, pending] = operationSeedSellers(tenant);
+    const deleteUser = vi.fn(async () => ({ data: {}, error: null }));
+    const plan = { sellers: [existing, pending], newSellers: [pending] };
+    await expect(resetOperationSeed({ auth: { admin: { deleteUser } } }, plan)).resolves.toEqual([existing]);
+    expect(deleteUser).toHaveBeenCalledTimes(1);
+    expect(deleteUser).toHaveBeenCalledWith(existing.id);
+    const failing = { auth: { admin: { deleteUser: async () => ({ data: null, error: { message: "denied" } }) } } };
+    await expect(resetOperationSeed(failing, plan)).rejects.toThrow("denied");
   });
 
   it("stops before writing training if Auth provisions a profile in the wrong tenant", async () => {

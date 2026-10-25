@@ -1,13 +1,19 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { BossCountdown } from "@/components/simulation/boss-countdown";
 import { SimulationChat } from "@/components/simulation/simulation-chat";
 import { SimulationCrm } from "@/components/simulation/simulation-crm";
+import { BOSS_TIME_ANNOUNCEMENTS_MS } from "@/constants/game";
 import { LEVELS } from "@/constants/levels";
+import { LEVEL_ZERO_CARD_LABELS } from "@/constants/level-zero";
 import { buildCrmState } from "./support/simulation";
+
+const BOSS_DURATION_MS = 480_000;
+const lead = { name: "Carolina Ribeiro", role: "Diretora financeira", disc: null };
 
 function chatModel() {
   return { bossLocked: false, feedback: "Investigue a prioridade", input: "Qual é o impacto?", isBusy: false, isStreaming: false,
-    level: LEVELS[4], phase: "simulation" as const, patience: 70,
+    level: LEVELS[4], phase: "simulation" as const, remainingMs: null as number | null, lead: null as typeof lead | null,
     messages: [{ id: "lead", role: "assistant" as const, content: "Precisamos de continuidade" }, { id: "sdr", role: "user" as const, content: "Quem aprova?" }],
     streamState: { status: "idle" as const }, onCancel: vi.fn(), onInputChange: vi.fn(), onSubmit: vi.fn(), onSynchronize: vi.fn(), onRestart: vi.fn(), onReview: vi.fn() };
 }
@@ -20,9 +26,50 @@ describe("simulator conversation surfaces", () => {
     expect(transcript.textContent).toContain("Precisamos de continuidade");
     expect(transcript.textContent).toContain("Quem aprova?");
     expect(transcript.textContent).not.toContain(model.feedback);
-    expect(screen.getByRole("progressbar", { name: "Paciência do lead" }).getAttribute("aria-valuenow")).toBe("70");
     fireEvent.keyDown(screen.getByLabelText("Mensagem ao lead"), { key: "Enter", ctrlKey: true });
     expect(model.onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a countdown timer only during the boss phase", () => {
+    const simulation = render(<SimulationChat model={chatModel()} />);
+    expect(screen.queryByRole("timer")).toBeNull();
+    simulation.unmount();
+    render(<SimulationChat model={{ ...chatModel(), phase: "boss", remainingMs: BOSS_DURATION_MS }} />);
+    expect(screen.getByRole("timer")).toBeTruthy();
+  });
+
+  it("announces remaining time only at the configured thresholds", () => {
+    const [firstThreshold] = BOSS_TIME_ANNOUNCEMENTS_MS;
+    const { rerender } = render(<BossCountdown remainingMs={firstThreshold + 5_000} />);
+    const region = screen.getByRole("status");
+    expect(region.getAttribute("aria-live")).toBe("polite");
+    expect(region.textContent).toBe("");
+    expect(region.contains(screen.getByRole("timer"))).toBe(false);
+    let previous = "";
+    for (const threshold of BOSS_TIME_ANNOUNCEMENTS_MS) {
+      rerender(<BossCountdown remainingMs={threshold} />);
+      const announced = region.textContent;
+      expect(announced).not.toBe("");
+      expect(announced).not.toBe(previous);
+      rerender(<BossCountdown remainingMs={threshold - 1_000} />);
+      expect(region.textContent).toBe(announced);
+      previous = announced;
+    }
+  });
+
+  it.each(["simulation", "boss"] as const)("shows the lead name and role after the introduction (%s)", (phase) => {
+    const model = { ...chatModel(), phase, remainingMs: phase === "boss" ? BOSS_DURATION_MS : null };
+    const { rerender } = render(<SimulationChat model={model} />);
+    const conversation = screen.getByLabelText("Conversa simulada");
+    expect(conversation.textContent).not.toContain(lead.name);
+    rerender(<SimulationChat model={{ ...model, lead }} />);
+    expect(conversation.textContent).toContain(lead.name);
+    expect(conversation.textContent).toContain(lead.role);
+  });
+
+  it("keeps the lead DiSC profile out of the conversation", () => {
+    render(<SimulationChat model={{ ...chatModel(), lead: { ...lead, disc: "D" } }} />);
+    expect(screen.getByLabelText("Conversa simulada").textContent).not.toContain(LEVEL_ZERO_CARD_LABELS["disc-d"].title);
   });
 
   it("offers cancellation while streaming without disabling the message draft", () => {

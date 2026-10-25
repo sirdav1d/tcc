@@ -122,7 +122,6 @@ export type SimulationInput = {
   sessionId: string;
   message: string;
   history?: SimulationHistoryMessage[];
-  currentPatience?: number;
   crmState?: Partial<CrmState>;
 };
 
@@ -131,8 +130,6 @@ export type SimulationEvaluation = {
   failureCodes?: string[];
   evidenceIds?: string[];
   leadReplyText: string;
-  patienceDelta: number;
-  currentPatience: number;
   techniqueIdentified: SalesTechnique;
   feedback: string;
   gameOver: boolean;
@@ -141,6 +138,7 @@ export type SimulationEvaluation = {
   recoveryWinsNeeded: number;
   telemetryVerbs: string[];
   promptInjectionDetected: boolean;
+  terminationReason?: "prompt_injection";
   ttfbMs?: number | null;
   modelLatencyMs?: number;
   modelUsed?: string;
@@ -164,16 +162,16 @@ export type TelemetryRecord = {
 
 export type AnalyticsSnapshot = {
   activeSdrs: number;
-  averagePatienceRetention: number | null;
+  averageMessagesToComplete: number | null;
+  averageActiveMsToComplete: number | null;
   bossWinRate: number | null;
   aiTokensUsed: number;
   averageCostPerSession: number | null;
   ttfbP95Ms: number | null;
   gaps: Array<{ label: string; value: number; code?: string; numerator?: number; denominator?: number }>;
   progressByLevel: Array<{ level: string; completed: number; inProgress: number }>;
-  patienceTrend: Array<{ day: string; average: number | null; samples?: number }>;
   coverage?: { legacySessions: number; v2Sessions: number; assessedV2Sessions: number };
-  denominators?: { patienceSamples: number; bossAttempts: number; usageAttempts: number; unknownCostAttempts: number };
+  denominators?: { bossAttempts: number; usageAttempts: number; unknownCostAttempts: number };
   range?: { fromDate: string; toDateInclusive: string };
   progressBasis?: "current-journey-at-snapshot";
 };

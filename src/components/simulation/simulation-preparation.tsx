@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Check, Clock3, RotateCcw, Target } from "lucide-react";
+import { ArrowRight, Check, Clock3, ListChecks, RotateCcw, Target } from "lucide-react";
 import type { ReactNode } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -68,9 +68,9 @@ function PreflightRules({ level, journey }: { level: LevelDefinition; journey: U
   return <>
     <PreflightGuidance icon={Target} title="Mantenha o foco do nível" description={boss ? level.boss?.successSignal ?? level.focus : level.focus} />
     <Separator />
-    <PreflightGuidance icon={Clock3} title="Observe a paciência" description={boss && level.id === 5
-      ? "Neste desafio, a paciência diminui com o tempo ativo. Priorize perguntas objetivas."
-      : "Conduza a conversa com perguntas objetivas e acompanhe a paciência do lead."} />
+    <PreflightGuidance icon={boss ? Clock3 : ListChecks} title={boss ? "Acompanhe o tempo" : "Cumpra os critérios"} description={boss
+      ? "O desafio tem tempo limite de conversa ativa. O contador aparece no topo do chat e pausa enquanto o lead responde."
+      : "Conduza a conversa com perguntas objetivas até cumprir os critérios do nível."} />
     <Separator />
     <PreflightGuidance icon={RotateCcw} title={boss ? "Você pode voltar a tentar" : "Pratique antes do desafio"} description={boss
       ? "Se o desafio terminar sem sucesso, duas vitórias consecutivas em simulações liberam uma nova tentativa."

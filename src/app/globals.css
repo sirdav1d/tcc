@@ -214,6 +214,7 @@
     --accent-foreground: #ffffff;
     --border: #484848;
     --ring: #f1ba35;
+    --warning: #f1ba35;
     background: var(--surface-strong);
     color: var(--foreground);
   }

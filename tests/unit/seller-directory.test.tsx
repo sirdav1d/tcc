@@ -8,12 +8,12 @@ const mocks = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn(), remove: vi.f
 vi.mock("@/actions/sellers", () => ({ createSellerAction: mocks.create, updateSellerAction: mocks.update, removeSellerAction: mocks.remove }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 const range = parseAnalyticsDateRange({}, new Date("2026-10-22T12:00:00Z"));
-const seller: Seller = { id: "00000000-0000-4000-8000-000000000001", name: "Ana Martins", email: "ana@example.test", currentLevel: 2, attempts: 4, patience: 75, winRate: 50, lastTrainingAt: null };
+const seller: Seller = { id: "00000000-0000-4000-8000-000000000001", name: "Ana Martins", email: "ana@example.test", currentLevel: 2, attempts: 4, averageMessages: 6, averageActiveMs: 90000, winRate: 50, lastTrainingAt: null };
 
 beforeEach(() => { vi.clearAllMocks(); vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} }); });
 
 it.each([0, 4])("shows the appropriate performance state for %s training attempts", async (attempts) => {
-  render(<SellerDirectory sellers={[{ ...seller, attempts, patience: 0, winRate: 0 }]} range={range} />);
+  render(<SellerDirectory sellers={[{ ...seller, attempts, winRate: 0 }]} range={range} />);
   fireEvent.keyDown(screen.getByRole("button", { name: "Ações de Ana Martins" }), { key: "Enter" });
   fireEvent.click(await screen.findByRole("menuitem", { name: "Ver vendedor" }));
   const dialog = within(await screen.findByRole("dialog"));
@@ -23,7 +23,8 @@ it.each([0, 4])("shows the appropriate performance state for %s training attempt
   } else {
     expect(dialog.queryByRole("status")).toBeNull();
     expect(dialog.getByText("Treinos", { selector: "dt" }).nextElementSibling?.textContent).toBe("4");
-    expect(dialog.getAllByText("0%", { selector: "dd" })).toHaveLength(2);
+    expect(dialog.getAllByText("0%", { selector: "dd" })).toHaveLength(1);
+    expect(dialog.getByText("6", { selector: "dd" })).toBeTruthy();
   }
   expect(dialog.getByRole("button", { name: "Editar vendedor" })).toBeTruthy();
 });

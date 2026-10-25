@@ -28,7 +28,7 @@ export type AnalyticsSources = {
     levelId: number;
     phase: string;
     status: string;
-    patienceCurrent: number;
+    activeElapsedMs: number;
     attemptSeed?: string | null;
     personaContext?: unknown;
     completedAt: string | null;
@@ -70,7 +70,7 @@ export type SessionSourceRow = {
   level_id: number;
   phase: string;
   status: string;
-  patience_current: number;
+  active_elapsed_ms: number;
   attempt_seed?: string | null;
   persona_context?: unknown;
   completed_at: string | null;

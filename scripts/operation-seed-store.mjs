@@ -106,6 +106,21 @@ export async function applyOperationSeed(client, plan) {
   await insertRows(client, "telemetry_xapi", plan.missing.telemetry);
 }
 
+export function existingSeedSellers(plan) {
+  const pending = new Set(plan.newSellers.map((seller) => seller.id));
+  return plan.sellers.filter((seller) => !pending.has(seller.id));
+}
+
+/** Deletes the seed accounts validated by prepare; the database cascades their journeys, attempts, turns and telemetry. */
+export async function resetOperationSeed(client, plan) {
+  const existing = existingSeedSellers(plan);
+  for (const seller of existing) {
+    const { error } = await client.auth.admin.deleteUser(seller.id);
+    if (error) throw new Error(`Não foi possível remover ${seller.name}: ${error.message}`);
+  }
+  return existing;
+}
+
 async function createSeedSeller(client, seller, endDate) {
   const { data, error } = await client.auth.admin.createUser({ id: seller.id, email: seller.email, email_confirm: false,
     user_metadata: { full_name: seller.name, avatar_id: seller.avatar },

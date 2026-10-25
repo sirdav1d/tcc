@@ -7,7 +7,6 @@ export type PersistenceResult =
 
 export type SessionPayload = {
   phase?: GamePhase;
-  currentPatience?: number;
   status?: "active" | "completed" | "game_over";
   crmState?: Partial<CrmState>;
   attemptSeed?: string;

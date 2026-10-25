@@ -91540,7 +91540,7 @@
                           "content": "Fundamentos"
                         },
                         "pnwgi": {
-                          "content": "Revise DiSC, CRM e BANT antes de conversar com um lead."
+                          "content": "Aprenda DiSC, BANT e CRM antes do seu primeiro lead."
                         }
                       }
                     },
@@ -91548,7 +91548,7 @@
                       "id": "MiH0W",
                       "type": "ref",
                       "ref": "NvgiT",
-                      "name": "Módulo · Nível 1 / Triagem",
+                      "name": "Módulo · Nível 1 / A Qualificação",
                       "width": "fill_container",
                       "height": "fill_container",
                       "context": "Card inteiro é link para ptvBj (módulo 1). Não há botões aninhados. Enter ou clique abre o módulo. Estado inicial de catálogo sem tentativa ativa; se houver tentativa do mesmo módulo, retomar. Antes de trocar de módulo, resolver CRM pendente e validar a jornada no servidor.",
@@ -91557,7 +91557,7 @@
                           "fill": {
                             "type": "image",
                             "enabled": true,
-                            "url": "module-illustrations/01-triagem.png",
+                            "url": "module-illustrations/01-qualificacao.png",
                             "mode": "contain"
                           }
                         },
@@ -91565,10 +91565,10 @@
                           "content": "NÍVEL 1"
                         },
                         "p5wGz9": {
-                          "content": "Triagem"
+                          "content": "A Qualificação"
                         },
                         "pnwgi": {
-                          "content": "Confirme o perfil do cliente e reconheça impedimentos."
+                          "content": "Confirme segmento e porte antes de investir no lead."
                         }
                       }
                     },
@@ -91576,7 +91576,7 @@
                       "id": "Q5UlE",
                       "type": "ref",
                       "ref": "NvgiT",
-                      "name": "Módulo · Nível 2 / Dor",
+                      "name": "Módulo · Nível 2 / O Diagnóstico",
                       "width": "fill_container",
                       "height": "fill_container",
                       "context": "Card inteiro é link para r9GZWE (módulo 2). Não há botões aninhados. Enter ou clique abre o módulo. Estado inicial de catálogo sem tentativa ativa; se houver tentativa do mesmo módulo, retomar. Antes de trocar de módulo, resolver CRM pendente e validar a jornada no servidor.",
@@ -91585,7 +91585,7 @@
                           "fill": {
                             "type": "image",
                             "enabled": true,
-                            "url": "module-illustrations/02-dor.png",
+                            "url": "module-illustrations/02-diagnostico.png",
                             "mode": "contain"
                           }
                         },
@@ -91593,10 +91593,10 @@
                           "content": "NÍVEL 2"
                         },
                         "p5wGz9": {
-                          "content": "Dor"
+                          "content": "O Diagnóstico"
                         },
                         "pnwgi": {
-                          "content": "Investigue a causa, a consequência e o impacto do problema."
+                          "content": "Saia do sintoma e entenda o impacto real do problema."
                         }
                       }
                     }
@@ -91614,7 +91614,7 @@
                       "id": "th2fw",
                       "type": "ref",
                       "ref": "NvgiT",
-                      "name": "Módulo · Nível 3 / O Escudo",
+                      "name": "Módulo · Nível 3 / A Negociação",
                       "width": "fill_container",
                       "height": "fill_container",
                       "context": "Card inteiro é link para iVirh (módulo 3). Não há botões aninhados. Enter ou clique abre o módulo. Estado inicial de catálogo sem tentativa ativa; se houver tentativa do mesmo módulo, retomar. Antes de trocar de módulo, resolver CRM pendente e validar a jornada no servidor.",
@@ -91623,7 +91623,7 @@
                           "fill": {
                             "type": "image",
                             "enabled": true,
-                            "url": "module-illustrations/03-escudo.png",
+                            "url": "module-illustrations/03-negociacao.png",
                             "mode": "contain"
                           }
                         },
@@ -91631,10 +91631,10 @@
                           "content": "NÍVEL 3"
                         },
                         "p5wGz9": {
-                          "content": "O Escudo"
+                          "content": "A Negociação"
                         },
                         "pnwgi": {
-                          "content": "Acolha as objeções e entenda o que impede a compra."
+                          "content": "Segure a pressão por desconto e ache a objeção real."
                         }
                       }
                     },
@@ -91642,7 +91642,7 @@
                       "id": "P4m0pI",
                       "type": "ref",
                       "ref": "NvgiT",
-                      "name": "Módulo · Nível 4 / O Labirinto",
+                      "name": "Módulo · Nível 4 / A Oportunidade",
                       "width": "fill_container",
                       "height": "fill_container",
                       "context": "Card inteiro é link para Njout (módulo 4). Não há botões aninhados. Enter ou clique abre o módulo. Estado inicial de catálogo sem tentativa ativa; se houver tentativa do mesmo módulo, retomar. Antes de trocar de módulo, resolver CRM pendente e validar a jornada no servidor.",
@@ -91651,7 +91651,7 @@
                           "fill": {
                             "type": "image",
                             "enabled": true,
-                            "url": "module-illustrations/04-labirinto.png",
+                            "url": "module-illustrations/04-oportunidade.png",
                             "mode": "contain"
                           }
                         },
@@ -91659,10 +91659,10 @@
                           "content": "NÍVEL 4"
                         },
                         "p5wGz9": {
-                          "content": "O Labirinto"
+                          "content": "A Oportunidade"
                         },
                         "pnwgi": {
-                          "content": "Conduza a qualificação e registre os fatos no CRM."
+                          "content": "Descubra quem decide e registre o que o lead confirmar."
                         }
                       }
                     },
@@ -91679,7 +91679,7 @@
                           "fill": {
                             "type": "image",
                             "enabled": true,
-                            "url": "module-illustrations/05-fechamento.png",
+                            "url": "illustrations/level-zero/level-zero-crm-intro-v2.webp",
                             "mode": "contain"
                           }
                         },
@@ -91690,7 +91690,7 @@
                           "content": "O Fechamento"
                         },
                         "pnwgi": {
-                          "content": "Confirme o próximo passo e prepare a passagem ao closer."
+                          "content": "Marque a reunião e entregue o caso pronto ao closer."
                         }
                       }
                     }

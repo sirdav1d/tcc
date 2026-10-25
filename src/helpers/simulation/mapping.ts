@@ -25,7 +25,6 @@ function stringArray(value: unknown): string[] {
 export function serializeSessionPayload(session: SessionPayload) {
   return {
     phase: session.phase,
-    patience_current: session.currentPatience,
     status: session.status,
     crm_state: session.crmState,
     attempt_seed: session.attemptSeed,

@@ -70,8 +70,6 @@ describe.skipIf(!enabled)("live model comparison (opt-in; consumes provider quot
       expect(result.leadReplyText.length).toBeGreaterThan(0);
       expect(result.feedback.length).toBeGreaterThan(0);
       expect(result).toMatchObject({
-        patienceDelta: deterministic.patienceDelta,
-        currentPatience: deterministic.currentPatience,
         techniqueIdentified: deterministic.techniqueIdentified,
         gameOver: deterministic.gameOver,
         levelCompleted: deterministic.levelCompleted,

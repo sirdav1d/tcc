@@ -20,12 +20,12 @@ export function SellerAvatar({ seller, size = "table" }: { seller: Seller; size?
 export function SellersTable({ sellers, onAction }: { sellers: Seller[]; onAction: SellerAction }) {
   return <Table aria-label="Vendedores da empresa" className="min-w-[900px]">
     <TableHeader><TableRow className="h-11 border-0 bg-muted hover:bg-muted">
-      <TableHead className="w-[32%] rounded-l-sm">Vendedor</TableHead><TableHead className="w-[19%]">Etapa atual</TableHead><TableHead className="w-[10%] text-center">Treinos</TableHead><TableHead className="w-[11%] text-center">Paciência</TableHead><TableHead className="w-[11%] text-center">Vitórias</TableHead><TableHead className="w-[13%]">Último treino</TableHead><TableHead className="w-[4%] rounded-r-sm"><span className="sr-only">Ações</span></TableHead>
+      <TableHead className="w-[32%] rounded-l-sm">Vendedor</TableHead><TableHead className="w-[19%]">Etapa atual</TableHead><TableHead className="w-[10%] text-center">Treinos</TableHead><TableHead className="w-[11%] text-center">Mensagens</TableHead><TableHead className="w-[11%] text-center">Vitórias</TableHead><TableHead className="w-[13%]">Último treino</TableHead><TableHead className="w-[4%] rounded-r-sm"><span className="sr-only">Ações</span></TableHead>
     </TableRow></TableHeader>
     <TableBody>{sellers.map((seller) => <TableRow key={seller.id} className="h-18">
       <TableCell><div className="flex items-center gap-3"><SellerAvatar seller={seller} /><div className="flex flex-col gap-1"><span className="whitespace-nowrap">{seller.name}</span><span className="text-xs text-muted-foreground">{seller.email}</span></div></div></TableCell>
       <TableCell><div className="flex items-center gap-3 whitespace-nowrap"><Badge variant="stage">N{seller.currentLevel}</Badge><span className="text-xs text-muted-foreground">{sellerStage(seller.currentLevel)}</span></div></TableCell>
-      <TableCell className="text-center tabular-nums">{seller.attempts}</TableCell><TableCell className="text-center tabular-nums">{sellerPercent(seller.patience)}</TableCell><TableCell className="text-center tabular-nums">{sellerPercent(seller.winRate)}</TableCell><TableCell className="whitespace-nowrap text-xs text-muted-foreground">{sellerLastTraining(seller.lastTrainingAt)}</TableCell>
+      <TableCell className="text-center tabular-nums">{seller.attempts}</TableCell><TableCell className="text-center tabular-nums">{seller.averageMessages ?? "—"}</TableCell><TableCell className="text-center tabular-nums">{sellerPercent(seller.winRate)}</TableCell><TableCell className="whitespace-nowrap text-xs text-muted-foreground">{sellerLastTraining(seller.lastTrainingAt)}</TableCell>
       <TableCell><SellerMenu seller={seller} onAction={onAction} /></TableCell>
     </TableRow>)}</TableBody>
   </Table>;

@@ -1,5 +1,6 @@
 import { createInitialJourney } from "@/helpers/game/pedagogy";
-import type { CrmState, SimulationEvaluation, UserJourney } from "@/types/domain";
+import { buildLeadIdentity, buildSimulationPersonaContext } from "@/helpers/game/personas";
+import type { CrmState, GameLevelId, GamePhase, SimulationEvaluation, UserJourney } from "@/types/domain";
 
 const defaultCrmState: CrmState = {
   company: "",
@@ -39,16 +40,18 @@ export function buildSimulationEvaluation(
   return {
     leadReplyText: "Conteúdo do lead.",
     feedback: "Boa condução.",
-    patienceDelta: 15,
-    currentPatience: 85,
     techniqueIdentified: "investigacao_de_dor",
     gameOver: false,
     levelCompleted: false,
     bossUnlocked: false,
     recoveryWinsNeeded: 0,
-    telemetryVerbs: ["applied-sales-technique", "retained-patience", "won-simulation"],
+    telemetryVerbs: ["applied-sales-technique", "won-simulation"],
     promptInjectionDetected: false,
     modelUsed: "deterministic-fallback",
     ...overrides,
   };
+}
+
+export function buildPersonaContext(seed: string, levelId: GameLevelId = 1, phase: GamePhase = "simulation") {
+  return buildSimulationPersonaContext({ seed, levelId, phase, lead: buildLeadIdentity({ seed, levelId }) });
 }

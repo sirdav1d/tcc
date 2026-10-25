@@ -1,4 +1,5 @@
 import { RECOVERY_WINS_REQUIRED } from "@/constants/game";
+import { PEDAGOGY_RUBRICS } from "@/constants/pedagogy";
 import type { UserJourney } from "@/types/domain";
 import type { AttemptView } from "@/types/simulation";
 
@@ -15,6 +16,12 @@ export function getSimulationOutcome(attempt: AttemptView, journey: UserJourney)
       : null,
     recovery: recovering ? recoveryProgress(journey.recoveryWinsNeeded) : null,
   };
+}
+
+// Observed criteria are stored with the level prefix (`n1.fit-decision`); rubric ids are not.
+export function listMissingCriteria(attempt: Pick<AttemptView, "levelId" | "observedCriteria">) {
+  const observed = new Set(attempt.observedCriteria);
+  return PEDAGOGY_RUBRICS[attempt.levelId].criteria.filter((id) => !observed.has(`n${attempt.levelId}.${id}`));
 }
 
 function terminalKind(attempt: AttemptView, journey: UserJourney) {

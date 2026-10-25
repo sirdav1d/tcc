@@ -27,7 +27,7 @@ function rows(table: string, offset: number) {
   if (table === "users") return [{ id: "seller", full_name: "Ana", email: "ana@example.test" }];
   if (table === "user_journey") return [{ user_id: "seller", current_level: 3 }];
   if (table === "simulation_turns") return [];
-  return Array.from({ length: offset === 0 ? 500 : 1 }, (_, index) => ({ id: `${offset}-${index}`, user_id: "seller", level_id: 3, status: "completed", patience_current: 80, completed_at: "2026-06-02T12:00:00Z" }));
+  return Array.from({ length: offset === 0 ? 500 : 1 }, (_, index) => ({ id: `${offset}-${index}`, user_id: "seller", level_id: 3, status: "completed", active_elapsed_ms: 120000, completed_at: "2026-06-02T12:00:00Z" }));
 }
 
 describe("overview data access", () => {
@@ -44,7 +44,11 @@ describe("overview data access", () => {
     const actor = buildAdminActor();
     const snapshot = await getOverviewForActor(actor, range);
     expect(snapshot.evaluatedAttempts).toBe(501);
-    expect(snapshot.sellers[0]).toMatchObject({ currentLevel: 3, attempts: 501 });
+    expect(snapshot.sellers[0]).toMatchObject({ currentLevel: 3, attempts: 501, averageActiveMs: 120000 });
+    expect(snapshot.averageActiveMsToComplete).toBe(120000);
+    expect(queries.simulation_sessions.select).toHaveBeenCalledWith(expect.stringContaining("active_elapsed_ms"));
+    expect(queries.simulation_sessions.select).not.toHaveBeenCalledWith(expect.stringContaining("patience"));
+    expect(queries.simulation_turns.select).toHaveBeenCalledWith(expect.stringContaining("ordinal"));
     for (const q of Object.values(queries)) expect(q.eq).toHaveBeenCalledWith("tenant_id", actor.tenant.id);
     expect(queries.users.eq).toHaveBeenCalledWith("role", "sdr");
     expect(queries.simulation_sessions.range).toHaveBeenCalledWith(500, 999);

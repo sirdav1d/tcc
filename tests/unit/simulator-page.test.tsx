@@ -120,10 +120,9 @@ describe("SDR page level zero shell", () => {
     );
   });
   it("opens the recovered journey when synchronization expires the loaded attempt",async()=>{
-    mocks.getActiveAttempt.mockResolvedValue(buildAttempt({levelId:5,phase:"boss",status:"game_over",patience:0,clockPaused:true}));
+    mocks.getActiveAttempt.mockResolvedValue(buildAttempt({levelId:5,phase:"boss",status:"game_over",clockPaused:true}));
     await renderSimulatorPage({...createInitialJourney(demoUsers[1].id),currentLevel:5,phase:"simulation",recoveryWinsNeeded:2});
     expect(screen.getByRole("button",{name:"Iniciar simulação"})).toBeTruthy();
-    expect(screen.queryByRole("progressbar",{name:"Paciência do lead"})).toBeNull();
   });
 
 });

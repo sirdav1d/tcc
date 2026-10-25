@@ -1,24 +1,31 @@
 import type { SimulationPersonaContext } from "@/types/simulation";
 import { getLevel } from "@/helpers/game/levels";
 import type {
+  DiSCProfile,
   GameLevelId,
   GamePhase,
   LeadPersona,
-  UserJourney,
 } from "@/types/domain";
 
-import { MOODS, PERSONAS, DISC_DIRECTIVES, MOOD_DIRECTIVES } from "@/constants/personas";
+import {
+  LEAD_DISC_PROFILES,
+  LEAD_FIRST_NAMES,
+  LEAD_ROLES,
+  LEAD_SURNAMES,
+  LEAD_WITHOUT_APPROVER_LEVEL,
+  MOODS,
+  PERSONAS,
+  DISC_DIRECTIVES,
+  MOOD_DIRECTIVES,
+} from "@/constants/personas";
 
 export function buildSimulationPersonaContext(input: {
-  tenantId: string;
-  userId: string;
-  sessionId: string;
+  seed: string;
   levelId: GameLevelId;
   phase: GamePhase;
-  journey: UserJourney;
+  lead: { name: string; role: string; disc: DiSCProfile };
 }): SimulationPersonaContext {
-  const attemptSeed = buildSimulationAttemptSeed(input);
-  const hash = stableHash(attemptSeed);
+  const hash = stableHash(input.seed);
   const blueprint = PERSONAS[input.levelId];
   const mood = input.phase === "boss" ? pick(MOODS, hash) : blueprint.defaultMood;
   const hiddenConstraint =
@@ -26,16 +33,16 @@ export function buildSimulationPersonaContext(input: {
       ? pick(blueprint.bossConstraints, hash)
       : pick(blueprint.regularConstraints, hash);
   const persona: LeadPersona = {
-    name: blueprint.name,
-    role: blueprint.role,
-    disc: blueprint.disc,
+    name: input.lead.name,
+    role: input.lead.role,
+    disc: input.lead.disc,
     mood,
     hiddenConstraint,
   };
   const level = getLevel(input.levelId);
 
   return {
-    attemptSeed,
+    attemptSeed: input.seed,
     persona,
     behaviorDirectives: [
       DISC_DIRECTIVES[persona.disc],
@@ -56,30 +63,27 @@ export function buildSimulationPersonaContext(input: {
   };
 }
 
-function buildSimulationAttemptSeed(input: {
-  tenantId: string;
-  userId: string;
-  sessionId: string;
+export function buildLeadIdentity(input: {
+  seed: string;
   levelId: GameLevelId;
-  phase: GamePhase;
-  journey: UserJourney;
-}) {
-  const bossState = input.journey.bossFightsUnlocked[input.levelId] ? "boss-on" : "boss-off";
-  const recoveryState = [
-    input.journey.recoveryWinsNeeded,
-    input.journey.consecutiveSimulationWins,
-    bossState,
-  ].join(":");
-  const fingerprint = [
-    input.tenantId,
-    input.userId,
-    input.sessionId,
-    input.levelId,
-    input.phase,
-    recoveryState,
-  ].join("|");
+  exclude?: { name?: string | null; disc?: string | null };
+}): { name: string; role: string; disc: DiSCProfile } {
+  const eligibleRoles =
+    input.levelId === LEAD_WITHOUT_APPROVER_LEVEL
+      ? LEAD_ROLES.filter((role) => !role.canApprove)
+      : LEAD_ROLES;
+  const role = pick(eligibleRoles, stableHash(`${input.seed}:role`));
+  const excludedFirstName = input.exclude?.name?.trim().split(/\s+/)[0];
+  const firstNames = LEAD_FIRST_NAMES[role.gender].filter((name) => name !== excludedFirstName);
+  const profiles = LEAD_DISC_PROFILES.filter((disc) => disc !== input.exclude?.disc);
+  const firstName = pick(firstNames, stableHash(`${input.seed}:first`));
+  const surname = pick(LEAD_SURNAMES, stableHash(`${input.seed}:last`));
 
-  return `L${input.levelId}-${input.phase}-${stableHash(fingerprint).toString(36)}`;
+  return {
+    name: `${firstName} ${surname}`,
+    role: role.title,
+    disc: pick(profiles, stableHash(`${input.seed}:disc`)),
+  };
 }
 
 function pick<T>(values: readonly T[], hash: number) {
@@ -94,10 +98,13 @@ function stableHash(value: string) {
     hash = Math.imul(hash, 16777619);
   }
 
-  return hash >>> 0;
-}
+  // murmur3 fmix32: FNV-1a's low bits follow only the inputs' low bits, which
+  // would couple every pick over an even-sized list (role, name, DiSC).
+  hash ^= hash >>> 16;
+  hash = Math.imul(hash, 0x85ebca6b);
+  hash ^= hash >>> 13;
+  hash = Math.imul(hash, 0xc2b2ae35);
+  hash ^= hash >>> 16;
 
-export function getScenarioContact(levelId: GameLevelId) {
-  const { name, role } = PERSONAS[levelId];
-  return { name, role };
+  return hash >>> 0;
 }

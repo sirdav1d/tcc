@@ -3,7 +3,7 @@
 import { ArrowUp, CircleAlert, Ellipsis, RotateCcw, Square, Swords, UserRound } from "lucide-react";
 import { useRef, type ReactNode } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
-import { PatienceBar } from "@/components/simulation/patience-bar";
+import { BossCountdown } from "@/components/simulation/boss-countdown";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
@@ -17,21 +17,28 @@ import { MessageScroller, MessageScrollerContent, MessageScrollerItem, MessageSc
 import { Spinner } from "@/components/ui/spinner";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { GamePhase, LevelDefinition } from "@/types/domain";
+import type { AttemptView } from "@/types/simulation";
 import type { ChatMessage, StreamState } from "@/types/simulation-ui";
 
 type ChatModel = {
   bossLocked: boolean; feedback: string; input: string; isBusy: boolean; isStreaming: boolean;
   level: LevelDefinition; messages: ChatMessage[]; phase: GamePhase; streamState: StreamState;
-  patience: number; onCancel: () => void; onInputChange: (value: string) => void; onSubmit: () => void;
+  lead: AttemptView["lead"]; remainingMs: number | null; onCancel: () => void; onInputChange: (value: string) => void; onSubmit: () => void;
   onSynchronize: () => void; onRestart: () => void; onReview: (origin?: HTMLElement) => void;
 };
 
+function chatHeading({ lead, level, phase }: Pick<ChatModel, "lead" | "level" | "phase">) {
+  if (phase === "boss") return { title: level.boss?.title, subtitle: lead ? `${lead.name} · ${lead.role}` : "O tempo ativo do desafio é limitado" };
+  return { title: lead?.name ?? "Lead virtual", subtitle: lead?.role ?? "Conversa simulada com IA" };
+}
+
 export function SimulationChat({ model, backAction }: { model: ChatModel; backAction?: ReactNode }) {
+  const heading = chatHeading(model);
   const sendDisabled = (!model.isStreaming && (!model.input.trim() || model.isBusy)) || model.bossLocked;
   return <Card variant="arena" aria-label="Conversa simulada">
     <CardHeader className={model.phase === "boss" ? "surface-inverted" : undefined}>
-      <div className="flex min-w-0 items-center gap-2.5"><Avatar><AvatarFallback>{model.phase === "boss" ? <Swords /> : <UserRound />}</AvatarFallback></Avatar><div className="flex min-w-0 flex-col gap-0.5"><h2 className="font-heading text-[15px] font-semibold">{model.phase === "boss" ? model.level.boss?.title : "Lead virtual"}</h2><p className="text-[11px] text-muted-foreground">{model.phase === "boss" && model.level.id === 5 ? "A paciência diminui com o tempo ativo" : "Conversa simulada com IA"}</p></div></div>
-      <div className="flex items-center gap-4"><div className="w-30"><PatienceBar value={model.patience} compact /></div><ConversationActions model={model} /></div>
+      <div className="flex min-w-0 items-center gap-2.5"><Avatar><AvatarFallback>{model.phase === "boss" ? <Swords /> : <UserRound />}</AvatarFallback></Avatar><div className="flex min-w-0 flex-col gap-0.5"><h2 className="font-heading text-[15px] font-semibold">{heading.title}</h2><p className="text-[11px] text-muted-foreground">{heading.subtitle}</p></div></div>
+      <div className="flex items-center gap-4">{model.remainingMs !== null && <BossCountdown remainingMs={model.remainingMs} />}<ConversationActions model={model} /></div>
     </CardHeader>
     <CardContent>
       <MessageScrollerProvider autoScroll defaultScrollPosition="end"><MessageScroller role="log" aria-label="Conversa com o lead" aria-live="polite"><MessageScrollerViewport aria-label="Mensagens" tabIndex={0}><MessageScrollerContent className="gap-4 p-4 sm:p-6">

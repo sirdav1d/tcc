@@ -57,6 +57,11 @@ anteriores. A data final padrão é ontem, no fuso `America/Sao_Paulo`; use
 Depois, a data original é reutilizada. O script lê `.env`, `.env.local`,
 `ENV_FILE` e variáveis do processo pela mesma resolução dos scripts locais.
 
+Para recriar os dados depois de mudanças no gerador, inclua `--reset`. Ele remove
+somente as contas fictícias do seed nessa empresa, com jornadas, treinos,
+avaliações e telemetria delas, e recria tudo com a data final padrão ou a
+informada em `--date`. Gestores e vendedores reais não são afetados.
+
 Os dados são sintéticos e entram nos indicadores dessa empresa. São
 identificados por `cernify-operation-v1` em `app_metadata.cernify_seed_id`
 das contas, `simulation_sessions.attempt_seed`, `simulation_turns.evaluation.seedId`
@@ -161,7 +166,8 @@ v1 permanecem históricas, sem inventar evidências v2. A avaliação `pedagogy-
 no servidor decide progressão com base nas evidências do nível; o provider
 redige a resposta visível. O N0 prepara exemplos personalizados por IA, mas
 flashcards e correção são determinísticos. Briefing e warmup N1–N5 não usam IA
-nem pontuação. O boss N5 perde um ponto a cada dez segundos ativos no servidor,
+nem pontuação. Cada tentativa sorteia um novo lead e não há mecânica de
+paciência. Todo boss tem limite de 8 minutos de tempo ativo, contado no servidor
 inclusive com a aba fechada; a espera por um turno reservado/incerto pausa o
 relógio.
 
@@ -240,6 +246,6 @@ análise.
 - `/auth`: login e cadastro com Supabase Auth
 - `/dashboard`: analytics gerencial
 - `/contexto-da-empresa`: contexto da empresa para personalizar os treinos; `/dashboard/configuracao` redireciona para este endereço
-- `/simulador`: simulador com chat, paciência, CRM e boss fights
+- `/simulador`: simulador com chat, lead sorteado, CRM e boss fights com limite de tempo
 - `/perfil`: dados pessoais, avatar e senha
 - `/api/admin/exports/academic?format=json|csv`: export acadêmico protegido

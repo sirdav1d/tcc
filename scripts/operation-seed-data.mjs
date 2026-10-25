@@ -5,7 +5,20 @@ import { SELLERS_MEMBER_LIMIT } from "../src/constants/sellers.ts";
 export const OPERATION_SEED_ID = "cernify-operation-v1";
 const DAY_MS = 86_400_000;
 const HISTORY_DAYS = 84;
-const TURN_COUNT = 3;
+const MIN_TURN_COUNT = 5;
+const TURN_COUNT_VARIANTS = 5; // 5 to 9 committed turns per attempt.
+const MIN_TURN_PACE_MS = 36_000;
+const TURN_PACE_VARIANTS = 11; // 36 to 46 s of active time per turn: 180000 to 414000 ms per attempt.
+const BOSS_TIME_LIMIT_MS = 480_000; // Copy of private.boss_time_limit_ms(); the seed cannot call the SQL function.
+const TIME_EXPIRY_OFFSET_VARIANTS = 9; // The clock stops a few seconds after the limit: 480000 to 488000 ms.
+// One synthetic lead per DiSC profile, using the product's role, first name and surname lists.
+// None of the roles can approve, so any level may draw them, and none repeats a seeded seller name.
+const SEED_LEADS = [
+  { name: "Rodrigo Teixeira", role: "Head de vendas", disc: "D", mood: "apressado" },
+  { name: "Juliana Monteiro", role: "Gerente comercial", disc: "I", mood: "curioso" },
+  { name: "Henrique Nogueira", role: "Coordenador de treinamento", disc: "S", mood: "evasivo" },
+  { name: "Carolina Vieira", role: "Head de pessoas", disc: "C", mood: "analitico" },
+];
 /** @typedef {ReturnType<typeof operationSeedSellers>[number]} SeedSeller */
 const CATALOG = [
   { slug: "ana-martins", name: "Ana Martins", avatar: "ana-martins", level: 5, attempts: 72, winRate: 78 },
@@ -61,8 +74,9 @@ export function buildOperationSeed(tenantId, sellers, endDate) {
   const sessions = sellers.flatMap((seller) => sellerSessions(tenantId, seller, anchor));
   const turns = sessions.flatMap((session) => sessionTurns(session));
   const bySession = new Map(sessions.map((session) => [session.id, session]));
-  return { journeys: sellers.map((seller) => seedJourney(tenantId, seller)), sessions, turns,
-    telemetry: turns.map((turn) => turnTelemetry(turn, bySession.get(turn.session_id))) };
+  const telemetry = [...turns.map((turn) => turnTelemetry(turn, bySession.get(turn.session_id))),
+    ...sessions.filter((session) => session.termination_reason === "time_expired").map((session) => timeExpiredTelemetry(session))];
+  return { journeys: sellers.map((seller) => seedJourney(tenantId, seller)), sessions, turns, telemetry };
 }
 
 function assertTenant(tenantId) {
@@ -88,15 +102,30 @@ function sellerSessions(tenantId, seller, anchor) {
     if (won && !boss) wonLevels.add(level);
     const daysAgo = Math.floor((seller.attempts - index - 1) * (HISTORY_DAYS - 1) / (seller.attempts - 1));
     const completed = anchor - daysAgo * DAY_MS + (13 + index % 7) * 3_600_000 + (index * 7 % 60) * 60_000;
-    const duration = (5 + index % 11) * 60_000;
-    return { id: seedUuid(tenantId, `${seller.id}:session:${index}`), tenant_id: tenantId, user_id: seller.id,
-      level_id: level, phase: boss ? "boss" : "simulation", status: won ? "completed" : "game_over",
-      schema_version: 2, state_version: TURN_COUNT, crm_version: 1,
-      patience_start: 70, patience_current: won ? 55 + index * 7 % 40 : 0,
-      attempt_seed: OPERATION_SEED_ID, persona_context: { synthetic: true, seedId: OPERATION_SEED_ID },
-      crm_state: seedCrm(index, won), started_at: new Date(completed - duration).toISOString(), completed_at: new Date(completed).toISOString(),
-      active_elapsed_ms: duration, clock_started_at: null, clock_paused: true };
+    const turnCount = MIN_TURN_COUNT + index % TURN_COUNT_VARIANTS;
+    const { status, terminationReason } = attemptOutcome(boss, won);
+    const activeElapsedMs = attemptActiveMs(index, turnCount, terminationReason);
+    const id = seedUuid(tenantId, `${seller.id}:session:${index}`);
+    return { id, tenant_id: tenantId, user_id: seller.id,
+      level_id: level, phase: boss ? "boss" : "simulation", status, termination_reason: terminationReason,
+      schema_version: 2, state_version: turnCount, crm_version: 1,
+      // Consecutive attempts of a seller on a level are consecutive indexes, so the lead never repeats first name nor DiSC.
+      attempt_seed: OPERATION_SEED_ID, persona_context: { synthetic: true, seedId: OPERATION_SEED_ID, attemptSeed: id,
+        persona: SEED_LEADS[index % SEED_LEADS.length], behaviorDirectives: [] },
+      crm_state: seedCrm(index, won), started_at: new Date(completed - activeElapsedMs).toISOString(), completed_at: new Date(completed).toISOString(),
+      active_elapsed_ms: activeElapsedMs, clock_started_at: null, clock_paused: true };
   });
+}
+
+/** A simulation can no longer be lost, so an unfinished one is abandoned; a final challenge not won ends by time expiry. */
+function attemptOutcome(boss, won) {
+  if (won) return { status: "completed", terminationReason: null };
+  return boss ? { status: "game_over", terminationReason: "time_expired" } : { status: "abandoned", terminationReason: null };
+}
+
+function attemptActiveMs(index, turnCount, terminationReason) {
+  if (terminationReason === "time_expired") return BOSS_TIME_LIMIT_MS + index % TIME_EXPIRY_OFFSET_VARIANTS * 1_000;
+  return turnCount * (MIN_TURN_PACE_MS + index % TURN_PACE_VARIANTS * 1_000);
 }
 
 function seedCrm(index, won) {
@@ -111,22 +140,23 @@ function seedCrm(index, won) {
 function sessionTurns(session) {
   const rubric = PEDAGOGY_RUBRICS[session.level_id];
   const dialogue = DIALOGUE[session.level_id];
-  let patience = session.patience_start;
-  return Array.from({ length: TURN_COUNT }, (_, index) => {
+  const won = session.status === "completed";
+  // Only a won attempt ends on its last turn; the others end (expiry, restart) after it.
+  const turnSlots = session.state_version + Number(!won);
+  return Array.from({ length: session.state_version }, (_, index) => {
     const id = seedUuid(session.tenant_id, `${session.id}:turn:${index}`);
-    const terminal = index === TURN_COUNT - 1;
-    const lost = terminal && session.status === "game_over";
-    const currentPatience = Math.round(70 + (session.patience_current - 70) * (index + 1) / TURN_COUNT);
-    const failureCodes = lost ? [`missing:n${session.level_id}.${rubric.criteria[index % rubric.criteria.length]}`] : [];
-    const response = terminal ? (lost ? "Precisamos entender melhor essa necessidade antes de avançar." : "Combinado, vamos avançar com esse próximo passo.") : dialogue[index * 2 + 1];
-    const message = terminal ? "Vou registrar o que alinhamos e confirmar o próximo passo." : dialogue[index * 2];
+    const terminal = index === session.state_version - 1;
+    const unmet = terminal && !won;
+    const exchange = index % 2 * 2; // The two scripted exchanges of the level alternate until the final turn.
+    const failureCodes = unmet ? [`missing:n${session.level_id}.${rubric.criteria[index % rubric.criteria.length]}`] : [];
+    const response = terminal ? (unmet ? "Precisamos entender melhor essa necessidade antes de avançar." : "Combinado, vamos avançar com esse próximo passo.") : dialogue[exchange + 1];
+    const message = terminal ? "Vou registrar o que alinhamos e confirmar o próximo passo." : dialogue[exchange];
     const evaluation = { synthetic: true, seedId: OPERATION_SEED_ID, ruleVersion: PEDAGOGY_RULE_VERSION, failureCodes,
-      evidenceIds: [], leadReplyText: response, patienceDelta: currentPatience - patience, currentPatience,
-      techniqueIdentified: rubric.technique, feedback: lost ? "Investigue os critérios pendentes antes de propor o próximo passo." : "Boa investigação e alinhamento do próximo passo.",
-      gameOver: lost, levelCompleted: terminal && !lost, bossUnlocked: false, recoveryWinsNeeded: lost ? 2 : 0,
-      telemetryVerbs: terminal ? [lost ? "lost-simulation" : "won-simulation"] : ["continued-simulation"], promptInjectionDetected: false };
-    patience = currentPatience;
-    const at = new Date(Date.parse(session.started_at) + session.active_elapsed_ms * (index + 1) / TURN_COUNT).toISOString();
+      evidenceIds: [], leadReplyText: response,
+      techniqueIdentified: rubric.technique, feedback: unmet ? "Investigue os critérios pendentes antes de propor o próximo passo." : "Boa investigação e alinhamento do próximo passo.",
+      gameOver: false, levelCompleted: terminal && won, bossUnlocked: false, recoveryWinsNeeded: 0,
+      telemetryVerbs: turnVerbs(terminal, won), promptInjectionDetected: false };
+    const at = new Date(Date.parse(session.started_at) + session.active_elapsed_ms * (index + 1) / turnSlots).toISOString();
     return { id, tenant_id: session.tenant_id, user_id: session.user_id, session_id: session.id,
       request_id: seedUuid(session.tenant_id, `${id}:request`), ordinal: index + 1, status: "committed",
       payload_hash: createHash("sha256").update(`${OPERATION_SEED_ID}:${message}:${id}`).digest("hex"),
@@ -134,6 +164,25 @@ function sessionTurns(session) {
       rule_version: PEDAGOGY_RULE_VERSION, created_at: at, committed_at: at, expected_journey_version: 0,
       expected_state_version: index, crm_version: 1, crm_snapshot: session.crm_state };
   });
+}
+
+/** Only a won attempt ends on a telemetry verb; the others end later, by expiry or restart. */
+function turnVerbs(terminal, won) {
+  if (!terminal) return ["continued-simulation"];
+  return won ? ["won-simulation"] : [];
+}
+
+/** Statement the SQL passive clock writes when the final challenge limit is reached. @param {ReturnType<typeof sellerSessions>[number]} session */
+function timeExpiredTelemetry(session) {
+  const context = { tenantId: session.tenant_id, userId: session.user_id, sessionId: session.id, levelId: session.level_id,
+    phase: "boss", schemaVersion: "xapi-sg-1.0" };
+  return { id: seedUuid(session.tenant_id, `${session.id}:time-expired`), tenant_id: session.tenant_id, user_id: session.user_id,
+    session_id: session.id, created_at: session.completed_at, xapi_statement: {
+      actor: { id: session.user_id, name: "Vendedor de demonstração" }, verb: { id: "time-expired", display: "Tempo esgotado" },
+      object: { id: `simulation-session-${session.id}`, definition: { name: `Boss fight do nível ${session.level_id}` } },
+      result: { success: false, score: { scaled: 0 }, extensions: { synthetic: true, seedId: OPERATION_SEED_ID,
+        activeElapsedMs: session.active_elapsed_ms, levelId: session.level_id } },
+      context: { extensions: context }, timestamp: session.completed_at } };
 }
 
 /** @param {ReturnType<typeof sessionTurns>[number]} turn @param {ReturnType<typeof sellerSessions>[number]} session */

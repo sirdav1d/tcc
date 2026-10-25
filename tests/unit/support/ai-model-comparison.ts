@@ -1,7 +1,7 @@
 import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
 import { createInitialJourney } from "@/helpers/game/pedagogy";
-import { buildSimulationPersonaContext } from "@/helpers/game/personas";
 import type { GameLevelId, SimulationInput } from "@/types/domain";
+import { buildPersonaContext } from "./simulation";
 
 export const comparisonScenarios = [
   {
@@ -65,16 +65,8 @@ export function createComparisonInput(scenario: (typeof comparisonScenarios)[num
     phase: "simulation",
     sessionId: `model-comparison-${scenario.id}`,
     message: scenario.message,
-    currentPatience: 100,
   };
-  const personaContext = buildSimulationPersonaContext({
-    tenantId: input.tenant.id,
-    userId: user.id,
-    sessionId: input.sessionId,
-    levelId: input.levelId,
-    phase: input.phase,
-    journey: input.journey,
-  });
+  const personaContext = buildPersonaContext(input.sessionId, input.levelId, input.phase);
   // Fix the factual scenario for both providers without changing the production prompts.
   personaContext.persona.hiddenConstraint = scenario.facts;
   personaContext.behaviorDirectives.push(`Fatos do cenário: ${scenario.facts}`);

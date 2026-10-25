@@ -4,12 +4,12 @@ import { buildAttempt } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
 
 describe("simulation outcome authority", () => {
-  it.each([0, 100])("keeps an active attempt open regardless of patience %i", (patience) => {
-    expect(getSimulationOutcome(buildAttempt({ patience }), buildJourney())).toBeNull();
+  it.each([0, 480_000])("keeps an active attempt open regardless of active time %i", (activeElapsedMs) => {
+    expect(getSimulationOutcome(buildAttempt({ activeElapsedMs }), buildJourney())).toBeNull();
   });
 
   it.each(["simulation", "boss"] as const)("never treats an abandoned %s as a win or loss", (phase) => {
-    const outcome = getSimulationOutcome(buildAttempt({ status: "abandoned", phase, patience: 0 }), buildJourney({ completedLevels: [4], currentLevel: 5 }));
+    const outcome = getSimulationOutcome(buildAttempt({ status: "abandoned", phase }), buildJourney({ completedLevels: [4], currentLevel: 5 }));
     expect(outcome).toMatchObject({ kind: "abandoned", bossUnlocked: false, nextLevel: null, recovery: null });
   });
 
@@ -17,12 +17,12 @@ describe("simulation outcome authority", () => {
     { phase: "simulation", kind: "loss" },
     { phase: "boss", kind: "boss_loss" },
   ] as const)("uses the confirmed game_over state for $phase", ({ phase, kind }) => {
-    const outcome = getSimulationOutcome(buildAttempt({ status: "game_over", phase, patience: 100 }), buildJourney({ recoveryWinsNeeded: 2, consecutiveSimulationWins: 0 }));
+    const outcome = getSimulationOutcome(buildAttempt({ status: "game_over", phase }), buildJourney({ recoveryWinsNeeded: 2, consecutiveSimulationWins: 0 }));
     expect(outcome).toMatchObject({ kind, nextLevel: null, recovery: { wins: 0, required: 2, remaining: 2 } });
   });
 
   it("only reports an unlocked challenge when the journey confirms it", () => {
-    const attempt = buildAttempt({ status: "completed", patience: 0 });
+    const attempt = buildAttempt({ status: "completed" });
     expect(getSimulationOutcome(attempt, buildJourney({ currentLevel: 5 }))).toMatchObject({ kind: "won", bossUnlocked: false, nextLevel: null });
     expect(getSimulationOutcome(attempt, buildJourney({ currentLevel: 4, phase: "simulation", bossFightsUnlocked: { 0: false, 1: false, 2: false, 3: false, 4: true, 5: false } }))).toMatchObject({ kind: "won", bossUnlocked: true });
   });

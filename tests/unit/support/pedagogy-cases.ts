@@ -4,13 +4,15 @@ import { createInitialJourney } from "@/helpers/game/pedagogy";
 import type { GameLevelId, SimulationInput } from "@/types/domain";
 import type { ArenaPhase } from "@/types/simulation";
 
+const caseContact = { name: "Marcos Ito", role: "Head de vendas" };
+
 export function buildLevelCase(levelId: GameLevelId, phase: ArenaPhase): SimulationInput {
   const user = demoUsers[1];
   return { tenant: demoTenant, tenantConfig: demoTenantConfig, user,
     journey: { ...createInitialJourney(user.id), currentLevel: levelId, phase },
     levelId, phase, sessionId: `case-${levelId}-${phase}`, sourceTurnId: "turn-1",
-    scenario: createPedagogyScenario({ seed: "case-1", levelId, phase, tenantConfig: demoTenantConfig, createdAt: "2026-09-07T12:00:00Z" }),
-    previousEvidence: [], message: "", currentPatience: 70, crmState: {} };
+    scenario: createPedagogyScenario({ seed: "case-1", levelId, phase, tenantConfig: demoTenantConfig, createdAt: "2026-09-07T12:00:00Z", contact: caseContact }),
+    previousEvidence: [], message: "", crmState: {} };
 }
 
 export const levelScripts: Record<Exclude<GameLevelId, 0>, string[]> = {

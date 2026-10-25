@@ -11,9 +11,12 @@ export function createDemoOverview(range: AnalyticsDateRange) {
   const sessions = OVERVIEW_DEMO_SELLERS.flatMap((seller, index) => Array.from({ length: seller.attempts }, (_, attempt) => ({
     id: `demo-${index}-${attempt}`, user_id: sellers[index].id,
     level_id: seller.level,
-    status: attempt < seller.wins ? "completed" : "game_over", patience_current: seller.patience,
+    status: attempt < seller.wins ? "completed" : "game_over", active_elapsed_ms: seller.activeMs,
     completed_at: `${addCalendarDays(last, -((attempt + index) % days))}T13:00:00Z`,
   })));
-  const snapshot = buildOverview(sellers, sessions, range);
+  const assessments = OVERVIEW_DEMO_SELLERS.flatMap((seller, index) => Array.from({ length: seller.wins * seller.messages }, (_, turn) => ({
+    session_id: `demo-${index}-${Math.floor(turn / seller.messages)}`, ordinal: turn % seller.messages + 1, evaluation: null,
+  })));
+  const snapshot = buildOverview(sellers, sessions, range, assessments);
   return { ...snapshot, gaps: OVERVIEW_DEMO_GAPS, sellers: snapshot.sellers.map((seller, index) => ({ ...seller, avatar: OVERVIEW_DEMO_SELLERS[index].slug ? `/illustrations/avatars/${OVERVIEW_DEMO_SELLERS[index].slug}.webp` : undefined })) };
 }

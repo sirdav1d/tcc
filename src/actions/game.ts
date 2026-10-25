@@ -2,7 +2,6 @@
 
 import { SIMULATOR_PATH } from "@/constants/simulation";
 import { revalidatePath } from "next/cache";
-import { INITIAL_LEAD_PATIENCE } from "@/constants/game";
 import { SALES_FRAMEWORK } from "@/constants/sales-framework";
 import { LEVEL_ZERO_FLASHCARDS, LEVEL_ZERO_MATCHES, LEVEL_ZERO_METHODOLOGY_CARDS } from "@/constants/level-zero";
 import { hasReviewedLearningCards, scoreLevelZeroMatches } from "@/helpers/game/level-zero";
@@ -140,7 +139,6 @@ function buildLevelZeroTelemetry(
       methodology: SALES_FRAMEWORK,
       evidenceVersion: "level-zero-bant-v1",
       crmPracticed: true,
-      initialPatience: INITIAL_LEAD_PATIENCE,
       assessmentAiUsed: false,
     },
   });

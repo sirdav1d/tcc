@@ -5,16 +5,16 @@ import type { TelemetryRecord } from "@/types/domain";
 export function createDemoTelemetry(referenceTime: number): TelemetryRecord[] {
   return LEVEL_IDS.flatMap((levelId, index) => [
   {
-    id: `tel-${levelId}-patience`,
+    id: `tel-${levelId}-turn`,
     tenantId: demoTenant.id,
     userId: "user-sdr-demo",
     sessionId: `session-${levelId}`,
     createdAt: new Date(referenceTime - (6 - index) * 86400000).toISOString(),
     xapiStatement: {
       actor: { id: "user-sdr-demo", name: "SDR Demo" },
-      verb: { id: "retained-patience", display: "manteve paciência" },
+      verb: { id: "evaluated-turn", display: "avaliou turno" },
       object: { id: `level-${levelId}`, definition: { name: `Nível ${levelId}` } },
-      result: { score: { scaled: 0.52 + index * 0.07 }, extensions: { patience: 55 + index * 6 } },
+      result: { score: { scaled: 0.52 + index * 0.07 }, extensions: { messageCount: 4 + index, activeElapsedMs: 150000 + index * 20000 } },
       context: { extensions: { tenantId: demoTenant.id, levelId } },
       timestamp: new Date(referenceTime - (6 - index) * 86400000).toISOString(),
     },

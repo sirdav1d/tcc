@@ -1,13 +1,13 @@
 import type { GameLevelId, TenantConfig } from "@/types/domain";
 import type { ArenaPhase } from "@/types/simulation";
 import type { PedagogyScenario } from "@/types/pedagogy";
-import { getScenarioContact } from "./personas";
 import { PEDAGOGY_FACT_REVEAL_RULES } from "@/constants/pedagogy";
 import { PEDAGOGY_RULE_VERSION } from "@/constants/pedagogy";
 
 export function createPedagogyScenario(input: {
   seed: string; levelId: GameLevelId; phase: ArenaPhase;
   tenantConfig: Pick<TenantConfig, "market" | "productPainPoints">; createdAt: string;
+  contact: { name: string; role: string };
 }): PedagogyScenario {
   const variant = Array.from(input.seed).reduce((sum, char) => sum + char.charCodeAt(0), 0) % 2;
   const boss = input.phase === "boss";
@@ -16,7 +16,7 @@ export function createPedagogyScenario(input: {
   meeting.setUTCHours(14, 0, 0, 0);
   return { id: `exercise-v2-${input.seed}`, ruleVersion: PEDAGOGY_RULE_VERSION, catalogVersion: 2,
     levelId: input.levelId, phase: input.phase,
-    identity: { company: { id: `company-${input.seed}`, name: "Empresa do exercício" }, contact: getScenarioContact(input.levelId) },
+    identity: { company: { id: `company-${input.seed}`, name: "Empresa do exercício" }, contact: { name: input.contact.name, role: input.contact.role } },
     publicFactIds: ["company", "contact", "market", "opening-context"], revealRules: PEDAGOGY_FACT_REVEAL_RULES,
     context: { market: input.tenantConfig.market, offering: input.tenantConfig.productPainPoints.join("; ") },
     segment: boss && variant === 0 ? "B2C" : "B2B", teamSize: boss && variant === 1 ? 4 : 18,

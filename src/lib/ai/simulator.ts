@@ -1,6 +1,6 @@
 import { evaluateSdrInput } from "@/helpers/game/pedagogy";
 import { normalizeSimulationFeedback } from "@/helpers/ai/simulation-feedback";
-import { buildSimulationPersonaContext } from "@/helpers/game/personas";
+import { buildLeadIdentity, buildSimulationPersonaContext } from "@/helpers/game/personas";
 import { getLiveAiModels, hasLiveAiCredentials } from "@/lib/ai/model";
 import { generateSimulationAttempt } from "@/lib/ai/simulation-attempt";
 import { AiUsageError } from "@/lib/ai/usage-error";
@@ -31,12 +31,10 @@ export async function simulateLeadResponse(
   const personaContext =
     options.personaContext ??
     buildSimulationPersonaContext({
-      tenantId: input.tenant.id,
-      userId: input.user.id,
-      sessionId: input.sessionId,
+      seed: input.sessionId,
       levelId: input.levelId,
       phase: input.phase,
-      journey: input.journey,
+      lead: buildLeadIdentity({ seed: input.sessionId, levelId: input.levelId }),
     });
 
   if (deterministic.promptInjectionDetected || input.levelId === 0 || !shouldUseLiveAi()) {

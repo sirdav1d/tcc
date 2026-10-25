@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, type ReactNode } from "react";
-import { ArrowRight, Check, CircleCheck, CirclePause, Info, LoaderCircle, LockKeyhole, MessageCircleX, Trophy, type LucideIcon } from "lucide-react";
+import { ArrowRight, Check, CircleCheck, CirclePause, Info, LoaderCircle, LockKeyhole, MessageCircleX, ShieldAlert, TimerOff, Trophy, type LucideIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,8 +9,10 @@ import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/comp
 import { SimulationScrollContent } from "@/components/simulation/simulation-scroll-content";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
+import { ANALYTICS_GAP_LABELS } from "@/constants/analytics";
 import { LEVELS } from "@/constants/levels";
-import { getSimulationOutcome } from "@/helpers/simulation/outcome";
+import { LEVEL_ZERO_CARD_LABELS } from "@/constants/level-zero";
+import { getSimulationOutcome, listMissingCriteria } from "@/helpers/simulation/outcome";
 import { cn } from "@/lib/utils";
 import type { UserJourney } from "@/types/domain";
 import type { AttemptView } from "@/types/simulation";
@@ -108,6 +110,8 @@ export function SimulationResult(props: SimulationResultProps) {
         <div className="flex min-w-0 flex-col gap-2"><h3 className="text-sm font-semibold">Próximo passo</h3><p className="text-sm leading-relaxed text-muted-foreground">{nextStep(outcome, props.attempt)}</p></div>
       </div>
       <Separator />
+      <TerminationCause attempt={props.attempt} />
+      {props.attempt.lead && <LeadProfile lead={props.attempt.lead} />}
       {outcome.recovery && <RecoveryProgress progress={outcome.recovery} />}
     </SimulationScrollContent>
     <ResultActions props={props} outcome={outcome} continueLabel={content.continueLabel} />
@@ -135,6 +139,27 @@ function nextStep(outcome: ResultOutcome, attempt: AttemptView) {
 function AttemptFeedback({ feedback }: { feedback: string }) {
   if (feedback.trim()) return <p className="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">{feedback}</p>;
   return <Alert role="status"><Info aria-hidden="true" /><AlertTitle>Feedback indisponível</AlertTitle><AlertDescription>O feedback desta tentativa não está disponível. Você ainda pode consultar a conversa.</AlertDescription></Alert>;
+}
+
+function TerminationCause({ attempt }: { attempt: AttemptView }) {
+  if (attempt.terminationReason === "prompt_injection") {
+    return <Alert variant="destructive"><ShieldAlert aria-hidden="true" /><AlertTitle>Encerrada por tentativa de manipulação</AlertTitle><AlertDescription>A mensagem tentou alterar as regras da simulação. Na próxima tentativa, conduza a conversa só com a abordagem comercial.</AlertDescription></Alert>;
+  }
+  if (attempt.terminationReason !== "time_expired") return null;
+  return <Alert variant="destructive"><TimerOff aria-hidden="true" /><AlertTitle>O tempo do desafio acabou</AlertTitle><AlertDescription>
+    <p>Estes critérios ainda não tinham sido cumpridos.</p>
+    <ul className="flex list-disc flex-col gap-1 pl-4">{listMissingCriteria(attempt).map((id) => <li key={id}>{ANALYTICS_GAP_LABELS[id]}</li>)}</ul>
+  </AlertDescription></Alert>;
+}
+
+function LeadProfile({ lead }: { lead: NonNullable<AttemptView["lead"]> }) {
+  const { disc } = lead;
+  if (!disc) return null;
+  return <div className="flex min-w-0 flex-col gap-2">
+    <h3 className="text-sm font-semibold">Perfil do lead</h3>
+    <p className="text-sm leading-relaxed text-muted-foreground">{lead.name} · {lead.role}</p>
+    <p className="flex items-center gap-2 text-sm leading-relaxed text-muted-foreground"><Badge variant="outline">{disc}</Badge>{LEVEL_ZERO_CARD_LABELS[`disc-${disc.toLowerCase()}`].title}</p>
+  </div>;
 }
 
 function RecoveryProgress({ progress }: { progress: NonNullable<ResultOutcome["recovery"]> }) {

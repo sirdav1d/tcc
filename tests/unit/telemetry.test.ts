@@ -3,10 +3,9 @@ import { createXapiStatement, validateXapiStatement } from "@/lib/telemetry/xapi
 
 describe("xAPI-SG telemetry", () => {
   const allowedVerbIds = [
-    "retained-patience",
     "recorded-ai-usage",
     "detected-prompt-injection",
-    "lost-patience",
+    "time-expired",
     "answered-superficially",
     "applied-sales-technique",
     "lost-simulation",
@@ -27,8 +26,8 @@ describe("xAPI-SG telemetry", () => {
       userId: "user-demo",
       sessionId: "session-demo",
       actorName: "SDR Demo",
-      verbId: "retained-patience",
-      verbDisplay: "manteve paciencia",
+      verbId: "evaluated-turn",
+      verbDisplay: "avaliou turno",
       objectId: "level-1",
       objectName: "Nivel 1",
       levelId: 1,
@@ -53,6 +52,14 @@ describe("xAPI-SG telemetry", () => {
 
       expect(validateXapiStatement(statement).success).toBe(true);
     }
+  });
+
+  it("accepts the time-expired verb and rejects patience verbs", () => {
+    const withVerb = (id: string) => ({ ...validStatement(), verb: { id, display: id } });
+
+    expect(validateXapiStatement(withVerb("time-expired")).success).toBe(true);
+    expect(validateXapiStatement(withVerb("retained-patience")).success).toBe(false);
+    expect(validateXapiStatement(withVerb("lost-patience")).success).toBe(false);
   });
 
   it("rejects loose telemetry without required xAPI fields", () => {

@@ -9,13 +9,15 @@ export function buildOverview(sellers: OverviewSellerSource[], sessions: Overvie
   const roster = new Set(sellers.map((seller) => seller.id));
   const evaluated = sessions.filter((session) => isEvaluated(session, range) && roster.has(session.user_id));
   const bySeller = Map.groupBy(evaluated, (session) => session.user_id);
-  const wins = evaluated.filter((session) => session.status === "completed").length;
+  const won = evaluated.filter(isWon);
+  const turnCounts = countTurns(assessments);
+  const averages = completionAverages(won, turnCounts);
   return {
-    evaluatedAttempts: evaluated.length, wins, winRate: percentage(wins, evaluated.length),
-    averagePatienceRetention: averagePatience(evaluated),
+    evaluatedAttempts: evaluated.length, wins: won.length, winRate: percentage(won.length, evaluated.length),
+    averageMessagesToComplete: averages.messages, averageActiveMsToComplete: averages.activeMs,
     weeklyTraining: weeklyTraining(evaluated, range),
     gaps: buildOverviewGaps(evaluated, assessments),
-    sellers: sellers.map((seller) => sellerSummary(seller, bySeller.get(seller.id) ?? [])),
+    sellers: sellers.map((seller) => sellerSummary(seller, bySeller.get(seller.id) ?? [], turnCounts)),
   };
 }
 
@@ -25,22 +27,42 @@ function isEvaluated(session: OverviewSessionSource, range: AnalyticsDateRange) 
   return completed >= new Date(range.from ?? 0).getTime() && completed < new Date(range.toExclusive!).getTime();
 }
 
-function sellerSummary(seller: OverviewSellerSource, sessions: OverviewSessionSource[]) {
+function isWon(session: OverviewSessionSource) { return session.status === "completed"; }
+
+function sellerSummary(seller: OverviewSellerSource, sessions: OverviewSessionSource[], turnCounts: Map<string, number>) {
+  const won = sessions.filter(isWon);
+  const averages = completionAverages(won, turnCounts);
   const latest = sessions.reduce<string | null>((last, session) => !last || session.completed_at! > last ? session.completed_at : last, null);
   return {
     id: seller.id, name: seller.full_name?.trim() || seller.email.split("@")[0],
     currentLevel: seller.user_journey[0]?.current_level ?? 0, attempts: sessions.length,
-    patience: averagePatience(sessions),
-    winRate: percentage(sessions.filter((session) => session.status === "completed").length, sessions.length),
+    averageMessages: averages.messages, averageActiveMs: averages.activeMs,
+    winRate: percentage(won.length, sessions.length),
     lastTrainingAt: latest,
   };
 }
 
 function percentage(value: number, count: number) { return count ? Math.round(value * 100 / count) : null; }
 
-function averagePatience(sessions: OverviewSessionSource[]) {
-  return sessions.length ? Math.round(sessions.reduce((total, session) => total + session.patience_current, 0) / sessions.length) : null;
+function countTurns(assessments: OverviewAssessmentSource[]) {
+  const counts = new Map<string, number>();
+  for (const turn of assessments) counts.set(turn.session_id, (counts.get(turn.session_id) ?? 0) + 1);
+  return counts;
 }
+
+function completionAverages(won: OverviewSessionSource[], turnCounts: Map<string, number>) {
+  let messages = 0, withTurns = 0, activeMs = 0;
+  for (const session of won) {
+    activeMs += session.active_elapsed_ms;
+    const turns = turnCounts.get(session.id);
+    if (turns === undefined) continue;
+    messages += turns;
+    withTurns += 1;
+  }
+  return { messages: average(messages, withTurns), activeMs: average(activeMs, won.length) };
+}
+
+function average(total: number, count: number) { return count ? Math.round(total / count) : null; }
 
 function weeklyTraining(sessions: OverviewSessionSource[], range: AnalyticsDateRange): OverviewWeek[] {
   const first = range.fromDate ?? sessions.map((session) => calendarDate(session.completed_at!)).sort()[0] ?? range.toDateInclusive!;

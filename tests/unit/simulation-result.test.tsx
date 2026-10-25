@@ -1,6 +1,9 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { SimulationResult } from "@/components/simulation/simulation-result";
+import { ANALYTICS_GAP_LABELS } from "@/constants/analytics";
+import { LEVEL_ZERO_CARD_LABELS } from "@/constants/level-zero";
+import { PEDAGOGY_RUBRICS } from "@/constants/pedagogy";
 import { buildAttempt } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
 
@@ -17,7 +20,7 @@ function resultProps() {
 
 describe("simulation result", () => {
   it("keeps the result absent until the attempt has ended", () => {
-    const { container } = render(<SimulationResult {...resultProps()} attempt={buildAttempt({ patience: 0 })} />);
+    const { container } = render(<SimulationResult {...resultProps()} attempt={buildAttempt()} />);
     expect(container.childElementCount).toBe(0);
   });
 
@@ -88,5 +91,59 @@ describe("simulation result", () => {
     render(<SimulationResult {...resultProps()} feedback="  " />);
     expect(screen.getByRole("status")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tentar novamente" })).toBeTruthy();
+  });
+
+  it("explains a time-expired boss loss and lists missing criteria", () => {
+    const observed = ["n4.budget-checked", "n4.authority-checked"];
+    const attempt = buildAttempt({ levelId: 4, phase: "boss", status: "game_over", terminationReason: "time_expired", observedCriteria: observed });
+    render(<SimulationResult {...resultProps()} attempt={attempt} />);
+    const cause = screen.getByRole("alert");
+    const expected = PEDAGOGY_RUBRICS[4].criteria.filter((id) => !observed.includes(`n4.${id}`)).map((id) => ANALYTICS_GAP_LABELS[id]);
+    expect(expected).toHaveLength(PEDAGOGY_RUBRICS[4].criteria.length - observed.length);
+    expect(within(cause).getAllByRole("listitem").map((item) => item.textContent)).toEqual(expected);
+  });
+
+  it.each([1, 2, 3, 4, 5] as const)("labels every criterion of level %s when none was observed", (levelId) => {
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId, phase: "boss", status: "game_over", terminationReason: "time_expired" })} />);
+    const labels = within(screen.getByRole("alert")).getAllByRole("listitem").map((item) => item.textContent);
+    expect(labels).toEqual(PEDAGOGY_RUBRICS[levelId].criteria.map((id) => ANALYTICS_GAP_LABELS[id]));
+  });
+
+  it("states the cause of a manipulation loss without listing criteria", () => {
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ status: "game_over", terminationReason: "prompt_injection" })} />);
+    expect(screen.getByRole("alert")).toBeTruthy();
+    expect(screen.queryByRole("listitem")).toBeNull();
+  });
+
+  it("adds no cause notice to a loss that has no termination reason", () => {
+    render(<SimulationResult {...resultProps()} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each(["D", "I", "S", "C"] as const)("reveals the lead disc profile %s on the result", (disc) => {
+    const lead = { name: "Bruno Moreira", role: "Head de vendas", disc };
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ status: "game_over", lead })} />);
+    expect(screen.getByText(LEVEL_ZERO_CARD_LABELS[`disc-${disc.toLowerCase()}`].title)).toBeTruthy();
+    expect(screen.getByText(lead.name, { exact: false })).toBeTruthy();
+  });
+
+  it("reveals the lead disc profile on a won attempt too", () => {
+    const lead = { name: "Aline Duarte", role: "Gerente comercial", disc: "C" as const };
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ status: "completed", lead })} />);
+    expect(screen.getByText(LEVEL_ZERO_CARD_LABELS["disc-c"].title)).toBeTruthy();
+  });
+
+  it("shows no lead profile when the attempt has no lead", () => {
+    render(<SimulationResult {...resultProps()} />);
+    for (const label of ["disc-d", "disc-i", "disc-s", "disc-c"]) expect(screen.queryByText(LEVEL_ZERO_CARD_LABELS[label].title)).toBeNull();
+  });
+
+  it("restarts a boss loss into recovery", () => {
+    const props = resultProps();
+    const journey = buildJourney({ currentLevel: 4, phase: "simulation", recoveryWinsNeeded: 2, consecutiveSimulationWins: 0 });
+    render(<SimulationResult {...props} attempt={buildAttempt({ phase: "boss", status: "game_over", terminationReason: "time_expired" })} journey={journey} />);
+    expect(screen.getByRole("progressbar", { name: "Recuperação do desafio" }).getAttribute("aria-valuenow")).toBe("0");
+    fireEvent.click(screen.getByRole("button", { name: "Voltar à simulação" }));
+    expect(props.onContinue).toHaveBeenCalledOnce();
   });
 });

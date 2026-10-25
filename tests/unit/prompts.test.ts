@@ -100,6 +100,21 @@ it("keeps the previous confirmed question for a short reply and only includes re
  expect(prompt).toContain("Quantas pessoas trabalham na equipe?");expect(prompt).toContain("Sim, dez.");expect(prompt).toContain('"teamSize":10');
 });
 
+it("sends the authoritative evaluation context without any patience state", async () => {
+  const { buildSimulationUserPrompt } = await import("@/helpers/ai/prompts");
+  const { buildSimulationEvaluation } = await import("./support/simulation");
+  const prompt = buildSimulationUserPrompt({
+    message: "Qual impacto isso gera hoje?",
+    deterministicEvaluation: buildSimulationEvaluation({ gameOver: true }),
+  });
+  const contextLine = prompt.split("\n").find((line) => line.startsWith("{") && line.includes('"techniqueIdentified"'));
+  const context = JSON.parse(contextLine ?? "{}");
+
+  expect(context).toMatchObject({ techniqueIdentified: "investigacao_de_dor", gameOver: true });
+  expect(context).not.toHaveProperty("patienceDelta");
+  expect(context).not.toHaveProperty("currentPatience");
+});
+
 function stubOpenRouterFallback() {
   vi.stubEnv("OPENROUTER_API_KEY", "openrouter-test-key");
   vi.stubEnv("OPENROUTER_MODEL", "openai/gpt-oss-20b:free");

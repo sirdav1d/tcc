@@ -1,21 +1,19 @@
 import { existsSync } from "node:fs";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { PatienceBar } from "@/components/simulation/patience-bar";
+import { BossCountdown } from "@/components/simulation/boss-countdown";
 
 describe("brand status UI", () => {
   it.each([
-    { value: 40, expectedValue: "40" },
-    { value: -1, expectedValue: "0" },
-    { value: 101, expectedValue: "100" },
-  ])("exposes bounded patience through an accessible progress bar", ({ value, expectedValue }) => {
-    render(<PatienceBar value={value} />);
+    { remainingMs: 480_000, expectedTime: "08:00" },
+    { remainingMs: 61_000, expectedTime: "01:01" },
+    { remainingMs: 59_001, expectedTime: "01:00" },
+    { remainingMs: 1, expectedTime: "00:01" },
+    { remainingMs: 0, expectedTime: "00:00" },
+  ])("exposes the remaining time as mm:ss through an accessible timer", ({ remainingMs, expectedTime }) => {
+    render(<BossCountdown remainingMs={remainingMs} />);
 
-    const progress = screen.getByRole("progressbar");
-
-    expect(progress.getAttribute("aria-valuemin")).toBe("0");
-    expect(progress.getAttribute("aria-valuemax")).toBe("100");
-    expect(progress.getAttribute("aria-valuenow")).toBe(expectedValue);
+    expect(screen.getByRole("timer").textContent).toBe(expectedTime);
   });
 
   it("does not retain removed dead-code modules", () => {

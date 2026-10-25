@@ -54,7 +54,8 @@ export const demoUsers: AppUser[] = [
 
 export const demoAnalytics: AnalyticsSnapshot = {
   activeSdrs: 18,
-  averagePatienceRetention: 72,
+  averageMessagesToComplete: 7.4,
+  averageActiveMsToComplete: 262000,
   bossWinRate: 58,
   aiTokensUsed: 184260,
   averageCostPerSession: 1.18,
@@ -72,14 +73,5 @@ export const demoAnalytics: AnalyticsSnapshot = {
     { level: "N3", completed: 7, inProgress: 6 },
     { level: "N4", completed: 4, inProgress: 4 },
     { level: "N5", completed: 2, inProgress: 3 },
-  ],
-  patienceTrend: [
-    { day: "D-6", average: 54 },
-    { day: "D-5", average: 58 },
-    { day: "D-4", average: 62 },
-    { day: "D-3", average: 66 },
-    { day: "D-2", average: 69 },
-    { day: "D-1", average: 72 },
-    { day: "Hoje", average: 76 },
   ],
 };

@@ -12,7 +12,7 @@ export type OverviewSessionSource = {
   user_id: string;
   level_id: number;
   status: string;
-  patience_current: number;
+  active_elapsed_ms: number;
   completed_at: string | null;
 };
 
@@ -21,7 +21,8 @@ export type OverviewSeller = {
   name: string;
   currentLevel: number;
   attempts: number;
-  patience: number | null;
+  averageMessages: number | null;
+  averageActiveMs: number | null;
   winRate: number | null;
   lastTrainingAt: string | null;
   avatar?: string;
@@ -33,7 +34,8 @@ export type OverviewSnapshot = {
   evaluatedAttempts: number;
   wins: number;
   winRate: number | null;
-  averagePatienceRetention: number | null;
+  averageMessagesToComplete: number | null;
+  averageActiveMsToComplete: number | null;
   weeklyTraining: OverviewWeek[];
   sellers: OverviewSeller[];
   gaps: AnalyticsSnapshot["gaps"];
@@ -41,5 +43,6 @@ export type OverviewSnapshot = {
 
 export type OverviewAssessmentSource = {
   session_id: string;
+  ordinal: number;
   evaluation: { failureCodes: string[]; gameOver: boolean } | null;
 };

@@ -151,7 +151,7 @@ for (const phase of ["simulation", "boss"] as const) {
   for (const seed of ["case-0", "case-1"]) {
     it.each(levels)(`N%i conclui os fatos da variante ${phase}/${seed}`, (levelId) => {
       const input = { ...buildLevelCase(levelId,phase),crmState:levelCrm(levelId) };
-      input.scenario = createPedagogyScenario({seed,levelId,phase,tenantConfig:input.tenantConfig,createdAt:"2026-09-07T12:00:00Z"});
+      input.scenario = createPedagogyScenario({seed,levelId,phase,tenantConfig:input.tenantConfig,createdAt:"2026-09-07T12:00:00Z",contact:input.scenario!.identity.contact});
       const scenario = input.scenario;
       const script = [...levelScripts[levelId]];
       if (levelId === 1 && scenario.segment === "B2C") script[1] = "Como vocês vendem apenas a consumidores finais, o critério B2B não é atendido; não vou avançar esta oportunidade.";

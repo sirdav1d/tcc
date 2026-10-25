@@ -1,6 +1,8 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SimulationWorkspace } from "@/components/simulation/simulation-workspace";
+import { ANALYTICS_GAP_LABELS } from "@/constants/analytics";
+import { PEDAGOGY_RUBRICS } from "@/constants/pedagogy";
 import { buildAttempt, buildTurnResult } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
 import { openSimulationActions, selectSimulationAction } from "./support/simulation-ui";
@@ -156,21 +158,20 @@ it("serializes synchronization so restart cannot overtake its response",async()=
 it("renders the monotonic N5 boss projection and requests authoritative expiration",async()=>{
  vi.useFakeTimers();let now=0;vi.spyOn(performance,"now").mockImplementation(()=>now);
  const bossJourney=buildJourney({currentLevel:5,phase:"boss"});
- const bossAttempt=buildAttempt({levelId:5,phase:"boss",patience:1,activeElapsedMs:9_999,clockPaused:false});
- const expiredAttempt=buildAttempt({...bossAttempt,status:"game_over",patience:0,stateVersion:1,clockPaused:true});
+ const bossAttempt=buildAttempt({levelId:5,phase:"boss",activeElapsedMs:479_999,clockPaused:false});
+ const expiredAttempt=buildAttempt({...bossAttempt,status:"game_over",terminationReason:"time_expired",stateVersion:1,clockPaused:true});
  const recoveryJourney=buildJourney({currentLevel:5,phase:"simulation",version:1,recoveryWinsNeeded:2,consecutiveSimulationWins:0,
    bossFightsUnlocked:{...bossJourney.bossFightsUnlocked,5:false}});
  mocks.sync.mockResolvedValue({ok:true,attempt:expiredAttempt,journey:recoveryJourney});
  render(<SimulationWorkspace initialJourney={bossJourney} initialAttempt={bossAttempt}/>);
  fireEvent.change(screen.getByLabelText("Dor"),{target:{value:"Rascunho sem blur"}});
- const liveRegion=screen.getByRole("status",{name:"Estado da paciência"});
- expect(liveRegion.textContent).toBe("");
- expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("1");
+ expect(screen.getByRole("timer").textContent).toBe("00:01");
  now=1;
  await act(async()=>vi.advanceTimersByTimeAsync(1_000));
  expect(mocks.sync).toHaveBeenCalledTimes(1);
  expect(mocks.sync).toHaveBeenCalledWith({sessionId:bossAttempt.id});
- expect(liveRegion.textContent).not.toBe("");
+ expect(screen.queryByRole("timer")).toBeNull();
+ expect(within(screen.getByRole("alert")).getAllByRole("listitem").map(item=>item.textContent)).toEqual(PEDAGOGY_RUBRICS[5].criteria.map(id=>ANALYTICS_GAP_LABELS[id]));
  expect(screen.getByRole("button",{name:"Voltar à simulação"})).toBeTruthy();
  await act(async()=>fireEvent.click(screen.getByRole("button",{name:"Voltar à simulação"})));
  expect(screen.getByRole("button",{name:"Iniciar simulação"})).toBeTruthy();
@@ -181,12 +182,12 @@ it("pauses the N5 projection while the provider response is pending",async()=>{
  vi.useFakeTimers();let now=0;vi.spyOn(performance,"now").mockImplementation(()=>now);
  const fetch=vi.fn(()=>new Promise<Response>(()=>undefined));vi.stubGlobal("fetch",fetch);
  const bossJourney=buildJourney({currentLevel:5,phase:"boss"});
- const bossAttempt=buildAttempt({levelId:5,phase:"boss",patience:3,activeElapsedMs:9_000,clockPaused:false});
+ const bossAttempt=buildAttempt({levelId:5,phase:"boss",activeElapsedMs:300_000,clockPaused:false});
  render(<SimulationWorkspace initialJourney={bossJourney} initialAttempt={bossAttempt}/>);
  send("Qual é a urgência?");
  await act(async()=>Promise.resolve());
  expect(fetch).toHaveBeenCalledTimes(1);
  now=60_000;
  await act(async()=>vi.advanceTimersByTime(1_000));
- expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("3");
+ expect(screen.getByRole("timer").textContent).toBe("03:00");
 });

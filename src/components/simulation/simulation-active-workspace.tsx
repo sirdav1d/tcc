@@ -33,16 +33,16 @@ export function ActiveWorkspace({ ref, ...props }: ActiveWorkspaceProps) {
   const isBusy = controller.pending || controller.stream.streamState.status === "streaming" || transition.pending;
   useImperativeHandle(ref, () => ({ read: () => ({ attempt: controller.session.attempt, journey: controller.session.journey, draft: controller.crm.getDraft(), message: controller.session.input }), hydrate: controller.receiveAuthority, prepareDeparture: controller.prepareDeparture, isBusy: () => isBusy }));
   const clock = useSimulationClock(controller.session.attempt, controller.synchronize, isBusy);
-  return <ActiveArena controller={controller} transition={transition} patience={clock.patience} isBusy={isBusy} canTestAllLevels={props.canTestAllLevels} onReview={props.onReviewFoundations} onLeave={props.onLeaveAttempt} backAction={props.backAction} />;
+  return <ActiveArena controller={controller} transition={transition} remainingMs={clock.remainingMs} isBusy={isBusy} canTestAllLevels={props.canTestAllLevels} onReview={props.onReviewFoundations} onLeave={props.onLeaveAttempt} backAction={props.backAction} />;
 }
 
 type ArenaProps = {
   controller: ReturnType<typeof useSimulationController>; transition: ReturnType<typeof useJourneyTransition>;
-  patience: number; isBusy: boolean; canTestAllLevels: boolean; onReview: (origin?: HTMLElement) => void; onLeave: () => void;
+  remainingMs: number | null; isBusy: boolean; canTestAllLevels: boolean; onReview: (origin?: HTMLElement) => void; onLeave: () => void;
   backAction?: ReactNode;
 };
 
-function ActiveArena({ controller, transition, patience, isBusy, canTestAllLevels, onReview, onLeave, backAction }: ArenaProps) {
+function ActiveArena({ controller, transition, remainingMs, isBusy, canTestAllLevels, onReview, onLeave, backAction }: ArenaProps) {
   const { session, crm, stream } = controller;
   const [dismissedResult, setDismissedResult] = useState("");
   const [departureError, setDepartureError] = useState("");
@@ -68,7 +68,7 @@ function ActiveArena({ controller, transition, patience, isBusy, canTestAllLevel
     if (session.journey.currentLevel !== session.attempt.levelId || session.journey.phase !== session.attempt.phase) await leaveAttempt();
     else await controller.restart();
   }
-  const chat = <SimulationChat backAction={backAction} model={{ bossLocked: session.attempt.status !== "active", feedback: session.feedback, input: session.input, isBusy, isStreaming: stream.streamState.status === "streaming", level, messages: session.messages, patience, phase: session.attempt.phase, streamState: stream.streamState, onCancel: stream.cancel, onInputChange: session.setInput, onSubmit: controller.submitMessage, onSynchronize: controller.synchronize, onRestart: restart, onReview }} />;
+  const chat = <SimulationChat backAction={backAction} model={{ bossLocked: session.attempt.status !== "active", feedback: session.feedback, input: session.input, isBusy, isStreaming: stream.streamState.status === "streaming", level, messages: session.messages, lead: session.attempt.lead, remainingMs, phase: session.attempt.phase, streamState: stream.streamState, onCancel: stream.cancel, onInputChange: session.setInput, onSubmit: controller.submitMessage, onSynchronize: controller.synchronize, onRestart: restart, onReview }} />;
   const crmPanel = <SimulationCrm model={{ crm: crm.crm, pending: crm.pending, saving: crm.saving, error: crm.error, conflicts: crm.conflicts, disabled: session.attempt.status !== "active", onResolveConflict: crm.resolveConflict, onRetry: () => { void crm.flush().catch(() => undefined); }, onFieldBlur: () => { void crm.flush().catch(() => undefined); }, onFieldChange: crm.updateField }} />;
   return <>
     <SimulationStageTabs phase={session.attempt.phase} allowed={canTestAllLevels ? ["briefing", "warmup", "simulation", "boss"] : transition.allowed} disabled={navigationLocked} onChange={(phase) => transition.change(phase)} />
@@ -93,5 +93,5 @@ function ArenaPanels({ chat, crm, level, phase, onReview }: { chat: React.ReactN
 }
 
 function ConversationSupport({ level, phase, onReview }: { level: LevelDefinition; phase: GamePhase; onReview: (origin?: HTMLElement) => void }) {
-  return <Card variant="lesson" className="h-auto lg:h-(--simulation-panel-height)"><CardHeader><CardTitle><h3 className="text-lg">Nesta conversa</h3></CardTitle><CardDescription>{level.objective}</CardDescription></CardHeader><SimulationScrollContent label="Apoio à conversa" className="gap-6"><ol className="flex flex-col gap-6">{level.warmup.map((objective, index) => <li className="flex items-start gap-2.5 text-sm leading-6" key={objective}><span className="text-xs text-muted-foreground">0{index + 1}</span>{objective}</li>)}</ol>{phase === "boss" && level.id === 5 && <Alert><CircleAlert /><AlertDescription>A paciência diminui com o tempo ativo do desafio. Mantenha a conversa objetiva.</AlertDescription></Alert>}</SimulationScrollContent><CardFooter className="flex-col gap-3 border-0"><Button variant="outline" className="w-full" onClick={(event) => onReview(event.currentTarget)}><BookOpen data-icon="inline-start" />Revisar fundamentos</Button><p className="text-[11px] text-muted-foreground">Consulte os fundamentos sem sair da sua tentativa.</p></CardFooter></Card>;
+  return <Card variant="lesson" className="h-auto lg:h-(--simulation-panel-height)"><CardHeader><CardTitle><h3 className="text-lg">Nesta conversa</h3></CardTitle><CardDescription>{level.objective}</CardDescription></CardHeader><SimulationScrollContent label="Apoio à conversa" className="gap-6"><ol className="flex flex-col gap-6">{level.warmup.map((objective, index) => <li className="flex items-start gap-2.5 text-sm leading-6" key={objective}><span className="text-xs text-muted-foreground">0{index + 1}</span>{objective}</li>)}</ol>{phase === "boss" && <Alert><CircleAlert /><AlertDescription>O desafio tem tempo ativo limitado. O relógio pausa enquanto o lead responde. Mantenha a conversa objetiva.</AlertDescription></Alert>}</SimulationScrollContent><CardFooter className="flex-col gap-3 border-0"><Button variant="outline" className="w-full" onClick={(event) => onReview(event.currentTarget)}><BookOpen data-icon="inline-start" />Revisar fundamentos</Button><p className="text-[11px] text-muted-foreground">Consulte os fundamentos sem sair da sua tentativa.</p></CardFooter></Card>;
 }

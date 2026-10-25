@@ -43,24 +43,6 @@ describe("RPCs atômicas de domínio", () => {
     expect(sql).toContain("jsonb_array_elements(");
   });
 
-  it("impede uso duplicado de IA e vincula resultado à sessão do mesmo actor", () => {
-    const sql = functionBody("commit_simulation_outcome");
-
-    expect(sql).toMatch(
-      /from public\.simulation_sessions[\s\S]*?where id = p_session_id[\s\S]*?and tenant_id = p_tenant_id[\s\S]*?and user_id = p_user_id[\s\S]*?for update/i
-    );
-    expect(sql).toMatch(
-      /exists \([\s\S]*?from public\.ai_usage[\s\S]*?where session_id = p_session_id/i
-    );
-    expect(sql).toContain("raise exception 'A sessão não pertence ao usuário e tenant informados.'");
-    expect(sql).toContain("update public.simulation_sessions");
-    expect(sql).toMatch(
-      /in \('completed', 'failed', 'abandoned', 'game_over'\)/i
-    );
-    expect(sql).toContain("insert into public.ai_usage (");
-    expect(sql).toContain("insert into public.telemetry_xapi (");
-  });
-
   it("persiste CRM e telemetria somente após travar uma sessão pertencente ao actor", () => {
     const sql = functionBody("record_crm_field_event");
 
