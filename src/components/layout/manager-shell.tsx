@@ -1,5 +1,6 @@
 "use client";
 
+import { SIMULATOR_PATH } from "@/constants/simulation";
 import { signOutAction } from "@/actions/auth";
 import { BrandMark } from "@/components/brand/brand-mark";
 import { ManagerSetupSteps } from "@/components/layout/manager-setup";
@@ -17,25 +18,26 @@ import { getProfileAvatar } from "@/helpers/profile-avatar";
 import { Building2, ChevronDown, Gamepad2, LayoutDashboard, LogOut, UserRound, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useContext, useState, type CSSProperties, type ReactNode } from "react";
+import { ManagerBreadcrumbContext, ManagerBreadcrumbProvider } from "@/providers/manager-breadcrumb-provider";
 import type { ManagerSetup } from "@/types/manager-setup";
 
 const navigation = [
   { href: "/dashboard", label: "Visão geral", icon: LayoutDashboard },
   { href: COMPANY_CONTEXT_PATH, label: COMPANY_CONTEXT_LABEL, icon: Building2 },
   { href: SELLERS_PATH, label: "Vendedores", icon: Users },
-  { href: "/sdr", label: "Simulador", icon: Gamepad2 },
+  { href: SIMULATOR_PATH, label: "Simulador", icon: Gamepad2 },
 ];
 
 export function ManagerShell({ children, userName, avatarId, setup }: { children: ReactNode; userName: string; avatarId?: string | null; setup: ManagerSetup }) {
   return (
-    <SidebarProvider className="[--header-height:72px]" style={{ "--sidebar-width": "264px", "--sidebar-width-icon": "80px" } as CSSProperties}>
+    <ManagerBreadcrumbProvider><SidebarProvider className="[--header-height:72px] [--simulation-panel-offset:calc(var(--header-height)_+_166px)]" style={{ "--sidebar-width": "264px", "--sidebar-width-icon": "80px" } as CSSProperties}>
       <ManagerSidebar setup={setup} />
       <SidebarInset asChild><div className="min-w-0 bg-background md:pr-4">
         <ManagerHeader userName={userName} avatarId={avatarId} />
         <PageTransition>{children}</PageTransition>
       </div></SidebarInset>
-    </SidebarProvider>
+    </SidebarProvider></ManagerBreadcrumbProvider>
   );
 }
 
@@ -82,7 +84,17 @@ function ManagerSidebar({ setup }: { setup: ManagerSetup }) {
 function ManagerBreadcrumb() {
   const pathname = usePathname();
   const label = navigation.find((item) => item.href === pathname)?.label ?? "Perfil";
-  return <Breadcrumb><BreadcrumbList className="text-xs"><BreadcrumbItem className="hidden sm:block"><BreadcrumbLink asChild><Link href="/dashboard">Área do gestor</Link></BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator className="hidden sm:block" /><BreadcrumbItem><BreadcrumbPage>{label}</BreadcrumbPage></BreadcrumbItem></BreadcrumbList></Breadcrumb>;
+  const context = useContext(ManagerBreadcrumbContext);
+  const detail = pathname === SIMULATOR_PATH ? context?.detail : null;
+  return <Breadcrumb className="min-w-0"><BreadcrumbList className="flex-nowrap text-xs">
+    <BreadcrumbItem className="hidden shrink-0 sm:block"><BreadcrumbLink asChild><Link href="/dashboard">Área do gestor</Link></BreadcrumbLink></BreadcrumbItem>
+    <BreadcrumbSeparator className="hidden sm:block" />
+    <BreadcrumbItem className="shrink-0">{detail ? <BreadcrumbLink asChild><Link href={SIMULATOR_PATH} onClick={(event) => {
+      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+      event.preventDefault(); detail.onNavigateBack();
+    }}>{label}</Link></BreadcrumbLink> : <BreadcrumbPage>{label}</BreadcrumbPage>}</BreadcrumbItem>
+    {detail && <><BreadcrumbSeparator /><BreadcrumbItem className="min-w-0"><BreadcrumbPage className="truncate">{detail.label}</BreadcrumbPage></BreadcrumbItem></>}
+  </BreadcrumbList></Breadcrumb>;
 }
 
 function ManagerAccount({ userName, avatarId }: { userName: string; avatarId?: string | null }) {

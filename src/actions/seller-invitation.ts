@@ -1,5 +1,6 @@
 "use server";
 
+import { SIMULATOR_PATH } from "@/constants/simulation";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { actionErrorResult, requireActionActor } from "@/lib/auth/action-guard";
@@ -22,5 +23,5 @@ export async function setInvitationPasswordAction(_state: AuthActionState, formD
     if (finished.error) return { error: "Não foi possível concluir o convite. Tente novamente." };
   } catch (error) { return actionErrorResult(error, "Não foi possível confirmar o convite."); }
   revalidatePath("/", "layout");
-  redirect("/sdr");
+  redirect(SIMULATOR_PATH);
 }

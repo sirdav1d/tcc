@@ -7,10 +7,10 @@ import {
   requireActionActor,
 } from "@/lib/auth/action-guard";
 import { generateTenantConfigTurn } from "@/lib/ai/onboarding";
-import { updateTenantConfig } from "@/lib/supabase/mutation-store";
+import { clearTenantConfig, updateTenantConfig } from "@/lib/supabase/mutation-store";
 import { tenantConfigConversationSchema, tenantConfigDraftSchema } from "@/lib/validation/onboarding";
 import { createTenantConfigDraft, toSavableTenantConfig } from "@/helpers/tenant-config/brief";
-import { COMPANY_CONTEXT_PATH, TENANT_CONFIG_AI_ERROR } from "@/constants/tenant-config";
+import { COMPANY_CONTEXT_PATH, TENANT_CONFIG_AI_ERROR, TENANT_CONFIG_DELETE_ERROR } from "@/constants/tenant-config";
 import { LEVEL_ZERO_AI_ERROR, LEVEL_ZERO_CONTEXT_ERROR } from "@/constants/level-zero-ai";
 import { generateLevelZeroExamples } from "@/lib/ai/level-zero-examples";
 import { getTenantConfig } from "@/lib/supabase/read-store";
@@ -58,11 +58,26 @@ export async function saveTenantConfigDraftAction(input: unknown) {
   try {
     const actor = await requireActionActor("admin");
     const result = await updateTenantConfig(actor, config);
-    revalidatePath("/dashboard");
-    revalidatePath(COMPANY_CONTEXT_PATH);
-    revalidatePath("/(private)", "layout");
+    revalidateCompanyContext();
     return { ok: true as const, ...result };
   } catch (error) {
     return actionErrorResult(error, "Não foi possível salvar. O resumo foi mantido para você tentar novamente.");
   }
+}
+
+export async function clearTenantConfigAction() {
+  try {
+    const actor = await requireActionActor("admin");
+    const result = await clearTenantConfig(actor);
+    revalidateCompanyContext();
+    return { ok: true as const, ...result };
+  } catch (error) {
+    return actionErrorResult(error, TENANT_CONFIG_DELETE_ERROR);
+  }
+}
+
+function revalidateCompanyContext() {
+  revalidatePath("/dashboard");
+  revalidatePath(COMPANY_CONTEXT_PATH);
+  revalidatePath("/(private)", "layout");
 }

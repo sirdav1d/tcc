@@ -9,7 +9,7 @@ atual é gratuito nesta fase.
 - Next.js App Router + React 19
 - Tailwind CSS v4 + shadcn/ui + AI Elements
 - Supabase Auth, PostgreSQL e RLS
-- Vercel AI SDK v7, Groq principal e fallback OpenRouter gratuito
+- Vercel AI SDK v7, NVIDIA NIM principal, Groq e fallback OpenRouter gratuito
 - Vitest
 
 O design system segue a referência visual [Aelixa](https://aelixa.webflow.io/); os tokens e
@@ -84,14 +84,6 @@ npm audit
 ```
 
 O override de `katex` corrige a versão usada por Streamdown e Mermaid.
-Como `braces` ainda não tem release oficial corrigido para
-[CVE-2026-93687](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm), o projeto
-fixa o fork `@dieub/braces-depth-guard@3.0.3-pn.3` sob o nome `braces` e usa
-`$braces` para aplicar a mesma versão em toda a árvore. O fork limita o
-aninhamento a 100 níveis e rejeita entradas acima desse limite. Os testes em
-`tests/unit/braces-security.test.ts` verificam a rejeição de entradas profundas
-e a compatibilidade de expansão dos padrões comuns. Revisar esse override
-quando houver correção oficial.
 
 ## Variáveis de ambiente
 
@@ -105,17 +97,21 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
 AI_LIVE_MODE=false
 AI_MAX_OUTPUT_TOKENS=900
+NVIDIA_API_KEY=
+NVIDIA_MODEL=nvidia/nemotron-3-ultra-550b-a55b
 OPENROUTER_API_KEY=
-OPENROUTER_MODEL=nvidia/nemotron-3-super-120b-a12b:free
+OPENROUTER_MODEL=nvidia/nemotron-3.5-super-vl:free
 GROQ_API_KEY=
 GROQ_MODEL=openai/gpt-oss-20b
 ```
 
-Com `AI_LIVE_MODE=true`, a aplicação usa Groq e depois OpenRouter gratuito,
-com admissão e registro por chamada. Se ambos falharem, o simulador mantém o
-motor determinístico. O Nível 0 pode usar IA para preparar exemplos, mas a
-correção e a progressão continuam determinísticas. A saída estruturada do Groq
-usa resposta completa adaptada pelo SDK; as chaves permanecem no servidor.
+Com `AI_LIVE_MODE=true`, a aplicação tenta NVIDIA NIM, Groq e OpenRouter
+gratuito, nessa ordem, com admissão e registro por chamada. Se os provedores
+falharem, o simulador mantém o motor determinístico. O Nível 0 pode usar IA
+para preparar exemplos, mas a correção e a progressão continuam determinísticas.
+A NVIDIA usa streaming nativo com contagem de tokens e raciocínio desativado;
+a saída estruturada do Groq usa resposta completa adaptada pelo SDK.
+As chaves permanecem no servidor.
 
 ## Supabase
 
@@ -147,7 +143,9 @@ jornada, sessões e telemetria. Ela também substitui a assinatura antiga de
 
 A migration de cota pessoal adiciona limite mensal por usuário, admissão
 transacional antes de chamadas de IA, conciliação idempotente do consumo real e
-o relatório pessoal exibido no Perfil. Ela deve ser aplicada depois das três
+o relatório pessoal. Na interface, o relatório e a edição do limite ficam
+desativados até existir provedor próprio (ver `docs/backlog.md`). Ela deve ser
+aplicada depois das três
 migrations anteriores.
 
 As migrations de setembro posteriores a essa lista acrescentam ownership
@@ -165,8 +163,7 @@ redige a resposta visível. O N0 prepara exemplos personalizados por IA, mas
 flashcards e correção são determinísticos. Briefing e warmup N1–N5 não usam IA
 nem pontuação. O boss N5 perde um ponto a cada dez segundos ativos no servidor,
 inclusive com a aba fechada; a espera por um turno reservado/incerto pausa o
-relógio. Veja [briefing](docs/briefing.md) e [conciliação de
-consumo](docs/ai-usage-reconciliation.md).
+relógio.
 
 RLS permanece habilitado e forçado em todas as tabelas públicas. Clientes
 autenticados leem suas evidências, mas não recebem escrita direta nas tabelas de
@@ -202,7 +199,7 @@ GET /api/admin/readiness
 ```
 
 O check retorna apenas nomes de variáveis pendentes. Ele valida Supabase,
-Groq/OpenRouter direto pelo AI SDK e a ausência de configuração do AI Gateway
+NVIDIA/Groq/OpenRouter direto pelo AI SDK e a ausência de configuração do AI Gateway
 da Vercel.
 
 ## Verificação
@@ -233,9 +230,9 @@ npm audit
 npm audit --omit=dev
 ```
 
-`test:coverage` gera `coverage/coverage-final.json`. Os limites da
-CI ficam em [verification/ci-gates.md](docs/verification/ci-gates.md); Fallow só
-deve ser executado quando houver pedido explícito de análise.
+`test:coverage` gera `coverage/coverage-final.json`. Os gates do Fallow ficam
+em `AGENTS.md`; Fallow só deve ser executado quando houver pedido explícito de
+análise.
 
 ## Rotas principais
 
@@ -243,6 +240,6 @@ deve ser executado quando houver pedido explícito de análise.
 - `/auth`: login e cadastro com Supabase Auth
 - `/dashboard`: analytics gerencial
 - `/contexto-da-empresa`: contexto da empresa para personalizar os treinos; `/dashboard/configuracao` redireciona para este endereço
-- `/sdr`: simulador com chat, paciência, CRM e boss fights
-- `/perfil`: dados pessoais, senha e consumo individual de IA
+- `/simulador`: simulador com chat, paciência, CRM e boss fights
+- `/perfil`: dados pessoais, avatar e senha
 - `/api/admin/exports/academic?format=json|csv`: export acadêmico protegido

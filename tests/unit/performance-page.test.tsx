@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildAdminActor } from "./support/actors";
 import { demoAnalytics } from "@/constants/demo";
 import { demoTenantConfig } from "@/constants/demo";
+import DashboardPage from "@/app/(private)/(shell)/dashboard/page";
 
 const { overview, hasSellers, createSeller, refresh } = vi.hoisted(() => ({ overview: vi.fn(), hasSellers: vi.fn(), createSeller: vi.fn(), refresh: vi.fn() }));
 
@@ -22,7 +23,6 @@ beforeEach(() => {
 
 describe("performance page", () => {
   it("exposes filtered CSV evidence and accessible learning charts", async () => {
-    const { default: DashboardPage } = await import("@/app/(private)/(shell)/dashboard/page");
     render(await DashboardPage({ searchParams: Promise.resolve({ period: "7d" }) }));
 
     const exportUrl = new URL(screen.getByRole("link", { name: /CSV/ }).getAttribute("href")!, "https://app.test");
@@ -42,7 +42,6 @@ describe("performance page", () => {
     const { emptyAnalytics } = await import("./support/analytics");
     vi.mocked(getTenantConfig).mockResolvedValueOnce({ ...demoTenantConfig, idealCustomerProfile: "Complete o onboarding" });
     vi.mocked(getAnalyticsForActor).mockResolvedValueOnce(emptyAnalytics);
-    const { default: DashboardPage } = await import("@/app/(private)/(shell)/dashboard/page");
     render(await DashboardPage({ searchParams: Promise.resolve({}) }));
     expect(screen.getByRole("link", { name: /Configurar contexto/ }).getAttribute("href")).toBe("/contexto-da-empresa");
     expect(screen.queryByRole("link", { name: /CSV/ })).toBeNull();
@@ -53,7 +52,6 @@ describe("performance page", () => {
     const { getAnalyticsForActor } = await import("@/lib/supabase/store");
     const { emptyAnalytics } = await import("./support/analytics");
     vi.mocked(getAnalyticsForActor).mockResolvedValueOnce(emptyAnalytics);
-    const { default: DashboardPage } = await import("@/app/(private)/(shell)/dashboard/page");
     render(await DashboardPage({ searchParams: Promise.resolve({}) }));
     expect(screen.getByRole("button", { name: "Cadastrar vendedor" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: /Configurar contexto/ })).toBeNull();
@@ -65,7 +63,6 @@ describe("performance page", () => {
   it("registers a seller directly from home and skips analytics for an empty roster", async () => {
     hasSellers.mockResolvedValueOnce(false);
     createSeller.mockResolvedValueOnce({ ok: false, error: "Não foi possível cadastrar." });
-    const { default: DashboardPage } = await import("@/app/(private)/(shell)/dashboard/page");
     const { getAnalyticsForActor } = await import("@/lib/supabase/store");
     render(await DashboardPage({ searchParams: Promise.resolve({}) }));
     expect(overview).not.toHaveBeenCalled();
@@ -91,7 +88,6 @@ describe("performance page", () => {
     const { emptyAnalytics } = await import("./support/analytics");
     vi.mocked(getAnalyticsForActor).mockResolvedValueOnce(emptyAnalytics);
     overview.mockResolvedValueOnce({ evaluatedAttempts: 0, wins: 0, winRate: null, averagePatienceRetention: null, weeklyTraining: [], gaps: [], sellers: [{ id: "seller-existing", name: "Vendedora", currentLevel: 1, attempts: 0, patience: null, winRate: null, lastTrainingAt: null }] });
-    const { default: DashboardPage } = await import("@/app/(private)/(shell)/dashboard/page");
     render(await DashboardPage({ searchParams: Promise.resolve({ from: "2026-06-01", to: "2026-06-28" }) }));
     expect(screen.getByRole("button", { name: /Selecionar período/ })).toBeTruthy();
     expect(screen.getByRole("link", { name: /CSV/ })).toBeTruthy();
@@ -99,7 +95,6 @@ describe("performance page", () => {
   });
 
   it("allows selecting a historical range entirely before the currently displayed dates", async () => {
-    const { default: DashboardPage } = await import("@/app/(private)/(shell)/dashboard/page");
     render(await DashboardPage({ searchParams: Promise.resolve({ from: "2026-10-16", to: "2026-10-22" }) }));
     fireEvent.click(screen.getByRole("button", { name: /Selecionar período/ }));
     fireEvent.click(screen.getByRole("button", { name: "De" }));
@@ -115,7 +110,6 @@ describe("performance page", () => {
   });
 
   it("allows clearing the optional start date while preserving the required end date", async () => {
-    const { default: DashboardPage } = await import("@/app/(private)/(shell)/dashboard/page");
     render(await DashboardPage({ searchParams: Promise.resolve({ from: "2026-10-16", to: "2026-10-22" }) }));
     fireEvent.click(screen.getByRole("button", { name: /Selecionar período/ }));
     fireEvent.click(screen.getByRole("button", { name: "De" }));

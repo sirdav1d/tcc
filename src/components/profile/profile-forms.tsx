@@ -17,7 +17,7 @@ type ProfileFormsProps = {
 
 export function ProfileForms(props: ProfileFormsProps) {
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid flex-1 gap-4 lg:grid-cols-2">
       <PersonalDataForm {...props} />
       <PasswordForm demoMode={props.demoMode} />
     </div>

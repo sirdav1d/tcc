@@ -17,6 +17,8 @@ const badgeVariants = cva(
         inverse: "bg-foreground text-background [a]:hover:bg-foreground/85",
         secondary:
           "bg-secondary text-secondary-foreground [a]:hover:bg-secondary/80",
+        success: "bg-success/10 text-success [a]:hover:bg-success/15",
+        warning: "bg-primary/20 text-warning [a]:hover:bg-primary/30",
         stage: "rounded-[6px] bg-secondary text-[11px] font-normal text-muted-foreground",
         destructive:
           "bg-destructive/10 text-destructive focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:focus-visible:ring-destructive/40 [a]:hover:bg-destructive/20",

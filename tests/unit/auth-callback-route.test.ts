@@ -12,31 +12,31 @@ describe("legacy PKCE callback", () => {
 
   it("keeps missing-code callbacks public without creating a client", async () => {
     const { GET } = await import("@/app/(public)/auth/callback/route");
-    const response = await GET(request("/auth/callback?next=/sdr?level=2"));
+    const response = await GET(request("/auth/callback?next=/simulador?level=2"));
     const url = new URL(response.headers.get("location")!);
     expect(url.pathname).toBe("/auth");
     expect(url.searchParams.has("error")).toBe(true);
-    expect(url.searchParams.get("next")).toBe("/sdr?level=2");
+    expect(url.searchParams.get("next")).toBe("/simulador?level=2");
     expect(mocks.createServerSupabaseClient).not.toHaveBeenCalled();
   });
 
   it.each(["exchange", "session", "user", "profile", "throw"] as const)("keeps %s failure public", async (missing) => {
     mockClient({ missing });
     const { GET } = await import("@/app/(public)/auth/callback/route");
-    const response = await GET(request("/auth/callback?code=expired&next=/sdr"));
+    const response = await GET(request("/auth/callback?code=expired&next=/simulador"));
     const url = new URL(response.headers.get("location")!);
     expect(url.pathname).toBe("/auth");
     expect(url.searchParams.has("error")).toBe(true);
-    expect(url.searchParams.get("next")).toBe("/sdr");
+    expect(url.searchParams.get("next")).toBe("/simulador");
   });
 
   it.each([
-    ["sdr", undefined, "/sdr"],
-    ["sdr", "/sdr?level=2#top", "/sdr?level=2#top"],
-    ["sdr", "/dashboard", "/sdr"],
-    ["sdr", "https://attacker.example", "/sdr"],
-    ["sdr", "/auth/callback", "/sdr"],
-    ["admin", "/sdr", "/sdr"],
+    ["sdr", undefined, "/simulador"],
+    ["sdr", "/simulador?level=2#top", "/simulador?level=2#top"],
+    ["sdr", "/dashboard", "/simulador"],
+    ["sdr", "https://attacker.example", "/simulador"],
+    ["sdr", "/auth/callback", "/simulador"],
+    ["admin", "/simulador", "/simulador"],
     ["admin", undefined, "/dashboard"],
   ] as const)("resolves %s callback with next=%s", async (role, next, target) => {
     const exchange = mockClient({ role });

@@ -68,7 +68,7 @@ function supabaseReadiness(env: EnvSource): ReadinessCheck {
 }
 
 function aiReadiness(env: EnvSource): ReadinessCheck {
-  const missingEnv = missing(env, ["GROQ_API_KEY", "OPENROUTER_API_KEY"]);
+  const missingEnv = missing(env, ["NVIDIA_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"]);
   const groqModel = getConfiguredGroqModelName(env);
   const groqStructuredOutputUnsupported =
     hasValue(env.GROQ_API_KEY) && isKnownUnsupportedGroqStructuredOutputModel(groqModel);
@@ -86,12 +86,12 @@ function aiReadiness(env: EnvSource): ReadinessCheck {
 
   return {
     id: "ai",
-    title: "IA direta via Groq/OpenRouter",
+    title: "IA direta via NVIDIA/Groq/OpenRouter",
     status: aiReadinessStatus(input),
     summary: buildAiSummary(input),
     missingEnv,
     details: [
-      "Groq é o provider principal quando `GROQ_API_KEY` está presente.",
+      "NVIDIA NIM é o provider principal quando `NVIDIA_API_KEY` está presente; Groq é a primeira alternativa.",
       ...(groqStructuredOutputUnsupported
         ? [`GROQ_MODEL=${groqModel} não suporta saída estruturada json_schema.`]
         : []),
@@ -160,5 +160,5 @@ function buildAiSummary(input: AiReadinessInput) {
     return "Credenciais existem, mas `AI_LIVE_MODE` está desativado; simulações usam fallback determinístico.";
   }
 
-  return "Groq principal e OpenRouter gratuito de fallback estão configurados sem AI Gateway.";
+  return "NVIDIA principal, Groq e OpenRouter gratuito de fallback estão configurados sem AI Gateway.";
 }

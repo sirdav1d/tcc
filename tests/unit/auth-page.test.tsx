@@ -35,7 +35,7 @@ describe("auth page navigation", () => {
   it("redirects authenticated sellers to their permitted area", async () => {
     getCurrentActor.mockResolvedValueOnce(buildSdrActor());
     await expect(AuthPage({})).rejects.toBe(redirectSignal);
-    expect(redirect).toHaveBeenCalledWith("/sdr");
+    expect(redirect).toHaveBeenCalledWith("/simulador");
   });
 
   it("keeps the login available in local demo mode", async () => {
@@ -60,26 +60,26 @@ describe("auth page navigation", () => {
   });
 
   it("switches from the sign-up URL to sign-in on client navigation", async () => {
-    const { rerender } = render(await AuthPage({ searchParams: Promise.resolve({ mode: "signup", next: "/sdr" }) }));
+    const { rerender } = render(await AuthPage({ searchParams: Promise.resolve({ mode: "signup", next: "/simulador" }) }));
     expect(screen.getByLabelText("Nome completo")).toBeTruthy();
-    rerender(await AuthPage({ searchParams: Promise.resolve({ next: "/sdr" }) }));
+    rerender(await AuthPage({ searchParams: Promise.resolve({ next: "/simulador" }) }));
     expect(screen.queryByLabelText("Nome completo")).toBeNull();
     expect(screen.getByRole("tab", { name: "Entrar" }).getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByDisplayValue("/sdr")).toBeTruthy();
+    expect(screen.getByDisplayValue("/simulador")).toBeTruthy();
   });
 });
 
 it.each(["recovery", "invalid", ["signup"], undefined])("validates mode input %j without a cast", async (mode) => {
-  render(await AuthPage({ searchParams: Promise.resolve({ mode, next: ["/sdr", "/dashboard"] }) }));
+  render(await AuthPage({ searchParams: Promise.resolve({ mode, next: ["/simulador", "/dashboard"] }) }));
   expect(screen.getByRole("tab", { selected: true }).getAttribute("data-state")).toBe("active");
   expect(screen.getByRole("tab", { name: mode === "recovery" ? "Recuperar senha" : "Entrar" }).getAttribute("aria-selected")).toBe("true");
-  expect(screen.getByDisplayValue("/sdr")).toBeTruthy();
+  expect(screen.getByDisplayValue("/simulador")).toBeTruthy();
 });
 
 it("announces recognized callback failures without echoing untrusted error input", async () => {
-  const { rerender } = render(await AuthPage({ searchParams: Promise.resolve({ error: "callback", next: "/sdr" }) }));
+  const { rerender } = render(await AuthPage({ searchParams: Promise.resolve({ error: "callback", next: "/simulador" }) }));
   expect(screen.getByRole("alert")).toBe(document.activeElement);
-  expect(screen.getByDisplayValue("/sdr")).toBeTruthy();
+  expect(screen.getByDisplayValue("/simulador")).toBeTruthy();
   rerender(await AuthPage({ searchParams: Promise.resolve({ error: "untrusted-content" }) }));
   expect(screen.queryByRole("alert")).toBeNull();
 });

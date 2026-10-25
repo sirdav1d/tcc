@@ -3,140 +3,399 @@
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import Image from "next/image";
 import dynamic from "next/dynamic";
-import { ArrowUp, CheckCircle2, ChevronDown, Circle, LoaderCircle, MessagesSquare } from "lucide-react";
-import { AiQuotaDetails } from "@/components/ai-usage/quota-details";
+import {
+  ArrowUp,
+  CheckCircle2,
+  ChevronDown,
+  Circle,
+  CircleAlert,
+  LoaderCircle,
+  MessagesSquare,
+  Trash2,
+} from "lucide-react";
+import { CompanyContextDeleteDialog } from "@/components/admin/company-context-delete-dialog";
 import { CompanyContextSavedDialog } from "@/components/admin/company-context-saved-dialog";
-import { Conversation, ConversationContent, ConversationScrollButton } from "@/components/ai-elements/conversation";
-import { PromptInput, PromptInputBody, PromptInputFooter, PromptInputSubmit, PromptInputTextarea } from "@/components/ai-elements/prompt-input";
+import {
+  Conversation,
+  ConversationContent,
+  ConversationScrollButton,
+} from "@/components/ai-elements/conversation";
+import {
+  PromptInput,
+  PromptInputBody,
+  PromptInputFooter,
+  PromptInputSubmit,
+  PromptInputTextarea,
+} from "@/components/ai-elements/prompt-input";
 import { Button } from "@/components/ui/button";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import { Message, MessageContent } from "@/components/ui/message";
-import { COMPANY_CONTEXT_SAVE_LABEL, TENANT_CONFIG_FIELD_LABELS, TENANT_CONFIG_MAX_MESSAGE_LENGTH, TENANT_CONFIG_SUMMARY_FIELDS } from "@/constants/tenant-config";
+import { Separator } from "@/components/ui/separator";
+import {
+  COMPANY_CONTEXT_DELETE_LABEL,
+  COMPANY_CONTEXT_SAVE_LABEL,
+  TENANT_CONFIG_FIELD_LABELS,
+  TENANT_CONFIG_MAX_MESSAGE_LENGTH,
+  TENANT_CONFIG_SUMMARY_FIELDS,
+} from "@/constants/tenant-config";
 import { formatTenantConfigValue } from "@/helpers/tenant-config/brief";
 import { useTenantConfigForm } from "@/hooks/use-tenant-config-form";
 import { cn } from "@/lib/utils";
-import type { TenantConfigDraft, TenantConfigMessage } from "@/types/tenant-config";
+import type {
+  TenantConfigDraft,
+  TenantConfigMessage,
+} from "@/types/tenant-config";
 
 type ConfigModel = ReturnType<typeof useTenantConfigForm>;
 type AnswerRef = RefObject<HTMLTextAreaElement | null>;
-const MessageResponse = dynamic(() => import("@/components/ai-elements/message").then((module) => module.MessageResponse));
+const MessageResponse = dynamic(() =>
+  import("@/components/ai-elements/message").then(
+    (module) => module.MessageResponse,
+  ),
+);
 
-export function TenantConfigForm({ initialDraft }: { initialDraft: TenantConfigDraft }) {
+export function TenantConfigForm({
+  initialDraft,
+}: {
+  initialDraft: TenantConfigDraft;
+}) {
   const model = useTenantConfigForm(initialDraft);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const [welcome] = useState(() => Object.values(initialDraft).every((value) => value === null)
-    ? "O que sua empresa vende?"
-    : "O que você gostaria de atualizar nas informações da empresa?");
+  const deleteRef = useRef<HTMLButtonElement>(null);
+  const welcome = model.hasSavedContext
+    ? "O que você gostaria de atualizar nas informações da empresa?"
+    : "O que sua empresa vende?";
   return (
     <div className="grid min-h-0 gap-6 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)] xl:grid-cols-[minmax(0,1fr)_400px]">
       <ConfigConversation model={model} welcome={welcome} inputRef={inputRef} />
-      <ConfigSummary model={model} />
-      <CompanyContextSavedDialog open={model.showSaveCelebration} onOpenChange={model.setShowSaveCelebration} returnFocusRef={inputRef} />
+      <ConfigSummary model={model} deleteRef={deleteRef} />
+      <CompanyContextDeleteDialog
+        open={model.deleteConfirmationOpen}
+        pending={model.isClearing}
+        error={model.feedback.isError ? model.feedback.message : ""}
+        onOpenChange={model.changeDeleteConfirmation}
+        onConfirm={model.clear}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          (model.hasContext ? deleteRef : inputRef).current?.focus({ preventScroll: true });
+        }}
+      />
+      <CompanyContextSavedDialog
+        open={model.showSaveCelebration}
+        onOpenChange={model.setShowSaveCelebration}
+        returnFocusRef={inputRef}
+      />
     </div>
   );
 }
 
-function ConfigSummary({ model }: { model: ConfigModel }) {
+function ConfigSummary({ model, deleteRef }: { model: ConfigModel; deleteRef: RefObject<HTMLButtonElement | null> }) {
   const [expanded, setExpanded] = useState(false);
   const summaryId = useId();
   return (
-    <Card variant="context-summary" role="region" aria-label="Resumo" className="min-h-0 min-w-0">
+    <Card
+      variant="context-summary"
+      role="region"
+      aria-label="Resumo"
+      className="min-h-0 min-w-0"
+    >
       <CardHeader>
         <CardTitle>
           <h2 className="hidden lg:block">Resumo da empresa</h2>
-          <Button aria-label="Resumo" aria-controls={summaryId} aria-expanded={expanded} className="w-full justify-between lg:hidden" onClick={() => setExpanded(!expanded)} size="inline" type="button" variant="ghost">
-            Resumo da empresa<ChevronDown data-icon="inline-end" className={cn("transition-transform", expanded && "rotate-180")} />
+          <Button
+            aria-label="Resumo"
+            aria-controls={summaryId}
+            aria-expanded={expanded}
+            className="w-full justify-between lg:hidden"
+            onClick={() => setExpanded(!expanded)}
+            size="inline"
+            type="button"
+            variant="ghost"
+          >
+            Resumo da empresa
+            <ChevronDown
+              data-icon="inline-end"
+              className={cn("transition-transform", expanded && "rotate-180")}
+            />
           </Button>
         </CardTitle>
-        <CardDescription>O assistente organiza aqui o contexto da sua empresa.</CardDescription>
+        <CardDescription>
+          O assistente organiza aqui o contexto da sua empresa.
+        </CardDescription>
       </CardHeader>
-      <div className={cn("min-h-0 flex-1 flex-col gap-6 lg:flex", expanded ? "flex" : "hidden")} id={summaryId}>
-        <CardContent aria-label="Informações da empresa" className="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset" role="region" tabIndex={0}>
+      <div
+        className={cn(
+          "min-h-0 flex-1 flex-col gap-6 lg:flex",
+          expanded ? "flex" : "hidden",
+        )}
+        id={summaryId}
+      >
+        <CardContent
+          aria-label="Informações da empresa"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          role="region"
+          tabIndex={0}
+        >
           <dl className="flex flex-col">
-            {TENANT_CONFIG_SUMMARY_FIELDS.map((field) => <ConfigSummaryField field={field} key={field} value={model.draft[field]} />)}
+            {TENANT_CONFIG_SUMMARY_FIELDS.map((field) => (
+              <ConfigSummaryField
+                field={field}
+                key={field}
+                value={model.draft[field]}
+              />
+            ))}
           </dl>
         </CardContent>
         <CardFooter>
-          <Button className="w-full shrink-0" disabled={!model.canSave} onClick={model.save} type="button">
-            {model.isSaving ? <LoaderCircle aria-hidden data-icon="inline-start" className="animate-spin" /> : null}
+          <Button
+            className="w-full shrink-0"
+            disabled={!model.canSave}
+            onClick={model.save}
+            type="button"
+          >
+            {model.isSaving ? (
+              <LoaderCircle
+                aria-hidden
+                data-icon="inline-start"
+                className="animate-spin"
+              />
+            ) : null}
             {COMPANY_CONTEXT_SAVE_LABEL}
           </Button>
-          <p className="text-center text-xs text-muted-foreground">{model.isComplete ? "Revise as informações antes de salvar." : "Complete as informações na conversa para salvar."}</p>
+          <Button
+            ref={deleteRef}
+            className="w-full"
+            variant="outline-destructive"
+            disabled={!model.canDelete}
+            onClick={() => model.changeDeleteConfirmation(true)}
+            type="button"
+          >
+            <Trash2 data-icon="inline-start" />
+            {COMPANY_CONTEXT_DELETE_LABEL}
+          </Button>
         </CardFooter>
       </div>
     </Card>
   );
 }
 
-function ConfigSummaryField({ field, value }: { field: keyof TenantConfigDraft; value: TenantConfigDraft[keyof TenantConfigDraft] }) {
+function ConfigSummaryField({
+  field,
+  value,
+}: {
+  field: keyof TenantConfigDraft;
+  value: TenantConfigDraft[keyof TenantConfigDraft];
+}) {
   const isComplete = value !== null;
   const Icon = isComplete ? CheckCircle2 : Circle;
   const label = TENANT_CONFIG_FIELD_LABELS[field];
   return (
     <div className="flex min-h-13 flex-col justify-center gap-2 border-b py-3 last:border-b-0">
       <dt className="flex items-center gap-3 text-[13px] leading-[1.45] text-muted-foreground">
-        <Icon aria-label={`${isComplete ? "Preenchido" : "Pendente"}: ${label}`} role="img" className="size-3.5 shrink-0" /><span>{label}</span>
+        <Icon
+          aria-label={`${isComplete ? "Preenchido" : "Pendente"}: ${label}`}
+          role="img"
+          className="size-3.5 shrink-0"
+        />
+        <span>{label}</span>
       </dt>
-      <dd className={cn("pl-6.5 text-sm leading-relaxed wrap-break-word", !isComplete && "sr-only")}>{formatTenantConfigValue(value)}</dd>
+      <dd
+        className={cn(
+          "pl-6.5 text-sm leading-relaxed wrap-break-word",
+          !isComplete && "sr-only",
+        )}
+      >
+        {formatTenantConfigValue(value)}
+      </dd>
     </div>
   );
 }
 
-function ConfigConversation({ model, welcome, inputRef }: { model: ConfigModel; welcome: string; inputRef: AnswerRef }) {
-  const showIntroduction = model.messages.length === 0 && !model.isSending;
+function ConfigConversation({
+  model,
+  welcome,
+  inputRef,
+}: {
+  model: ConfigModel;
+  welcome: string;
+  inputRef: AnswerRef;
+}) {
+  const hasConversation = model.messages.length > 0 || model.isSending;
+  const showIntroduction = !model.briefing && !hasConversation;
   return (
-    <Card variant="context-conversation" role="region" aria-label="Conversa sobre o contexto da empresa" className="h-[max(36rem,68svh)] min-h-0 min-w-0 lg:h-full">
-      <CardHeader className="shrink-0"><MessagesSquare aria-hidden className="size-4.5 text-muted-foreground" /><CardTitle><h2>Conversa guiada</h2></CardTitle></CardHeader>
-      <CardContent className="flex min-h-0 flex-1">
-        <Conversation className="min-h-0" initial="instant" resize="instant" aria-label="Mensagens sobre o contexto da empresa">
-          <ConversationContent className={cn("gap-5 p-5 lg:p-8", showIntroduction && "justify-center")}>
-            {showIntroduction ? <ConfigIntroduction welcome={welcome} /> : <ConfigMessage role="assistant" content={welcome} />}
-            {model.messages.map((message, index) => <ConfigMessage {...message} key={index} />)}
-            {model.isSending ? <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><LoaderCircle aria-hidden className="size-4 animate-spin" />Atualizando o resumo...</p> : null}
-          </ConversationContent>
-          <ConversationScrollButton aria-label="Ver mensagens mais recentes" />
-        </Conversation>
+    <Card
+      variant="context-conversation"
+      role="region"
+      aria-label="Conversa sobre o contexto da empresa"
+      className="h-[max(36rem,68svh)] min-h-0 min-w-0 lg:h-full"
+    >
+      <CardHeader className="shrink-0">
+        <MessagesSquare
+          aria-hidden
+          className="size-4.5 text-muted-foreground"
+        />
+        <CardTitle>
+          <h2>Conversa de configuração</h2>
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="flex min-h-0 flex-1 flex-col">
+        {model.briefing ? <ConfigBriefing paragraphs={model.briefing} /> : null}
+        {model.briefing && hasConversation ? <Separator /> : null}
+        {!model.briefing || hasConversation ? (
+          <Conversation
+            className="min-h-0"
+            initial="instant"
+            resize="instant"
+            aria-label="Mensagens sobre o contexto da empresa"
+          >
+            <ConversationContent
+              className={cn(
+                "gap-5 p-5 lg:p-8",
+                showIntroduction && "justify-center",
+              )}
+            >
+              {showIntroduction ? (
+                <ConfigIntroduction welcome={welcome} />
+              ) : !model.briefing ? (
+                <ConfigMessage role="assistant" content={welcome} />
+              ) : null}
+              {model.messages.map((message, index) => (
+                <ConfigMessage {...message} key={index} />
+              ))}
+              {model.isSending ? (
+                <p
+                  role="status"
+                  className="flex items-center gap-2 text-sm text-muted-foreground"
+                >
+                  <LoaderCircle aria-hidden className="size-4 animate-spin" />
+                  Atualizando o resumo...
+                </p>
+              ) : null}
+            </ConversationContent>
+            <ConversationScrollButton aria-label="Ver mensagens mais recentes" />
+          </Conversation>
+        ) : null}
       </CardContent>
       <ConfigComposer model={model} inputRef={inputRef} />
     </Card>
   );
 }
 
+function ConfigBriefing({ paragraphs }: { paragraphs: string[] }) {
+  const titleId = useId();
+  return (
+    <section
+      aria-labelledby={titleId}
+      className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain px-5 py-6 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:p-8 lg:px-10 lg:py-8"
+      tabIndex={0}
+    >
+      <h3
+        id={titleId}
+        className="font-heading text-2xl leading-tight font-semibold text-balance lg:text-3xl"
+      >
+        Briefing da empresa
+      </h3>
+      <div className="flex flex-col gap-4 text-base leading-relaxed text-muted-foreground lg:text-lg">
+        {paragraphs.map((paragraph, index) => (
+          <p key={index}>{paragraph}</p>
+        ))}
+      </div>
+      <p className="text-sm text-muted-foreground p-6 bg-muted rounded-2xl">
+        Este contexto orienta os treinos da sua equipe. Pode ajustar quando quiser.
+      </p>
+    </section>
+  );
+}
+
 function ConfigIntroduction({ welcome }: { welcome: string }) {
-  return <Empty variant="conversation"><EmptyHeader className="w-full">
-    <EmptyMedia><Image alt="" src="/illustrations/company-context-start.webp" width={256} height={192} className="h-auto w-40 object-contain sm:w-64" priority /></EmptyMedia>
-    <EmptyTitle><h3>{welcome}</h3></EmptyTitle>
-    <EmptyDescription>Conte com suas palavras. O resumo será montado ao lado.</EmptyDescription>
-  </EmptyHeader></Empty>;
+  return (
+    <Empty variant="conversation">
+      <EmptyHeader className="w-full">
+        <EmptyMedia>
+          <Image
+            alt=""
+            src="/illustrations/company-context-start.webp"
+            width={256}
+            height={192}
+            className="h-auto w-40 object-contain sm:w-64"
+            priority
+          />
+        </EmptyMedia>
+        <EmptyTitle>
+          <h3>{welcome}</h3>
+        </EmptyTitle>
+        <EmptyDescription>
+          Conte com suas palavras. O resumo será montado ao lado.
+        </EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );
 }
 
 function ConfigMessage({ role, content }: TenantConfigMessage) {
-  return <Message align={role === "user" ? "end" : "start"}><MessageContent>
-    <Bubble variant={role === "user" ? "default" : "ghost"}><BubbleContent className={cn(role === "user" && "whitespace-pre-wrap")}>
-      {role === "assistant" ? <MessageResponse>{content}</MessageResponse> : content}
-    </BubbleContent></Bubble>
-  </MessageContent></Message>;
+  return (
+    <Message align={role === "user" ? "end" : "start"}>
+      <MessageContent>
+        <Bubble variant={role === "user" ? "default" : "ghost"}>
+          <BubbleContent
+            className={cn(role === "user" && "whitespace-pre-wrap")}
+          >
+            {role === "assistant" ? (
+              <MessageResponse>{content}</MessageResponse>
+            ) : (
+              content
+            )}
+          </BubbleContent>
+        </Bubble>
+      </MessageContent>
+    </Message>
+  );
 }
 
-function ConfigComposer({ model, inputRef }: { model: ConfigModel; inputRef: AnswerRef }) {
-  const wasSending = useRef(false);
+function ConfigComposer({
+  model,
+  inputRef,
+}: {
+  model: ConfigModel;
+  inputRef: AnswerRef;
+}) {
+  const wasWorking = useRef(false);
+  const isWorking = model.isSending || model.isClearing;
 
   useEffect(() => {
-    if (wasSending.current && !model.isSending) {
+    if (wasWorking.current && !isWorking && !model.deleteConfirmationOpen) {
       inputRef.current?.focus({ preventScroll: true });
     }
-    wasSending.current = model.isSending;
-  }, [model.isSending, inputRef]);
+    wasWorking.current = isWorking;
+  }, [isWorking, model.deleteConfirmationOpen, inputRef]);
 
   return (
     <CardFooter className="shrink-0 flex-col items-stretch">
-      {model.feedback.message ? (
-        <div className="mb-3 text-sm text-muted-foreground" role={model.feedback.isError ? "alert" : "status"}>
-          <p>{model.feedback.message}</p>
-          {model.feedback.aiUsage ? <AiQuotaDetails usage={model.feedback.aiUsage} /> : null}
-        </div>
+      {model.feedback.message && !model.deleteConfirmationOpen ? (
+        <Alert
+          className="mb-3"
+          variant={model.feedback.isError ? "destructive" : "success"}
+          role={model.feedback.isError ? "alert" : "status"}
+        >
+          {model.feedback.isError ? <CircleAlert aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}
+          <AlertDescription>{model.feedback.message}</AlertDescription>
+        </Alert>
       ) : null}
       <PromptInput onSubmit={() => model.send()}>
         <PromptInputBody>
@@ -147,12 +406,19 @@ function ConfigComposer({ model, inputRef }: { model: ConfigModel; inputRef: Ans
             disabled={model.isPending}
             maxLength={TENANT_CONFIG_MAX_MESSAGE_LENGTH}
             onChange={(event) => model.setInput(event.target.value)}
-            placeholder="Escreva sua resposta..."
+            placeholder={model.briefing ? "Descreva o que deseja alterar no contexto..." : "Escreva sua resposta..."}
             value={model.input}
           />
         </PromptInputBody>
         <PromptInputFooter className="justify-end px-3 pb-3">
-          <PromptInputSubmit aria-label="Enviar resposta" className="size-9" disabled={!model.canSend} status={model.isSending ? "submitted" : "ready"}>{model.isSending ? null : <ArrowUp aria-hidden />}</PromptInputSubmit>
+          <PromptInputSubmit
+            aria-label="Enviar resposta"
+            className="size-9"
+            disabled={!model.canSend}
+            status={model.isSending ? "submitted" : "ready"}
+          >
+            {model.isSending ? null : <ArrowUp aria-hidden />}
+          </PromptInputSubmit>
         </PromptInputFooter>
       </PromptInput>
     </CardFooter>

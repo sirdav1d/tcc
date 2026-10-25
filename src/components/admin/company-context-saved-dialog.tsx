@@ -1,5 +1,6 @@
 "use client";
 
+import { SIMULATOR_PATH } from "@/constants/simulation";
 import type { RefObject } from "react";
 import Link from "next/link";
 import { ArrowRight, PartyPopper } from "lucide-react";
@@ -30,7 +31,7 @@ export function CompanyContextSavedDialog({ open, onOpenChange, returnFocusRef }
           <DialogDescription>As informações da sua empresa estão prontas para personalizar os treinos. Continue no simulador a partir da sua etapa atual.</DialogDescription>
         </DialogHeader>
         <Button asChild className="mt-2 w-full">
-          <Link href="/sdr">Ir para o treino<ArrowRight aria-hidden="true" /></Link>
+          <Link href={SIMULATOR_PATH}>Ir para o treino<ArrowRight aria-hidden="true" /></Link>
         </Button>
       </DialogContent>
     </Dialog>

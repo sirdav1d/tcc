@@ -1,6 +1,7 @@
 import "./support/ai-quota-mocks";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import { demoTenantConfig } from "@/constants/demo";
+import { LEVEL_ZERO_CASE_MAX_CHARACTERS } from "@/constants/level-zero-ai";
 import { logisticsExample } from "./support/level-zero-examples";
 
 const { generate, models } = vi.hoisted(() => ({ generate: vi.fn(), models: vi.fn() }));
@@ -42,6 +43,13 @@ describe("company-context example generation", () => {
     const { generateLevelZeroExamples } = await import("@/lib/ai/level-zero-examples");
     await expect(generateLevelZeroExamples(demoTenantConfig)).rejects.toMatchObject({ code: "ai-usage-pending" });
     expect(generate).toHaveBeenCalledTimes(1);
+  });
+
+  it("rejects verbose cases and falls back instead of clipping their facts", async () => {
+    generate.mockResolvedValueOnce({ output: { ...logisticsExample, pain: "a".repeat(LEVEL_ZERO_CASE_MAX_CHARACTERS.pain + 1) }, usage: { inputTokens: 100, outputTokens: 50 } });
+    const { generateLevelZeroExamples } = await import("@/lib/ai/level-zero-examples");
+    expect(await generateLevelZeroExamples(demoTenantConfig)).toMatchObject({ ok: true, example: logisticsExample });
+    expect(generate.mock.calls.map(([request]) => request.model)).toEqual(["primary", "fallback"]);
   });
 
   it("rejects attempts to supply unsupported teaching claims or answers outside the case contract", async () => {

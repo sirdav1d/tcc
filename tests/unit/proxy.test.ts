@@ -30,7 +30,7 @@ describe("proxy authentication boundary", () => {
   it.each([
     ["/", false, false, 200, undefined],
     ["/auth", false, false, 200, undefined],
-    ["/sdr", false, true, 200, undefined],
+    ["/simulador", false, true, 200, undefined],
     ["/validacao-tam", false, false, 200, undefined],
     [
       "/dashboard?tab=team",
@@ -59,11 +59,11 @@ describe("proxy authentication boundary", () => {
   it("redirects an anonymous protected request with its sanitized destination", async () => {
     configurePublicSupabase({ user: null });
 
-    const response = await proxy(buildRequest("/sdr?level=2") as never);
+    const response = await proxy(buildRequest("/simulador?level=2") as never);
 
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toBe(
-      "https://app.example.com/auth?next=%2Fsdr%3Flevel%3D2"
+      "https://app.example.com/auth?next=%2Fsimulador%3Flevel%3D2"
     );
   });
 
@@ -81,7 +81,7 @@ describe("proxy authentication boundary", () => {
   it("keeps an authenticated protected response", async () => {
     configurePublicSupabase({ user: { id: "user-1" } });
 
-    const response = await proxy(buildRequest("/sdr") as never);
+    const response = await proxy(buildRequest("/simulador") as never);
 
     expect(response.status).toBe(200);
   });
@@ -96,7 +96,7 @@ describe("proxy authentication boundary", () => {
         );
       },
     });
-    const request = buildRequest("/sdr");
+    const request = buildRequest("/simulador");
 
     const response = await proxy(request as never);
 

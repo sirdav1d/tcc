@@ -48,7 +48,7 @@ function OnboardingStepContent({ progress, onExitReview }: OnboardingDialogProps
     return <CrmStep progress={progress} />;
   }
 
-  if (["methodologyIntro", "methodologyCards"].includes(progress.step)) {
+  if (progress.step === "methodologyCards") {
     return <MethodologyStep progress={progress} />;
   }
 

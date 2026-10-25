@@ -5,6 +5,14 @@ export type LearningCard = {
   answer: string;
 };
 
+export type LevelZeroStep = "sdr" | "disc" | "discCards" | "crmIntro" | "leadForm" | "methodologyCards" | "practice" | "completion";
+
+export type LevelZeroNextLevelAction = {
+  onAdvance: (origin: HTMLElement) => void;
+  isPending: boolean;
+  error: string | null;
+};
+
 export type LearningQuestion = {
   id: string;
   prompt: string;
@@ -17,6 +25,13 @@ export type LevelZeroLeadDraft = Record<
   "company" | "contactName" | "authority" | "pain" | "budget" | "timing" | "nextStep",
   string
 >;
+
+export type LevelZeroBriefingSegment = string | {
+  field: keyof LevelZeroLeadDraft;
+  parts: Array<string | { highlight: string }>;
+};
+
+export type LevelZeroBriefing = LevelZeroBriefingSegment[][];
 
 export type LevelZeroExample = {
   company: string;

@@ -5,8 +5,7 @@ import { LevelZeroWorkspace } from "@/components/simulation/level-zero-workspace
 import type { UserJourney } from "@/types/domain";
 import { buildAttempt } from "./support/attempt";
 import { logisticsExample } from "./support/level-zero-examples";
-import { LEVELS } from "@/constants/levels";
-import { openSelect, selectOption } from "./support/select";
+import { openSimulationActions, selectSimulationAction } from "./support/simulation-ui";
 import { advanceToLevelZeroCrmForm, solveLevelZeroPractice } from "./support/level-zero-ui";
 
 vi.mock("@/actions/onboarding", () => ({ prepareLevelZeroExamplesAction: vi.fn(async () => ({ ok: true, example: logisticsExample })) }));
@@ -30,22 +29,20 @@ beforeEach(() => { Object.defineProperty(HTMLElement.prototype, "scrollIntoView"
 afterEach(() => { Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");vi.clearAllMocks(); vi.unstubAllGlobals(); });
 
 describe("level zero review from the arena", () => {
-  it("opens foundations from the admin selector and closes without losing the arena draft or changing progression", async () => {
+  it("opens foundations from the actions menu and closes without losing the arena draft or changing progression", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
     render(<SimulationWorkspace initialJourney={journey} initialAttempt={buildAttempt()} />);
-    const level = screen.getByLabelText("Nível");
+    const level = screen.getByRole("button", { name: "Ações da conversa" });
     const input = screen.getByPlaceholderText("Digite a próxima abordagem do SDR");
     fireEvent.change(input, { target: { value: "Pergunta em elaboração" } });
     fireEvent.change(screen.getByLabelText("Dor"), { target: { value: "Dor confirmada" } });
     level.focus();
-    await selectOption(level, LEVELS[0].title);
+    await selectSimulationAction("Revisar fundamentos");
     expect(await screen.findByRole("dialog")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(level));
-    expect(level.textContent).toBe(LEVELS[4].title);
-    expect(screen.getByLabelText("Nível").textContent).toBe(LEVELS[4].title);
     expect(input).toHaveProperty("value", "Pergunta em elaboração");
     expect(screen.getByLabelText("Dor")).toHaveProperty("value", "Dor confirmada");
     expect(fetchMock).not.toHaveBeenCalled();
@@ -56,27 +53,23 @@ describe("level zero review from the arena", () => {
 
   it("lets an SDR review and exit with Escape without unlocking other arena levels", async () => {
     render(<SimulationWorkspace initialJourney={journey} initialAttempt={buildAttempt()} />);
-    const level = screen.getByLabelText("Nível");
-    openSelect(level);
-    expect((await screen.findAllByRole("option")).map((option) => option.textContent)).toEqual([LEVELS[0].title, LEVELS[4].title]);
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+    const level = screen.getByRole("button", { name: "Ações da conversa" });
+    expect(screen.queryByLabelText("Nível")).toBeNull();
+    expect(screen.getByRole("tab", { name: /Desafio/ })).toHaveProperty("disabled", true);
     level.focus();
-    await selectOption(level, LEVELS[0].title);
+    await selectSimulationAction("Revisar fundamentos");
     fireEvent.keyDown(await screen.findByRole("dialog"), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(level.textContent).toBe(LEVELS[4].title);
     expect(phaseMock).not.toHaveBeenCalled();
   });
 
   it("returns to the existing arena after completing the review without submitting a second completion", async () => {
     render(<SimulationWorkspace initialJourney={journey} initialAttempt={buildAttempt()} />);
-    await selectOption(screen.getByLabelText("Nível"), LEVELS[0].title);
+    await selectSimulationAction("Revisar fundamentos");
     await screen.findByRole("dialog");
     await completePractice();
     fireEvent.click(screen.getByRole("button", { name: "Voltar à arena" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.getByLabelText("Nível").textContent).toBe(LEVELS[4].title);
-    expect(screen.getByLabelText("Nível").textContent).toBe(LEVELS[4].title);
     expect(completeMock).not.toHaveBeenCalled();
     expect(phaseMock).not.toHaveBeenCalled();
   });
@@ -96,21 +89,20 @@ describe("level zero review from the arena", () => {
     render(<SimulationWorkspace initialJourney={journey} initialAttempt={buildAttempt()} />);
     fireEvent.change(screen.getByPlaceholderText("Digite a próxima abordagem do SDR"), { target: { value: "Qual o impacto?" } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
-    const level = screen.getByLabelText("Nível");
-    await waitFor(() => expect(level).toHaveProperty("disabled", true));
-    fireEvent.keyDown(level, { key: "ArrowDown" });
-    expect(screen.queryByRole("listbox")).toBeNull();
+    await openSimulationActions();
+    const review = screen.getByRole("menuitem", { name: "Revisar fundamentos" });
+    expect(review.getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(review);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Interromper resposta" }));
-    await waitFor(() => expect(level).toHaveProperty("disabled", false));
+    await openSimulationActions();
+    await waitFor(() => expect(screen.getByRole("menuitem", { name: "Revisar fundamentos" }).getAttribute("aria-disabled")).not.toBe("true"));
   });
 });
 
 async function completePractice() {
   await advanceToLevelZeroCrmForm();
-  fireEvent.click(screen.getByRole("button", { name: "Continuar para metodologia" }));
-  fireEvent.click(screen.getByRole("button", { name: "Ver mais" }));
-  screen.getAllByTestId("methodology-flip-card").forEach((card) => fireEvent.click(card));
   fireEvent.click(screen.getByRole("button", { name: "Praticar BANT" }));
   solveLevelZeroPractice();
   fireEvent.click(screen.getByRole("button", { name: "Concluir" }));

@@ -10,6 +10,7 @@ it.skipIf(process.env.RUN_OPENROUTER_LIVE !== "true")(
   async () => {
     expect(process.env.OPENROUTER_API_KEY).toBeTruthy();
     expect(process.env.OPENROUTER_MODEL?.endsWith(":free")).toBe(true);
+    vi.stubEnv("NVIDIA_API_KEY", "");
     vi.stubEnv("GROQ_API_KEY", "");
     vi.stubEnv("AI_LIVE_MODE", "true");
     const partials: string[] = [];

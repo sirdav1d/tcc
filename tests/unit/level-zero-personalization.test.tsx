@@ -17,6 +17,8 @@ function navigateToCrm() {
   fireEvent.click(screen.getByRole("button", { name: "Avançar" }));
   fireEvent.click(screen.getByRole("button", { name: "Ver perfis DiSC" }));
   for (const card of screen.getAllByTestId("disc-flip-card")) fireEvent.click(card);
+  fireEvent.click(screen.getByRole("button", { name: "Aprender sobre BANT" }));
+  for (const card of screen.getAllByTestId("methodology-flip-card")) fireEvent.click(card);
   fireEvent.click(screen.getByRole("button", { name: /CRM/ }));
   fireEvent.click(screen.getByRole("button", { name: "Ver formulário de lead" }));
 }
@@ -32,10 +34,10 @@ describe("background level zero personalization", () => {
     navigateToCrm();
     expect(screen.getByRole("status")).toBeTruthy();
     expect(screen.queryByRole("textbox")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Continuar para metodologia" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Praticar BANT" })).toBeNull();
     await act(async () => finish({ ok: true, example: logisticsExample }));
     expect(await screen.findByRole("textbox", { name: "Empresa" })).toHaveProperty("value", logisticsExample.company);
-    expect(screen.getByRole("button", { name: "Continuar para metodologia" })).toHaveProperty("disabled", false);
+    expect(screen.getByRole("button", { name: "Praticar BANT" })).toHaveProperty("disabled", false);
     expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2 }));
     expect(prepare).toHaveBeenCalledTimes(1);
   });
@@ -68,7 +70,7 @@ describe("background level zero personalization", () => {
     expect(prepare).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps SDR and DiSC accessible after quota denial and offers usage details at the CRM", async () => {
+  it("keeps SDR and DiSC accessible after generation denial and offers a retry at the CRM", async () => {
     prepare.mockResolvedValue({ ok: false, error: "Limite mensal", aiUsage: {
       href: "/perfil", code: "ai-limit-reached", error: "Limite mensal", limit: 1000, used: 1000, renewsAt: "2026-10-01T03:00:00Z",
     } });
@@ -76,7 +78,8 @@ describe("background level zero personalization", () => {
     await act(async () => {});
     expect(screen.queryByRole("alert")).toBeNull();
     navigateToCrm();
-    expect((await screen.findByRole("link", { name: /consumo/ })).getAttribute("href")).toBe("/perfil");
+    expect((await screen.findByRole("alert")).textContent).toContain("Limite mensal");
+    expect(screen.getByRole("button", { name: "Tentar novamente" })).toHaveProperty("disabled", false);
     expect(screen.queryByRole("textbox")).toBeNull();
   });
 

@@ -1,4 +1,4 @@
-import { PageHeading } from "@/components/layout/page-heading";
+import { SIMULATOR_PATH } from "@/constants/simulation";
 import { LevelZeroModalExperience } from "@/components/simulation/level-zero-modal-experience";
 import { SimulationWorkspace } from "@/components/simulation/simulation-workspace";
 import { requirePageActor } from "@/lib/auth/page-guard";
@@ -7,8 +7,8 @@ import { getOrCreateUserJourney } from "@/lib/supabase/store";
 
 export const dynamic = "force-dynamic";
 
-export default async function SdrPage() {
-  const actor = await requirePageActor("sdr", "/sdr");
+export default async function SimulatorPage() {
+  const actor = await requirePageActor("sdr", SIMULATOR_PATH);
   const attempt = actor.demoMode ? null : await getActiveAttempt(actor);
   const journey = await getOrCreateUserJourney(actor);
   const activeAttempt = attempt?.status === "active" &&
@@ -25,7 +25,6 @@ export default async function SdrPage() {
 
   return (
     <main className="private-page">
-      <PageHeading title="Arena de treino SDR" />
       <SimulationWorkspace
         canTestAllLevels={actor.user.role === "admin"}
         initialJourney={journey}

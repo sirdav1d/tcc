@@ -10,7 +10,7 @@ export function useSimulationSession(initialJourney: UserJourney, initialAttempt
   const confirmed = useRef(authority);
   const { journey, attempt } = authority;
   const [messages, setMessages] = useState<ChatMessage[]>(initialAttempt.messages);
-  const [feedback, setFeedback] = useState("Execute o método do nível e preserve a paciência do lead.");
+  const [feedback, setFeedback] = useState(initialAttempt.status === "active" ? "Execute o método do nível e preserve a paciência do lead." : "");
   const [input, setInput] = useState(initialInput);
   const pendingRequest = useRef<TurnRequest | null>(null);
   function prepareRequest(): TurnRequest {

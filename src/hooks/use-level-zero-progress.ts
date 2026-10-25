@@ -6,6 +6,7 @@ import {
   LEVEL_ZERO_METHODOLOGY_CARDS,
   LEVEL_ZERO_FLASHCARDS,
   LEVEL_ZERO_MATCHES,
+  LEVEL_ZERO_STEPS,
 } from "@/constants/level-zero";
 import { isLevelZeroCrmComplete } from "@/helpers/game/level-zero";
 import { buildLevelZeroMaterial } from "@/helpers/game/level-zero-examples";
@@ -13,18 +14,7 @@ import { useLearningCardReview } from "@/hooks/use-learning-card-review";
 import { useLevelZeroExamples } from "@/hooks/use-level-zero-examples";
 import { useLevelZeroPractice } from "@/hooks/use-level-zero-practice";
 import type { UserJourney } from "@/types/domain";
-import type { LevelZeroLeadDraft } from "@/types/level-zero";
-
-type OnboardingStep =
-  | "sdr"
-  | "disc"
-  | "discCards"
-  | "crmIntro"
-  | "leadForm"
-  | "methodologyIntro"
-  | "methodologyCards"
-  | "practice"
-  | "completion";
+import type { LevelZeroLeadDraft, LevelZeroStep } from "@/types/level-zero";
 
 const initialLeadDraft: LevelZeroLeadDraft = {
   company: "",
@@ -37,7 +27,7 @@ const initialLeadDraft: LevelZeroLeadDraft = {
 };
 
 export function useLevelZeroProgress(onComplete: (journey: UserJourney) => void) {
-  const [step, setStep] = useState<OnboardingStep>("sdr");
+  const [navigation, setNavigation] = useState({ step: "sdr" as LevelZeroStep, furthestIndex: 0 });
   const examples = useLevelZeroExamples();
   const material = examples.example ? buildLevelZeroMaterial(examples.example) : null;
   const sessionIdRef = useRef<string | null>(null);
@@ -52,6 +42,10 @@ export function useLevelZeroProgress(onComplete: (journey: UserJourney) => void)
   const [isPending, startTransition] = useTransition();
   const crmComplete = isLevelZeroCrmComplete(leadDraft);
   const canComplete = discReview.allReviewed && methodologyReview.allReviewed && crmComplete && practice.complete;
+
+  function setStep(step: LevelZeroStep) {
+    setNavigation((current) => ({ step, furthestIndex: Math.max(current.furthestIndex, LEVEL_ZERO_STEPS.indexOf(step)) }));
+  }
 
   function updateLeadDraft(field: keyof LevelZeroLeadDraft, value: string) {
     setLeadEdits((current) => ({ ...current, [field]: value }));
@@ -95,6 +89,7 @@ export function useLevelZeroProgress(onComplete: (journey: UserJourney) => void)
     questions,
     practice,
     crmExample: material?.crmDraft,
+    briefing: material?.briefing,
     allFlashcardsReviewed: discReview.allReviewed,
     allMethodologyCardsReviewed: methodologyReview.allReviewed,
     crmComplete,
@@ -102,6 +97,9 @@ export function useLevelZeroProgress(onComplete: (journey: UserJourney) => void)
     complete,
     flippedDiscCards: discReview.flipped,
     flippedMethodologyCards: methodologyReview.flipped,
+    reviewedDiscCards: discReview.reviewedIds,
+    reviewedMethodologyCards: methodologyReview.reviewedIds,
+    furthestStepIndex: navigation.furthestIndex,
     isPending,
     leadDraft,
     methodologyCards: material?.methodologyCards ?? LEVEL_ZERO_METHODOLOGY_CARDS,
@@ -109,7 +107,7 @@ export function useLevelZeroProgress(onComplete: (journey: UserJourney) => void)
     setStep,
     showCompletionConfetti,
     status,
-    step,
+    step: navigation.step,
     toggleDiscCard: discReview.toggle,
     toggleMethodologyCard: methodologyReview.toggle,
     updateLeadDraft,

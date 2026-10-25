@@ -1,38 +1,32 @@
 "use client";
 
-export function PatienceBar({ value }: { value: number }) {
+import { Progress } from "@/components/ui/progress";
+
+export function PatienceBar({ value, compact = false }: { value: number; compact?: boolean }) {
   const clampedValue = Math.max(0, Math.min(100, Math.round(value)));
   const state =
     clampedValue <= 0
-      ? { label: "Zerado", color: "bg-destructive" }
+      ? { label: "Zerado" }
       : clampedValue < 30
-        ? { label: "Crítico", color: "bg-destructive" }
+        ? { label: "Crítico" }
         : clampedValue < 60
-          ? { label: "Alerta", color: "bg-warning" }
-          : { label: "Normal", color: "bg-success" };
+          ? { label: "Alerta" }
+          : { label: "Normal" };
 
   return (
     <div className="grid gap-2" data-state={state.label.toLowerCase()}>
-      <div className="flex items-center justify-between text-sm">
-        <span className="font-medium">Paciência do lead</span>
-        <span className="rounded border bg-background px-2 py-0.5 text-xs text-muted-foreground">
+      <div className="flex items-center justify-between gap-2 text-sm">
+        <span className={compact ? "text-xs" : "font-medium"}>{compact ? "Paciência" : "Paciência do lead"}</span>
+        {!compact && <span className="rounded border bg-background px-2 py-0.5 text-xs text-muted-foreground">
           {state.label}
-        </span>
-        <span className="tabular-nums">{clampedValue}%</span>
+        </span>}
+        <span className="text-xs tabular-nums">{clampedValue}{compact ? "/100" : "%"}</span>
       </div>
-      <div
+      <Progress
         aria-label="Paciência do lead"
-        aria-valuemax={100}
-        aria-valuemin={0}
-        aria-valuenow={clampedValue}
-        className="h-3 overflow-hidden rounded bg-muted"
-        role="progressbar"
-      >
-        <div
-          className={`h-full rounded transition-[width] duration-300 ease-out ${state.color}`}
-          style={{ width: `${clampedValue}%` }}
-        />
-      </div>
+        value={clampedValue}
+        tone="primary"
+      />
       <span
         aria-label="Estado da paciência"
         aria-live="polite"

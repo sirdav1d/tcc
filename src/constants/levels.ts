@@ -19,7 +19,7 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
   },
   1: {
     id: 1,
-    title: "Nível 1: Triagem",
+    title: "Nível 1: A Qualificação",
     focus: "Identificar ICP e desqualificar red flags",
     objective:
       "Treinar perguntas iniciais que confirmam aderência ao ICP sem desperdiçar ciclos com leads inviáveis.",
@@ -52,7 +52,7 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
   },
   2: {
     id: 2,
-    title: "Nível 2: Dor",
+    title: "Nível 2: O Diagnóstico",
     focus: "Transformar necessidade latente em dor explícita",
     objective:
       "Conduzir investigação consultiva com perguntas de impacto, causa e consequência.",
@@ -85,7 +85,7 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
   },
   3: {
     id: 3,
-    title: "Nível 3: O Escudo",
+    title: "Nível 3: A Negociação",
     focus: "Acolher, isolar e contornar objeções",
     objective:
       "Tratar objeções sem confronto, isolando a causa real antes de apresentar resposta.",
@@ -118,7 +118,7 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
   },
   4: {
     id: 4,
-    title: "Nível 4: O Labirinto",
+    title: "Nível 4: A Oportunidade",
     focus: "Qualificação avançada não linear com CRM em tempo real",
     objective:
       "Executar conversa e registro estruturado em paralelo, validando autoridade, dor, timing e próximo passo.",

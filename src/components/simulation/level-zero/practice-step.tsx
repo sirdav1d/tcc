@@ -1,7 +1,8 @@
 "use client";
 
 import { useId } from "react";
-import { ClipboardCheck } from "lucide-react";
+import { Check, CircleAlert, ClipboardCheck } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { StepActions } from "@/components/simulation/level-zero/step-actions";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { LevelZeroProgress } from "@/hooks/use-level-zero-progress";
@@ -9,7 +10,7 @@ import type { LevelZeroProgress } from "@/hooks/use-level-zero-progress";
 export function PracticeStep({ progress }: { progress: LevelZeroProgress }) {
   const { practice } = progress;
   function goBack() {
-    if (practice.index === 0) progress.setStep("methodologyCards");
+    if (practice.index === 0) progress.setStep("leadForm");
     else practice.previous();
   }
   function advance() {
@@ -63,8 +64,9 @@ function PracticeQuestion({ progress }: { progress: LevelZeroProgress }) {
         {question.options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select>
     </label>
-    {practice.isChecked && <p id={feedbackId} role="status" className="text-sm leading-6 text-muted-foreground">
-      <strong>{practice.correct ? "Correto. " : "Vamos revisar. "}</strong>{question.explanation}
-    </p>}
+    {practice.isChecked && <Alert id={feedbackId} role="status" variant={practice.correct ? "success" : "destructive"}>
+      {practice.correct ? <Check aria-hidden="true" /> : <CircleAlert aria-hidden="true" />}
+      <AlertDescription><strong>{practice.correct ? "Correto. " : "Vamos revisar. "}</strong>{question.explanation}</AlertDescription>
+    </Alert>}
   </div>;
 }

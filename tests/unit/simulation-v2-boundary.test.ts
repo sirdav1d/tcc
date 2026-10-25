@@ -3,6 +3,7 @@ import { getLiveAiModels } from "@/lib/ai/model";
 import { POST } from "@/app/api/simulations/message/route";
 afterEach(() => vi.unstubAllEnvs());
 it("never admits a paid OpenRouter candidate", () => {
+  vi.stubEnv("NVIDIA_API_KEY", "");
   vi.stubEnv("GROQ_API_KEY", ""); vi.stubEnv("OPENROUTER_API_KEY", "synthetic");
   vi.stubEnv("OPENROUTER_MODEL", "vendor/paid");
   expect(getLiveAiModels()).toEqual([]);

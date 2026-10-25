@@ -3,9 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SimulationWorkspace } from "@/components/simulation/simulation-workspace";
 import { buildAttempt, buildTurnResult } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
-import { getPhaseLabel } from "@/helpers/game/levels";
-import { LEVELS } from "@/constants/levels";
-import { selectOption } from "./support/select";
+import { openSimulationActions, selectSimulationAction } from "./support/simulation-ui";
 const mocks=vi.hoisted(()=>({crm:vi.fn(),start:vi.fn(),restart:vi.fn(),sync:vi.fn(),phase:vi.fn()}));
 vi.mock("next/navigation",()=>({useRouter:()=>({refresh:vi.fn()})}));
 vi.mock("@/actions/crm",()=>({recordCrmFieldAction:mocks.crm}));
@@ -16,11 +14,12 @@ const attempt=buildAttempt();
 it("lets administrators choose another level and any phase with server-validated override", async () => {
  mocks.phase.mockImplementation(async (input) => ({ ok: true, journey: { ...journey, currentLevel: input.levelId, phase: input.phase, version: input.expectedJourneyVersion + 1 } }));
  render(<SimulationWorkspace initialJourney={{ ...journey, currentLevel: 1, phase: "briefing", version: 7 }} canTestAllLevels />);
- await selectOption(screen.getByRole("combobox", { name: "Nível" }), LEVELS[5].title);
- await waitFor(() => expect(screen.getByRole("combobox", { name: "Nível" }).textContent).toBe(LEVELS[5].title));
- await waitFor(() => expect(screen.getByRole("combobox", { name: "Fase" })).toHaveProperty("disabled", false));
- await selectOption(screen.getByRole("combobox", { name: "Fase" }), getPhaseLabel("boss"));
- await waitFor(() => expect(screen.getByRole("button", { name: "Iniciar simulação" })).toHaveProperty("disabled", false));
+ fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: A Qualificação" }));
+ fireEvent.click(screen.getByRole("button", { name: "Voltar aos módulos" }));
+ fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: O Fechamento" }));
+ await screen.findByRole("region", { name: "Briefing do nível" });
+ fireEvent.mouseDown(screen.getByRole("tab", { name: "Desafio" }), { button: 0, ctrlKey: false });
+ await waitFor(() => expect(screen.getByRole("button", { name: "Iniciar desafio" })).toHaveProperty("disabled", false));
  expect(mocks.phase.mock.calls.map(([input]) => input)).toEqual([
   { action: "set-phase", levelId: 5, phase: "briefing", expectedJourneyVersion: 7, adminOverride: true },
   { action: "set-phase", levelId: 5, phase: "boss", expectedJourneyVersion: 8, adminOverride: true },
@@ -31,22 +30,27 @@ it("flushes the active admin CRM before switching levels", async () => {
  mocks.crm.mockImplementationOnce(() => new Promise(resolve => { confirm = resolve; }));
  mocks.phase.mockResolvedValue({ ok: true, journey: { ...journey, currentLevel: 5, phase: "briefing", version: 8 } });
  render(<SimulationWorkspace initialJourney={{ ...journey, version: 7 }} initialAttempt={attempt} canTestAllLevels />);
+ fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: A Oportunidade" }));
  fireEvent.change(screen.getByLabelText("Dor"), { target: { value: "Anotação antes da troca" } });
- await selectOption(screen.getByRole("combobox", { name: "Nível" }), LEVELS[5].title);
+ fireEvent.click(screen.getByRole("button", { name: "Voltar aos módulos" }));
+ fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: O Fechamento" }));
  await waitFor(() => expect(mocks.crm).toHaveBeenCalledTimes(1));
  expect(mocks.phase).not.toHaveBeenCalled();
  await act(async () => confirm({ ok: true, attempt: buildAttempt({ crmVersion: 1, crm: { ...attempt.crm, pain: "Anotação antes da troca" } }) }));
  await waitFor(() => expect(mocks.phase).toHaveBeenCalledWith(expect.objectContaining({ levelId: 5, adminOverride: true })));
  expect(screen.queryByLabelText("Mensagem ao lead")).toBeNull();
- expect(screen.getByRole("combobox", { name: "Nível" }).textContent).toBe(LEVELS[5].title);
+ expect(screen.getByRole("heading", { name: "Nível 5 · O Fechamento" })).toBeTruthy();
 });
 it("does not change a level when admin CRM confirmation fails", async () => {
  mocks.crm.mockRejectedValueOnce(new Error("offline"));
  render(<SimulationWorkspace initialJourney={journey} initialAttempt={attempt} canTestAllLevels />);
+ fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: A Oportunidade" }));
  fireEvent.change(screen.getByLabelText("Dor"), { target: { value: "Rascunho preservado" } });
- await selectOption(screen.getByRole("combobox", { name: "Nível" }), LEVELS[5].title);
+ fireEvent.click(screen.getByRole("button", { name: "Voltar aos módulos" }));
+ fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: O Fechamento" }));
  await screen.findAllByRole("alert");
  expect(mocks.phase).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: A Oportunidade" }));
  expect(screen.getByLabelText("Dor")).toHaveProperty("value", "Rascunho preservado");
 });
 it.each([false, true])("adopts refreshed journey before a start (previous rejection: %s)", async (rejectFirst) => {
@@ -121,13 +125,13 @@ it("shows only allowed preparation transitions and sends expected journey versio
  const briefing={...journey,phase:"briefing" as const,version:7};mocks.phase.mockResolvedValue({ok:true,journey:{...briefing,phase:"warmup",version:8}});
  render(<SimulationWorkspace initialJourney={briefing}/>);
  expect(screen.queryByRole("button",{name:"Ir para Boss fight"})).toBeNull();
- fireEvent.click(screen.getByRole("button",{name:"Ir para Aquecimento"}));await waitFor(()=>expect(mocks.phase).toHaveBeenCalledWith({action:"set-phase",levelId:4,phase:"warmup",expectedJourneyVersion:7}));
- expect(screen.getByRole("button",{name:"Iniciar simulação"})).toHaveProperty("disabled",true);expect(screen.queryByRole("button",{name:"Ir para Simulação"})).toBeNull();
+ fireEvent.click(screen.getByRole("button",{name:"Avançar"}));await waitFor(()=>expect(mocks.phase).toHaveBeenCalledWith({action:"set-phase",levelId:4,phase:"warmup",expectedJourneyVersion:7}));
+ expect(screen.getByRole("tab",{name:/Simulação/})).toHaveProperty("disabled",true);expect(screen.queryByRole("button",{name:"Iniciar simulação"})).toBeNull();
 });
 it("refreshes allowed controls from the server journey after a transition conflict",async()=>{
  mocks.phase.mockResolvedValue({ok:false,code:"state-conflict",journey:{...journey,phase:"warmup",version:9},error:"conflict"});
- render(<SimulationWorkspace initialJourney={{...journey,phase:"briefing"}}/>);fireEvent.click(screen.getByRole("button",{name:"Ir para Aquecimento"}));
- await waitFor(()=>expect(screen.queryByRole("button",{name:"Ir para Aquecimento"})).toBeNull());expect(await screen.findByRole("alert")).toBeTruthy();
+ render(<SimulationWorkspace initialJourney={{...journey,phase:"briefing"}}/>);fireEvent.click(screen.getByRole("button",{name:"Avançar"}));
+ await waitFor(()=>expect(screen.queryByRole("button",{name:"Avançar"})).toBeNull());expect(await screen.findByRole("alert")).toBeTruthy();
 });
 it.each(["restart","transition"])("preserves terminal CRM draft and allows %s without PATCH on the closed attempt",async(departure)=>{
  let finish!:(value:Response)=>void;const fetch=vi.fn().mockImplementation(()=>new Promise<Response>(resolve=>{finish=resolve;}));vi.stubGlobal("fetch",fetch);
@@ -137,14 +141,17 @@ it.each(["restart","transition"])("preserves terminal CRM draft and allows %s wi
  send("Qual prioridade?");await waitFor(()=>expect(fetch).toHaveBeenCalledTimes(1));fireEvent.change(screen.getByLabelText("Dor"),{target:{value:"Rascunho durante resposta"}});
  const result=buildTurnResult(JSON.parse(fetch.mock.calls[0][1].body).requestId,buildAttempt({status:"completed",stateVersion:1}));result.journey={...journey,version:1,bossFightsUnlocked:{...journey.bossFightsUnlocked,4:true},recoveryWinsNeeded:0};
  await act(async()=>finish(new Response(`event: final\ndata: ${JSON.stringify(result)}\n\n`)));
- fireEvent.click(screen.getByRole("button",{name:departure==="restart"?"Reiniciar sessão":"Ir para Boss fight"}));
+ fireEvent.click(screen.getByRole("button",{name:departure==="restart"?"Repetir simulação":"Avançar"}));
  await waitFor(()=>expect(departure==="restart"?mocks.restart:mocks.phase).toHaveBeenCalledTimes(1));
  expect(mocks.crm).not.toHaveBeenCalled();expect(screen.getByText("Rascunho durante resposta")).toBeTruthy();
 });
 it("serializes synchronization so restart cannot overtake its response",async()=>{
  let finish!:(value:unknown)=>void;mocks.sync.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));renderWorkspace();
- fireEvent.click(screen.getByRole("button",{name:"Sincronizar tentativa"}));expect(screen.getByRole("button",{name:"Reiniciar sessão"})).toHaveProperty("disabled",true);
- fireEvent.click(screen.getByRole("button",{name:"Reiniciar sessão"}));expect(mocks.restart).not.toHaveBeenCalled();await act(async()=>finish({ok:true,attempt,journey}));
+ await selectSimulationAction("Sincronizar tentativa");
+ await openSimulationActions();
+ const restart=screen.getByRole("menuitem",{name:"Reiniciar sessão"});
+ expect(restart.getAttribute("aria-disabled")).toBe("true");
+ fireEvent.click(restart);expect(mocks.restart).not.toHaveBeenCalled();await act(async()=>finish({ok:true,attempt,journey}));
 });
 it("renders the monotonic N5 boss projection and requests authoritative expiration",async()=>{
  vi.useFakeTimers();let now=0;vi.spyOn(performance,"now").mockImplementation(()=>now);
@@ -164,6 +171,8 @@ it("renders the monotonic N5 boss projection and requests authoritative expirati
  expect(mocks.sync).toHaveBeenCalledTimes(1);
  expect(mocks.sync).toHaveBeenCalledWith({sessionId:bossAttempt.id});
  expect(liveRegion.textContent).not.toBe("");
+ expect(screen.getByRole("button",{name:"Voltar à simulação"})).toBeTruthy();
+ await act(async()=>fireEvent.click(screen.getByRole("button",{name:"Voltar à simulação"})));
  expect(screen.getByRole("button",{name:"Iniciar simulação"})).toBeTruthy();
  expect(screen.getByText("Rascunho sem blur")).toBeTruthy();
  expect(mocks.crm).not.toHaveBeenCalled();

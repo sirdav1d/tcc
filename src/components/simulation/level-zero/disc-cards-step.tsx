@@ -69,9 +69,9 @@ function DiscCards({ progress }: { progress: LevelZeroProgress }) {
       <StepActions
         backLabel="Voltar"
         disabled={!progress.allFlashcardsReviewed}
-        nextLabel="Aprender sobre CRM"
+        nextLabel="Aprender sobre BANT"
         onBack={() => progress.setStep("disc")}
-        onNext={() => progress.setStep("crmIntro")}
+        onNext={() => progress.setStep("methodologyCards")}
       />
     </>
   );

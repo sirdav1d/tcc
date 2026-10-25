@@ -3,7 +3,7 @@ import type { AiUsageErrorCode, AiUsageErrorPayload } from "@/types/ai-usage";
 const messages: Record<AiUsageErrorCode, string> = {
   "ai-limit-reached": "Você atingiu seu limite mensal de tokens. Consulte ou altere o limite no Perfil.",
   "ai-operation-active": "Uma chamada de IA ainda está em andamento. Aguarde sua conclusão.",
-  "ai-usage-pending": "Há consumo de IA aguardando confirmação. Consulte a pendência no Perfil antes de tentar novamente.",
+  "ai-usage-pending": "Estamos aguardando resposta da IA, tente novamente em instantes.",
   "ai-usage-unavailable": "Não foi possível verificar o consumo de IA. Tente novamente após a conexão ser restabelecida.",
 };
 

@@ -60,7 +60,7 @@ describe("authentication actions", () => {
     const { signInAction } = await import("@/actions/auth");
 
     await expect(
-      signInAction({}, formDataFrom({ email: "sdr@example.com", password: "valid-password", next: "/sdr" }))
+      signInAction({}, formDataFrom({ email: "sdr@example.com", password: "valid-password", next: "/simulador" }))
     ).rejects.toBe(mocks.redirectSignal);
 
     expect(auth.signInWithPassword).toHaveBeenCalledWith({
@@ -68,7 +68,7 @@ describe("authentication actions", () => {
       password: "valid-password",
     });
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/", "layout");
-    expect(mocks.redirect).toHaveBeenCalledWith("/sdr");
+    expect(mocks.redirect).toHaveBeenCalledWith("/simulador");
   });
 
   it.each([
@@ -89,7 +89,7 @@ describe("authentication actions", () => {
       email: "sdr@example.com",
       password: "valid-password",
     });
-    expect(mocks.redirect).toHaveBeenCalledWith("/sdr");
+    expect(mocks.redirect).toHaveBeenCalledWith("/simulador");
   });
 
   it("returns the provider failure from sign in without redirecting", async () => {
@@ -133,21 +133,21 @@ describe("authentication actions", () => {
     mockSupabaseClient();
     const { signInAction } = await import("@/actions/auth");
     await expect(signInAction({}, formDataFrom({ email: "sdr@example.com", password: "x", role: "admin" }))).rejects.toBe(mocks.redirectSignal);
-    expect(mocks.redirect).toHaveBeenCalledWith("/sdr");
+    expect(mocks.redirect).toHaveBeenCalledWith("/simulador");
   });
 
   it("allows persisted admins to visit SDR destinations", async () => {
     mockSupabaseClient({ role: "admin" });
     const { signInAction } = await import("@/actions/auth");
-    await expect(signInAction({}, formDataFrom({ email: "admin@example.com", password: "x", next: "/sdr" }))).rejects.toBe(mocks.redirectSignal);
-    expect(mocks.redirect).toHaveBeenCalledWith("/sdr");
+    await expect(signInAction({}, formDataFrom({ email: "admin@example.com", password: "x", next: "/simulador" }))).rejects.toBe(mocks.redirectSignal);
+    expect(mocks.redirect).toHaveBeenCalledWith("/simulador");
   });
 
   it.each(["/auth", "/dashboard", "/contexto-da-empresa"])("does not send SDR login to %s", async (next) => {
     mockSupabaseClient();
     const { signInAction } = await import("@/actions/auth");
     await expect(signInAction({}, formDataFrom({ email: "sdr@example.com", password: "x", next }))).rejects.toBe(mocks.redirectSignal);
-    expect(mocks.redirect).toHaveBeenCalledWith("/sdr");
+    expect(mocks.redirect).toHaveBeenCalledWith("/simulador");
   });
 
   it.each(["profile", "session", "user"] as const)("does not report successful login without a %s", async (missing) => {

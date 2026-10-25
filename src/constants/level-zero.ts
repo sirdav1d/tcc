@@ -1,12 +1,33 @@
-import type { LearningCard, LearningQuestion, LevelZeroLeadDraft } from "@/types/level-zero";
+import type { LearningCard, LearningQuestion, LevelZeroLeadDraft, LevelZeroStep } from "@/types/level-zero";
+
+export const LEVEL_ZERO_STEPS: LevelZeroStep[] = ["sdr", "disc", "discCards", "methodologyCards", "crmIntro", "leadForm", "practice", "completion"];
+
+export const LEVEL_ZERO_TABS = [
+  { value: "sdr", label: "Papel do SDR", steps: ["sdr"] },
+  { value: "disc", label: "DiSC", steps: ["disc", "discCards"] },
+  { value: "methodologyCards", label: "BANT", steps: ["methodologyCards"] },
+  { value: "crmIntro", label: "CRM", steps: ["crmIntro", "leadForm"] },
+  { value: "practice", label: "Prática", steps: ["practice", "completion"] },
+] satisfies Array<{ value: LevelZeroStep; label: string; steps: LevelZeroStep[] }>;
+
+export const LEVEL_ZERO_CARD_LABELS: Record<string, { letter: string; title: string; subtitle?: string; illustration?: string }> = {
+  "disc-d": { letter: "D", title: "Dominância", illustration: "/illustrations/disc-characters/dominancia.webp" },
+  "disc-i": { letter: "I", title: "Influência", illustration: "/illustrations/disc-characters/influencia.webp" },
+  "disc-s": { letter: "S", title: "Estabilidade", illustration: "/illustrations/disc-characters/estabilidade-loiro.webp" },
+  "disc-c": { letter: "C", title: "Conformidade", illustration: "/illustrations/disc-characters/conformidade.webp" },
+  budget: { letter: "B", title: "Orçamento", subtitle: "Budget", illustration: "/illustrations/bant/orcamento.webp" },
+  authority: { letter: "A", title: "Autoridade", subtitle: "Authority", illustration: "/illustrations/bant/autoridade.webp" },
+  need: { letter: "N", title: "Necessidade", subtitle: "Need", illustration: "/illustrations/bant/necessidade.webp" },
+  timing: { letter: "T", title: "Prazo", subtitle: "Timing", illustration: "/illustrations/bant/prazo.webp" },
+};
 
 export const LEVEL_ZERO_FLASHCARDS: LearningCard[] = [
   {
     id: "disc-d",
     title: "DiSC D",
-    prompt: "Dominância: prefere objetividade e foco no resultado.",
+    prompt: "Dominância: prefere conversas objetivas, com foco no resultado.",
     answer:
-      "Vá direto ao problema. Faça uma pergunta por vez, escute a resposta e combine o próximo passo.",
+      "Faça perguntas curtas sobre o problema e o resultado que a pessoa busca. Confirme a prioridade e combine o próximo passo.",
   },
   {
     id: "disc-i",
@@ -35,30 +56,30 @@ export const LEVEL_ZERO_METHODOLOGY_CARDS: LearningCard[] = [
     {
       id: "budget",
       title: "B: Budget / Orçamento",
-      prompt: "Existe capacidade de investimento? Como o orçamento será definido?",
+      prompt: "Indica quanto a empresa pode investir e como esse valor será definido.",
       answer:
-        "‘Como será definido o orçamento?’ Anote o valor ou o processo de aprovação. Se desconhecido, registre como não confirmado.",
+        "“Vocês já reservaram algum valor para essa compra?” “Se a verba ainda estiver em aberto, como pretendem definir o orçamento?”",
     },
     {
       id: "authority",
       title: "A: Authority / Autoridade",
-      prompt: "Quem recomenda, quem influencia e quem aprova a compra?",
+      prompt: "Identifica quem participa da escolha e quem tem poder para aprovar a contratação.",
       answer:
-        "‘Quem aprova a compra?’ Registre quem recomenda e quem decide. Cargo alto não garante poder de compra.",
+        "“Além de você, quem vai avaliar a solução?” “Quem autoriza a contratação e precisa participar da próxima conversa?”",
     },
     {
       id: "need",
       title: "N: Need / Necessidade",
-      prompt: "Que problema real existe e qual é seu impacto?",
+      prompt: "Esclarece o problema que o cliente precisa resolver e o impacto dele no trabalho da equipe.",
       answer:
-        "‘Qual é o problema e seu impacto?’ Registre a dificuldade do cliente e confirme se sua solução pode ajudar.",
+        "“Em que parte da rotina o problema aparece?” “Como ele afeta o tempo da equipe ou a qualidade das entregas?”",
     },
     {
       id: "timing",
       title: "T: Timing / Prazo",
-      prompt: "Quando precisa resolver e o que justifica esse prazo?",
+      prompt: "Define quando o cliente precisa resolver o problema e o que torna esse prazo importante.",
       answer:
-        "‘Até quando precisam resolver e por quê?’ Registre o prazo de compra. A data da reunião é outra informação.",
+        "“Em que data a solução precisa estar em uso?” “Qual entrega ou mudança depende desse prazo?”",
     },
 ];
 
@@ -129,10 +150,10 @@ export const LEVEL_ZERO_LEAD_FIELDS: Array<{
   hint?: string;
 }> = [
   { field: "company", label: "Empresa", question: "Qual é a empresa do possível cliente?" },
-  { field: "contactName", label: "Contato", question: "Com quem você está conversando?", hint: "Anote o nome e o cargo da pessoa." },
-  { field: "authority", label: "Decisão de compra", question: "Quem aprova a compra?", hint: "Diferencie quem recomenda a solução de quem aprova o investimento." },
-  { field: "pain", label: "Problema", question: "Qual problema precisa ser resolvido?", hint: "Registre também o efeito desse problema no dia a dia." },
+  { field: "contactName", label: "Contato", question: "Com quem você está conversando?", hint: "Anote o nome do contato; o cargo aparece na decisão de compra." },
   { field: "budget", label: "Orçamento", question: "O que você sabe sobre o orçamento?", hint: "Se o valor não foi definido, registre essa pendência. Não invente um valor." },
+  { field: "authority", label: "Decisão de compra", question: "Quem aprova a compra?", hint: "Diferencie quem recomenda a solução de quem aprova o investimento." },
   { field: "timing", label: "Prazo", question: "Até quando a empresa precisa resolver o problema?", hint: "Registre o prazo e o motivo. A data da reunião é outra informação." },
+  { field: "pain", label: "Problema", question: "Qual problema precisa ser resolvido?", hint: "Registre também o efeito desse problema no dia a dia." },
   { field: "nextStep", label: "Próximo passo", question: "Qual é o próximo passo combinado?", hint: "Anote quem fará o quê, quando e com qual objetivo." },
 ];

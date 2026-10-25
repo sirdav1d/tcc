@@ -33,12 +33,25 @@ describe("CRM briefing and prefilled record", () => {
       const input = screen.getByRole("textbox", { name: label });
       expect(input).toHaveProperty("value", expected[field]);
       const evidence = document.getElementById(input.getAttribute("aria-describedby")!);
-      expect(evidence?.textContent).toBe(expected[field]);
+      expect(evidence?.textContent?.trim()).toBeTruthy();
       expect(evidence?.getAttribute("data-field")).toBe(field);
     }
-    fireEvent.click(screen.getByRole("button", { name: "Continuar para metodologia" }));
+    const briefing = screen.getByTestId("crm-briefing");
+    for (const fact of Object.values(logisticsExample)) expect(briefing.textContent).toContain(fact);
+    fireEvent.click(screen.getByRole("button", { name: "Praticar BANT" }));
     expect(screen.queryByRole("textbox")).toBeNull();
-    expect(screen.getByRole("button", { name: "Ver mais" })).toBeTruthy();
+    expect(screen.getByRole("combobox")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Conferir resposta" })).toHaveProperty("disabled", true);
+  });
+
+  it("highlights only briefing text present in the linked CRM field", () => {
+    const { briefing, crmDraft } = buildLevelZeroMaterial(logisticsExample);
+    for (const segment of briefing.flat()) {
+      if (typeof segment === "string") continue;
+      const highlights = segment.parts.flatMap((part) => typeof part === "string" ? [] : [part.highlight]);
+      expect(highlights.length).toBeGreaterThan(0);
+      for (const highlight of highlights) expect(crmDraft[segment.field].toLowerCase()).toContain(highlight.toLowerCase());
+    }
   });
 
   it("preserves edits and the original briefing while navigating between explanations", async () => {
@@ -48,7 +61,7 @@ describe("CRM briefing and prefilled record", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ver formulário de lead" }));
     expect(screen.getByRole("textbox", { name: "Empresa" })).toHaveProperty("value", "Empresa corrigida");
     expect(screen.getByTestId("crm-briefing").textContent).toContain(logisticsExample.company);
-    fireEvent.click(screen.getByRole("button", { name: "Continuar para metodologia" }));
+    fireEvent.click(screen.getByRole("button", { name: "Praticar BANT" }));
     fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
     expect(screen.getByRole("textbox", { name: "Empresa" })).toHaveProperty("value", "Empresa corrigida");
   });
@@ -56,7 +69,7 @@ describe("CRM briefing and prefilled record", () => {
   it("blocks continuation when an edited field is incomplete and preserves the other values", async () => {
     await openCrm();
     const company = screen.getByRole("textbox", { name: "Empresa" });
-    const next = screen.getByRole("button", { name: "Continuar para metodologia" });
+    const next = screen.getByRole("button", { name: "Praticar BANT" });
     fireEvent.change(company, { target: { value: "" } });
     expect(next).toHaveProperty("disabled", true);
     fireEvent.click(next);

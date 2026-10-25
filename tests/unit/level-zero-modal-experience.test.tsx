@@ -51,7 +51,7 @@ describe("LevelZeroModalExperience", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "concluir nivel zero" }));
 
-    expect(replaceMock).toHaveBeenCalledWith("/sdr?completedLevelZero=1");
+    expect(replaceMock).toHaveBeenCalledWith("/simulador?completedLevelZero=1");
     expect(refreshMock).toHaveBeenCalled();
   });
 });

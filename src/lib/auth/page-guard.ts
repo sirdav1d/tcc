@@ -1,3 +1,4 @@
+import { SIMULATOR_PATH } from "@/constants/simulation";
 import type { CurrentActor } from "@/types/auth";
 import { redirect } from "next/navigation";
 import {
@@ -27,7 +28,7 @@ export async function requirePageActor(
   nextPath: string
 ): Promise<CurrentActor> {
   try {
-    const actor = await getCurrentActor(role);
+    const actor = await getCurrentActor();
     assertActorRole(actor, role);
     return actor;
   } catch (error) {
@@ -36,7 +37,7 @@ export async function requirePageActor(
     }
 
     if (error instanceof AuthorizationError) {
-      redirect(role === "admin" ? "/sdr?error=forbidden" : "/dashboard?error=forbidden");
+      redirect(role === "admin" ? `${SIMULATOR_PATH}?error=forbidden` : "/dashboard?error=forbidden");
     }
 
     if (error instanceof AuthConfigurationError) {

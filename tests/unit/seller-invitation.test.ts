@@ -16,7 +16,7 @@ it("refuses a regular account on the invitation password endpoint", async () => 
   expect(mocks.update).not.toHaveBeenCalled();
 });
 it("sets the password only for the verified pending invitation, then consumes it", async () => {
-  await expect(setInvitationPasswordAction({}, form())).rejects.toThrow("redirect:/sdr");
+  await expect(setInvitationPasswordAction({}, form())).rejects.toThrow("redirect:/simulador");
   expect(mocks.update).toHaveBeenCalledWith({ password: "New-password-123" });
   expect(mocks.finish).toHaveBeenCalledWith("invited-id", { app_metadata: { cernify_invitation_pending: false } });
 });

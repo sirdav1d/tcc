@@ -1,4 +1,5 @@
 import { INITIAL_LEAD_PATIENCE } from "@/constants/game";
+import { EMPTY_TENANT_CONFIG_PAYLOAD } from "@/constants/tenant-config";
 import type { PersistenceResult, SessionPayload } from "@/types/persistence";
 import { serializeSessionPayload } from "@/helpers/simulation/mapping";
 import { demoTenantConfig } from "@/constants/demo";
@@ -31,6 +32,13 @@ export async function updateTenantConfig(actor: CurrentActor, payload: TenantCon
 
   const result = await saveTenantConfigWithAudit(actor, parsed.data);
   return { config: result.config, auditId: result.auditId, mode: "persisted" as const };
+}
+
+export async function clearTenantConfig(actor: CurrentActor) {
+  if (actor.demoMode || !hasSupabasePublicEnv()) return { mode: "demo" as const, auditId: null };
+  // Reuse the atomic, admin-only mutation and retain its audit and the config row identity.
+  const result = await saveTenantConfigWithAudit(actor, EMPTY_TENANT_CONFIG_PAYLOAD);
+  return { mode: "persisted" as const, auditId: result.auditId };
 }
 
 async function saveTenantConfigWithAudit(

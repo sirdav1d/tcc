@@ -1,12 +1,10 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import SdrPage from "@/app/(private)/sdr/page";
+import SimulatorPage from "@/app/(private)/simulador/page";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
 import { createInitialJourney } from "@/helpers/game/pedagogy";
 import { buildAttempt } from "./support/attempt";
-import { openSelect } from "./support/select";
-import { fireEvent } from "@testing-library/react";
 import type { UserJourney } from "@/types/domain";
 
 const mocks = vi.hoisted(() => ({
@@ -19,7 +17,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/sdr",
+  usePathname: () => "/simulador",
   useRouter: () => ({
     refresh: mocks.refresh,
     replace: mocks.replace,
@@ -67,7 +65,7 @@ describe("SDR page level zero shell", () => {
   it.each(levelZeroCompletionCases)(
     "renders only the level zero modal with completed levels $completedLevels",
     async ({ completedLevels }) => {
-      await renderSdrPage({
+      await renderSimulatorPage({
         ...createInitialJourney(demoUsers[1].id),
         currentLevel: 0,
         phase: "briefing",
@@ -84,7 +82,7 @@ describe("SDR page level zero shell", () => {
   );
 
   it("renders the arena shell from level one onward", async () => {
-    await renderSdrPage({
+    await renderSimulatorPage({
       ...createInitialJourney(demoUsers[1].id),
       currentLevel: 1,
       phase: "briefing",
@@ -93,46 +91,44 @@ describe("SDR page level zero shell", () => {
 
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("navigation")).toBeNull();
-    expect(screen.getByRole("button", {name:"Iniciar simulação"})).toHaveProperty("disabled",true);
+    expect(screen.getByRole("tab", {name:/Simulação/})).toHaveProperty("disabled",true);
     expect(within(screen.getByRole("main")).getByRole("heading", { level: 1 })).toBeTruthy();
     expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(screen.queryByRole("group", { name: "Controles de administrador" })).toBeNull();
   });
-  it("exposes all level controls for an admin even with an initial level zero journey", async () => {
+  it("opens the module catalog for an admin with an initial level zero journey", async () => {
     mocks.requirePageActor.mockResolvedValue({ user: { ...demoUsers[0], role: "admin" }, tenant: demoTenant, supabaseUserId: demoUsers[0].id, demoMode: false });
-    await renderSdrPage(createInitialJourney(demoUsers[0].id));
-    const controls = screen.getByRole("group", { name: "Controles de administrador" });
-    openSelect(within(controls).getByRole("combobox", { name: "Nível" }));
-    expect(await screen.findAllByRole("option")).toHaveLength(6);
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
-    expect(screen.getByRole("button", { name: "Ver Nível 0" })).toBeTruthy();
+    await renderSimulatorPage(createInitialJourney(demoUsers[0].id));
+    expect(screen.getAllByRole("button", { name: /^Abrir módulo:/ })).toHaveLength(6);
+    expect(screen.queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("tablist")).toBeNull();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("button", { name: "Iniciar simulação" })).toBeNull();
   });
   it("hydrates persisted CRM and transcript without creating a session",async()=>{
     mocks.getActiveAttempt.mockResolvedValue(buildAttempt({messages:[{id:"saved",role:"user",content:"Mensagem persistida"}]}));
-    await renderSdrPage({...createInitialJourney(demoUsers[1].id),currentLevel:4,phase:"simulation"});
+    await renderSimulatorPage({...createInitialJourney(demoUsers[1].id),currentLevel:4,phase:"simulation"});
     expect(screen.getByText("Mensagem persistida")).toBeTruthy();
     expect(screen.getByLabelText("Autoridade")).toHaveProperty("value",buildAttempt().crm.authority);
     expect(screen.queryByRole("button",{name:"Iniciar simulação"})).toBeNull();
   });
   it("synchronizes an active attempt before reading its possibly changed journey",async()=>{
     mocks.getActiveAttempt.mockResolvedValue(buildAttempt());
-    await renderSdrPage({...createInitialJourney(demoUsers[1].id),currentLevel:4,phase:"simulation"});
+    await renderSimulatorPage({...createInitialJourney(demoUsers[1].id),currentLevel:4,phase:"simulation"});
     expect(mocks.getActiveAttempt.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.getOrCreateUserJourney.mock.invocationCallOrder[0]
     );
   });
   it("opens the recovered journey when synchronization expires the loaded attempt",async()=>{
     mocks.getActiveAttempt.mockResolvedValue(buildAttempt({levelId:5,phase:"boss",status:"game_over",patience:0,clockPaused:true}));
-    await renderSdrPage({...createInitialJourney(demoUsers[1].id),currentLevel:5,phase:"simulation",recoveryWinsNeeded:2});
+    await renderSimulatorPage({...createInitialJourney(demoUsers[1].id),currentLevel:5,phase:"simulation",recoveryWinsNeeded:2});
     expect(screen.getByRole("button",{name:"Iniciar simulação"})).toBeTruthy();
     expect(screen.queryByRole("progressbar",{name:"Paciência do lead"})).toBeNull();
   });
 
 });
 
-async function renderSdrPage(journey: UserJourney) {
+async function renderSimulatorPage(journey: UserJourney) {
   mocks.getOrCreateUserJourney.mockResolvedValueOnce(journey);
-  render(<TooltipProvider>{await SdrPage()}</TooltipProvider>);
+  render(<TooltipProvider>{await SimulatorPage()}</TooltipProvider>);
 }

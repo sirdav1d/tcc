@@ -1,10 +1,20 @@
 import { LEVEL_ZERO_FLASHCARDS, LEVEL_ZERO_MATCHES, LEVEL_ZERO_METHODOLOGY_CARDS } from "@/constants/level-zero";
+import { buildLevelZeroBriefing, normalizeLevelZeroRole } from "@/helpers/game/level-zero-briefing";
 import type { LevelZeroExample, LevelZeroLeadDraft } from "@/types/level-zero";
 
 export function buildLevelZeroMaterial(example: LevelZeroExample) {
-  const prompts = buildPracticePrompts(example);
+  const normalized = {
+    ...example,
+    contactRole: normalizeLevelZeroRole(example.contactRole),
+    approverRole: normalizeLevelZeroRole(example.approverRole),
+    pain: sentence(example.pain),
+    impact: sentence(example.impact),
+    purchaseTrigger: sentence(example.purchaseTrigger),
+  };
+  const prompts = buildPracticePrompts(normalized);
   return {
-    crmDraft: buildCrmDraft(example),
+    crmDraft: buildCrmDraft(normalized),
+    briefing: buildLevelZeroBriefing(normalized),
     discCards: LEVEL_ZERO_FLASHCARDS,
     methodologyCards: LEVEL_ZERO_METHODOLOGY_CARDS,
     questions: LEVEL_ZERO_MATCHES.map((question) => ({
@@ -17,12 +27,12 @@ export function buildLevelZeroMaterial(example: LevelZeroExample) {
 function buildCrmDraft(example: LevelZeroExample): LevelZeroLeadDraft {
   return {
     company: example.company,
-    contactName: `${example.contactName}, ${example.contactRole}`,
-    authority: `${example.contactName} recomenda; ${example.approverRole} aprova.`,
+    contactName: example.contactName,
+    authority: `${example.contactRole} recomenda; ${example.approverRole} aprova.`,
     pain: `${sentence(example.pain)} ${sentence(example.impact)}`,
-    budget: "Não definido; confirmar.",
+    budget: "A confirmar.",
     timing: sentence(example.purchaseTrigger),
-    nextStep: `${example.contactName} convida ${example.approverRole} para avaliar o investimento ${example.nextMeeting}.`,
+    nextStep: `${example.contactName}: convidar ${example.approverRole} para avaliar verba, ${example.nextMeeting}.`,
   };
 }
 

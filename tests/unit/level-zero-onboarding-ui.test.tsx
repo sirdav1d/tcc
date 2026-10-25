@@ -17,33 +17,31 @@ describe("LevelZeroWorkspace onboarding", () => {
     fireEvent.click(screen.getByRole("button", { name: "Avançar" }));
     fireEvent.click(screen.getByRole("button", { name: "Ver perfis DiSC" }));
 
-    const crmButton = screen.getByRole("button", { name: /CRM/ });
-    expect(crmButton).toHaveProperty("disabled", true);
+    const bantButton = screen.getByRole("button", { name: "Aprender sobre BANT" });
+    expect(bantButton).toHaveProperty("disabled", true);
     const firstCard = screen.getByRole("button", { name: "DiSC D" });
     fireEvent.click(firstCard);
     expect(firstCard.getAttribute("aria-pressed")).toBe("true");
     fireEvent.click(firstCard);
     expect(firstCard.getAttribute("aria-pressed")).toBe("false");
     for (const card of screen.getAllByTestId("disc-flip-card").slice(1)) fireEvent.click(card);
-    expect(crmButton).toHaveProperty("disabled", false);
+    expect(bantButton).toHaveProperty("disabled", false);
+    fireEvent.click(bantButton);
+    const crmButton = screen.getByRole("button", { name: "Aprender sobre CRM" });
+    expect(crmButton).toHaveProperty("disabled", true);
+    screen.getAllByTestId("methodology-flip-card").forEach((card) => fireEvent.click(card));
     fireEvent.click(crmButton);
     fireEvent.click(screen.getByRole("button", { name: "Ver formulário de lead" }));
 
     await screen.findByRole("textbox", { name: "Empresa" });
     expect(screen.getAllByRole("textbox")).toHaveLength(7);
     fireEvent.change(screen.getByRole("textbox", { name: "Empresa" }), { target: { value: "Acme B2B" } });
-    const methodologyButton = screen.getByRole("button", { name: "Continuar para metodologia" });
-    expect(methodologyButton).toHaveProperty("disabled", false);
-    fireEvent.click(methodologyButton);
+    const practiceButton = screen.getByRole("button", { name: "Praticar BANT" });
+    expect(practiceButton).toHaveProperty("disabled", false);
+    fireEvent.click(practiceButton);
     fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
     expect(screen.getByRole("textbox", { name: "Empresa" })).toHaveProperty("value", "Acme B2B");
-    fireEvent.click(screen.getByRole("button", { name: "Continuar para metodologia" }));
-    fireEvent.click(screen.getByRole("button", { name: "Ver mais" }));
-
-    const practiceButton = screen.getByRole("button", { name: "Praticar BANT" });
-    expect(practiceButton).toHaveProperty("disabled", true);
-    screen.getAllByTestId("methodology-flip-card").forEach((card) => fireEvent.click(card));
-    fireEvent.click(practiceButton);
+    fireEvent.click(screen.getByRole("button", { name: "Praticar BANT" }));
 
     expect(screen.getAllByRole("combobox")).toHaveLength(1);
     expect(screen.getByRole("button", { name: "Conferir resposta" })).toHaveProperty("disabled", true);

@@ -24,21 +24,21 @@ describe("sanitizeNextPath", () => {
 
 describe("resolveAuthDestination", () => {
   it.each([
-    [null, "sdr", "/sdr"],
+    [null, "sdr", "/simulador"],
     [undefined, "admin", "/dashboard"],
-    ["/dashboard", "sdr", "/sdr"],
-    ["/contexto-da-empresa", "sdr", "/sdr"],
+    ["/dashboard", "sdr", "/simulador"],
+    ["/contexto-da-empresa", "sdr", "/simulador"],
     ["/dashboard/configuracao", "admin", "/dashboard/configuracao"],
-    ["/sdr?level=2#top", "admin", "/sdr?level=2#top"],
+    ["/simulador?level=2#top", "admin", "/simulador?level=2#top"],
     ["/perfil", "sdr", "/perfil"],
-    ["/sdr-evil", "sdr", "/sdr"],
-    ["https://evil.example", "sdr", "/sdr"],
+    ["/simulador-evil", "sdr", "/simulador"],
+    ["https://evil.example", "sdr", "/simulador"],
     ["/auth/reset-password?preview=1", "admin", "/dashboard"],
-    ["/", "sdr", "/sdr"],
+    ["/", "sdr", "/simulador"],
     ["dashboard", "admin", "/dashboard"],
-    ["/sdr/%2e%2e/dashboard", "sdr", "/sdr"],
-    ["/sdr%2f..%2fdashboard", "sdr", "/sdr"],
-    ["/%61uth/callback", "sdr", "/sdr"],
+    ["/simulador/%2e%2e/dashboard", "sdr", "/simulador"],
+    ["/simulador%2f..%2fdashboard", "sdr", "/simulador"],
+    ["/%61uth/callback", "sdr", "/simulador"],
   ] as const)("resolves %s for %s", async (next, role, expected) => {
     const { resolveAuthDestination } = await import("@/helpers/auth/paths");
     expect(resolveAuthDestination(next, role)).toBe(expected);
