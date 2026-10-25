@@ -17,24 +17,25 @@ export const TENANT_CONFIG_DELETE_ERROR = "Não foi possível excluir o contexto
 export const TENANT_CONFIG_REVIEW_MESSAGE = `Revise as informações no resumo e clique no botão ${COMPANY_CONTEXT_SAVE_LABEL} para concluir.`;
 
 export const TENANT_CONFIG_SUMMARY_FIELDS: Array<keyof TenantConfigDraft> = [
-  "market", "idealCustomerProfile", "productPainPoints",
+  "market", "idealCustomerProfile", "icpCriteria", "productPainPoints",
   "commonObjections", "averageTicket", "decisionCriteria",
 ];
 
 export const EMPTY_TENANT_CONFIG_DRAFT: TenantConfigDraft = {
   market: null, idealCustomerProfile: null, productPainPoints: null,
-  commonObjections: null, averageTicket: null, decisionCriteria: null,
+  commonObjections: null, averageTicket: null, decisionCriteria: null, icpCriteria: null,
 };
 
 export const EMPTY_TENANT_CONFIG_PAYLOAD: TenantConfigPayload = {
   salesFramework: SALES_FRAMEWORK,
   market: "", idealCustomerProfile: "", productPainPoints: [],
-  commonObjections: [], averageTicket: 0, decisionCriteria: [],
+  commonObjections: [], averageTicket: 0, decisionCriteria: [], icpCriteria: null,
 };
 
 export const TENANT_CONFIG_FIELD_LABELS: Record<string, string> = {
   salesFramework: "Método de qualificação",
   idealCustomerProfile: "Quem compra",
+  icpCriteria: "Critérios do ICP",
   productPainPoints: "Problemas que sua empresa resolve",
   commonObjections: "O que dificulta a compra",
   averageTicket: "Valor médio de uma venda",

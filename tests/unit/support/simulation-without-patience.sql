@@ -54,7 +54,7 @@ insert into auth.users(id, email) values
 insert into public.users(id, tenant_id, role, email) values
   ('00000000-0000-4000-8000-000000000002', '00000000-0000-4000-8000-000000000001', 'admin', 'admin@example.test'),
   ('00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001', 'sdr', 'seller@example.test');
-insert into public.tenant_config(tenant_id, ideal_customer_profile) values ('00000000-0000-4000-8000-000000000001', 'Empresas B2B');
+insert into public.tenant_config(tenant_id, ideal_customer_profile, icp_criteria) values ('00000000-0000-4000-8000-000000000001', 'Empresas B2B', '{"segments":["B2B"],"size":null,"redFlags":[]}');
 insert into public.user_journey(tenant_id, user_id, current_level, phase)
   values ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003', 2, 'simulation');
 -- The won level 2 simulation makes the final challenge eligible and holds the oldest lead.

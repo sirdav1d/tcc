@@ -17,6 +17,7 @@ const payload = {
   averageTicket: 42000,
   market: "SaaS B2B",
   decisionCriteria: ["ROI", "segurança", "tempo de implantação"],
+  icpCriteria: { segments: ["B2B" as const], size: null, redFlags: [] },
 };
 
 const persistedRow = {
@@ -29,6 +30,7 @@ const persistedRow = {
   average_ticket: payload.averageTicket,
   market: payload.market,
   decision_criteria: payload.decisionCriteria,
+  icp_criteria: payload.icpCriteria,
   updated_at: "2026-06-29T00:00:00.000Z",
 };
 
@@ -42,7 +44,7 @@ describe("tenant config store", () => {
 
   it("clears every commercial field with one admin-scoped, audited RPC", async () => {
     const rpc = vi.fn().mockResolvedValue({
-      data: [{ config: { ...persistedRow, market: "", ideal_customer_profile: "", product_pain_points: [], common_objections: [], average_ticket: 0, decision_criteria: [] }, audit_id: "clear-audit" }],
+      data: [{ config: { ...persistedRow, market: "", ideal_customer_profile: "", product_pain_points: [], common_objections: [], average_ticket: 0, decision_criteria: [], icp_criteria: null }, audit_id: "clear-audit" }],
       error: null,
     });
     mockAdminClient({ rpc });
@@ -51,7 +53,7 @@ describe("tenant config store", () => {
     expect(rpc).toHaveBeenCalledExactlyOnceWith("save_tenant_config_with_audit", {
       p_tenant_id: actor.tenant.id,
       p_user_id: actor.supabaseUserId,
-      p_config: { sales_framework: "BANT", ideal_customer_profile: "", product_pain_points: [], common_objections: [], average_ticket: 0, market: "", decision_criteria: [] },
+      p_config: { sales_framework: "BANT", ideal_customer_profile: "", product_pain_points: [], common_objections: [], average_ticket: 0, market: "", decision_criteria: [], icp_criteria: null },
     });
   });
 
@@ -97,6 +99,7 @@ describe("tenant config store", () => {
         average_ticket: payload.averageTicket,
         market: payload.market,
         decision_criteria: payload.decisionCriteria,
+        icp_criteria: payload.icpCriteria,
       },
     });
   });

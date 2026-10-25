@@ -112,11 +112,17 @@ GROQ_MODEL=openai/gpt-oss-20b
 
 Com `AI_LIVE_MODE=true`, a aplicação tenta NVIDIA NIM, Groq e OpenRouter
 gratuito, nessa ordem, com admissão e registro por chamada. Se os provedores
-falharem, o simulador mantém o motor determinístico. O Nível 0 pode usar IA
+falharem, o simulador mantém o motor determinístico, exceto no Nível 1. O Nível 0 pode usar IA
 para preparar exemplos, mas a correção e a progressão continuam determinísticas.
 A NVIDIA usa streaming nativo com contagem de tokens e raciocínio desativado;
 a saída estruturada do Groq usa resposta completa adaptada pelo SDK.
 As chaves permanecem no servidor.
+
+No Nível 1, o gestor cadastra os critérios do ICP (segmentos B2B/B2C, porte
+mínimo opcional e até 3 red flags) no chat de "Contexto da empresa". O cenário
+nasce deles, a IA classifica a mensagem do SDR e o lead só revela fatos
+liberados; sem IA ao vivo o nível não roda. Tenants criados ou semeados antes
+dessa mudança não têm critérios: o gestor deve completá-los antes do início.
 
 ## Supabase
 
@@ -131,6 +137,7 @@ supabase/migrations/20260906052559_personal_ai_usage_quota.sql
 supabase/migrations/20261015041546_remove_tam_module.sql
 supabase/migrations/20261015050722_preserve_simulation_attempts.sql
 supabase/migrations/20261015052524_reconcile_academic_exports_without_tam.sql
+supabase/migrations/20261025180000_icp_criteria_level_one.sql
 ```
 
 A baseline cria dois enums e nove tabelas da aplicação, além de índices,
@@ -152,6 +159,12 @@ o relatório pessoal. Na interface, o relatório e a edição do limite ficam
 desativados até existir provedor próprio (ver `docs/backlog.md`). Ela deve ser
 aplicada depois das três
 migrations anteriores.
+
+A migration de critérios do ICP adiciona `icp_criteria` ao contexto da empresa
+e cria `admit_simulation_reply`, além de atualizar `save_tenant_config_with_audit` e o
+trigger de snapshot. Contextos salvos antes dela não têm critérios e o
+Nível 1 fica bloqueado (aviso na interface e trigger no banco) até o gestor
+revisar o contexto no chat.
 
 As migrations de setembro posteriores a essa lista acrescentam ownership
 composto, tentativas/turnos v2, CRM versionado, transições de jornada, relógio

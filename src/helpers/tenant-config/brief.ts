@@ -1,5 +1,6 @@
 import { EMPTY_TENANT_CONFIG_DRAFT } from "@/constants/tenant-config";
 import { SALES_FRAMEWORK } from "@/constants/sales-framework";
+import { formatIcpCriteria } from "@/helpers/tenant-config/icp";
 import { tenantConfigPayloadSchema } from "@/lib/validation/tenant-config";
 import type { TenantConfig } from "@/types/domain";
 import type { TenantConfigDraft } from "@/types/tenant-config";
@@ -15,6 +16,7 @@ export function createTenantConfigDraft(config: TenantConfig): TenantConfigDraft
     commonObjections: config.commonObjections.length ? config.commonObjections : null,
     averageTicket: config.averageTicket,
     decisionCriteria: config.decisionCriteria.length ? config.decisionCriteria : null,
+    icpCriteria: config.icpCriteria,
   };
 }
 
@@ -47,6 +49,7 @@ function briefingList(values: string[]) {
 export function formatTenantConfigValue(value: TenantConfigDraft[keyof TenantConfigDraft]) {
   if (value === null) return "Ainda não informado";
   if (Array.isArray(value)) return value.join("; ");
+  if (typeof value === "object") return formatIcpCriteria(value);
   if (typeof value === "number") return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
   return value;
 }

@@ -1,4 +1,4 @@
-import type { CrmState, GameLevelId, SalesTechnique } from "./domain";
+import type { CrmState, GameLevelId, IcpCriteria, IcpSegment, SalesTechnique } from "./domain";
 import type { ArenaPhase } from "./simulation";
 
 export type AssessmentEvidence = {
@@ -6,13 +6,23 @@ export type AssessmentEvidence = {
   kind: "observed" | "missing" | "violated"; ruleVersion: "pedagogy-v2";
   factIds: string[];
 };
+export type IcpCriterionRef = "segment" | "size" | `redFlag:${number}`;
+// failing is the criterion the lead does not meet; size is null when the manager set no size.
+export type IcpScenarioFacts = {
+  criteria: IcpCriteria; segment: IcpSegment; size: number | null; failing: IcpCriterionRef | null;
+};
+// What the AI classified in the seller's message; the rules decide from these, never from phrases.
+export type LevelOneIntents = {
+  asked: IcpCriterionRef[]; decision: "none" | "advance" | "disqualify";
+  reason: IcpCriterionRef | "none"; respectful: boolean;
+};
 // Private exercise facts, never a claim about the tenant's actual customers.
 export type PedagogyScenario = {
   id: string; ruleVersion: "pedagogy-v2"; catalogVersion: 2;
   levelId: GameLevelId; phase: ArenaPhase; context: { market: string; offering: string };
   identity: { company: { id: string; name: string }; contact: { name: string; role: string } };
   publicFactIds: string[]; revealRules: Record<string, string[]>;
-  segment: "B2B" | "B2C"; teamSize: number;
+  segment: "B2B" | "B2C"; teamSize: number; icp?: IcpScenarioFacts;
   cause: "training" | "material"; objection: "adoption" | "implementation";
   budget: "approved" | "pending"; risk: "none" | "legal";
   meetingAt: string; meetingWindowEnd: string;
@@ -24,7 +34,7 @@ export type PedagogyCrmClaim = {
 export type LevelEvidenceInput = {
   levelId: GameLevelId; scenario: PedagogyScenario;
   previousEvidence: AssessmentEvidence[]; sourceTurnId: string;
-  message: string; crm?: Partial<CrmState>;
+  message: string; crm?: Partial<CrmState>; intents?: LevelOneIntents;
 };
 export type LevelEvidenceResult = {
   evidence: AssessmentEvidence[]; failureCodes: string[]; revealedFactIds: string[];

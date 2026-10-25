@@ -25,6 +25,7 @@ describe("tenant config form helpers", () => {
       averageTicket: "42000",
       market: " Tecnologia ",
       decisionCriteria: [" ROI "],
+      icpCriteria: null,
     });
 
     expect(result.success).toBe(true);

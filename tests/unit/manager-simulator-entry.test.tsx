@@ -1,3 +1,4 @@
+import type { CompanyContextSummary } from "@/types/domain";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SimulationWorkspace } from "@/components/simulation/simulation-workspace";
@@ -6,6 +7,8 @@ import { LEVEL_ZERO_MATCHES } from "@/constants/level-zero";
 import { logisticsExample } from "./support/level-zero-examples";
 import { buildAttempt } from "./support/attempt";
 import type { GameLevelId, UserJourney } from "@/types/domain";
+
+const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false };
 
 const { phase, crm } = vi.hoisted(() => ({ phase: vi.fn(), crm: vi.fn() }));
 vi.mock("@/actions/game", () => ({ setPhaseAction: phase, completeLevelZeroAction: vi.fn() }));
@@ -53,7 +56,7 @@ async function finishFoundations() {
 
 describe("manager module catalog", () => {
   it.each([0, 2, 5] as const)("starts on the six-module catalog when the saved level is %s", (currentLevel) => {
-    render(<SimulationWorkspace initialJourney={{ ...journey, currentLevel }} canTestAllLevels />);
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={{ ...journey, currentLevel }} canTestAllLevels />);
     expect(screen.getAllByRole("button", { name: /^Abrir módulo:/ })).toHaveLength(6);
     expect(screen.queryByRole("tablist")).toBeNull();
     expect(screen.queryByRole("combobox")).toBeNull();
@@ -61,7 +64,7 @@ describe("manager module catalog", () => {
   });
 
   it("reviews foundations and returns focus to its module without changing the journey", async () => {
-    render(<SimulationWorkspace initialJourney={journey} canTestAllLevels />);
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={journey} canTestAllLevels />);
     const open = moduleCard(0);
     fireEvent.click(open);
     expect(await screen.findByRole("tab", { name: "Papel do SDR" })).toBeTruthy();
@@ -74,7 +77,7 @@ describe("manager module catalog", () => {
 
   it("confirms another module on the server before opening its briefing and supports returning to the catalog", async () => {
     phase.mockResolvedValue({ ok: true, journey: { ...journey, currentLevel: 2, phase: "briefing", version: 4 } });
-    render(<SimulationWorkspace initialJourney={journey} canTestAllLevels />);
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={journey} canTestAllLevels />);
     fireEvent.click(moduleCard(2));
     await screen.findByRole("region", { name: "Briefing do nível" });
     expect(phase).toHaveBeenCalledWith({ action: "set-phase", levelId: 2, phase: "briefing", expectedJourneyVersion: 3, adminOverride: true });
@@ -86,7 +89,7 @@ describe("manager module catalog", () => {
   it("advances from foundation completion to level one only after server confirmation and prevents duplicate navigation", async () => {
     let resolve!: (value: unknown) => void;
     phase.mockImplementationOnce(() => new Promise((done) => { resolve = done; }));
-    render(<SimulationWorkspace initialJourney={journey} canTestAllLevels />);
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={journey} canTestAllLevels />);
     const advance = await finishFoundations();
     fireEvent.click(advance);
     expect(advance).toHaveProperty("disabled", true);
@@ -101,7 +104,7 @@ describe("manager module catalog", () => {
 
   it("preserves foundation completion when level-one navigation fails and allows retrying", async () => {
     phase.mockResolvedValueOnce({ ok: false, error: "Não foi possível abrir o módulo." });
-    render(<SimulationWorkspace initialJourney={journey} canTestAllLevels />);
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={journey} canTestAllLevels />);
     const advance = await finishFoundations();
     fireEvent.click(advance);
     expect(await screen.findByRole("alert")).toBeTruthy();
@@ -114,7 +117,7 @@ describe("manager module catalog", () => {
   });
 
   it("resumes the current attempt and preserves conversation and CRM drafts through the catalog", () => {
-    render(<SimulationWorkspace initialJourney={{ ...journey, currentLevel: 4, phase: "simulation" }} initialAttempt={buildAttempt()} canTestAllLevels />);
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={{ ...journey, currentLevel: 4, phase: "simulation" }} initialAttempt={buildAttempt()} canTestAllLevels />);
     fireEvent.click(moduleCard(4));
     const message = screen.getByLabelText("Mensagem ao lead");
     fireEvent.change(message, { target: { value: "Pergunta em elaboração" } });
@@ -128,7 +131,7 @@ describe("manager module catalog", () => {
   });
 
   it.each(["briefing", "warmup", "simulation", "boss"] as const)("returns from %s preparation without changing the journey", (currentPhase) => {
-    render(<SimulationWorkspace initialJourney={{ ...journey, currentLevel: 2, phase: currentPhase }} canTestAllLevels />);
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={{ ...journey, currentLevel: 2, phase: currentPhase }} canTestAllLevels />);
     const open = moduleCard(2);
     fireEvent.click(open);
     fireEvent.click(screen.getByRole("button", { name: "Voltar aos módulos" }));
@@ -137,7 +140,7 @@ describe("manager module catalog", () => {
   });
 
   it("returns from a completed attempt without acknowledging or discarding its result", () => {
-    render(<SimulationWorkspace initialJourney={{ ...journey, currentLevel: 2, phase: "simulation" }} initialAttempt={buildAttempt({ levelId: 2, status: "completed" })} canTestAllLevels />);
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={{ ...journey, currentLevel: 2, phase: "simulation" }} initialAttempt={buildAttempt({ levelId: 2, status: "completed" })} canTestAllLevels />);
     fireEvent.click(moduleCard(2));
     fireEvent.click(screen.getByRole("button", { name: "Voltar aos módulos" }));
     fireEvent.click(moduleCard(2));
@@ -147,7 +150,7 @@ describe("manager module catalog", () => {
 
   it("keeps the catalog and unsaved CRM when saving fails before another module", async () => {
     crm.mockResolvedValue({ ok: false, error: "Falha ao salvar" });
-    render(<SimulationWorkspace initialJourney={{ ...journey, currentLevel: 4, phase: "simulation" }} initialAttempt={buildAttempt()} canTestAllLevels />);
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={{ ...journey, currentLevel: 4, phase: "simulation" }} initialAttempt={buildAttempt()} canTestAllLevels />);
     fireEvent.click(moduleCard(4));
     fireEvent.change(screen.getByLabelText("Dor"), { target: { value: "Informação a preservar" } });
     fireEvent.click(screen.getByRole("button", { name: "Voltar aos módulos" }));

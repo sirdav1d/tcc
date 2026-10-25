@@ -24,6 +24,7 @@ export type TenantConfigRow = {
   average_ticket: number | string;
   market: string;
   decision_criteria: unknown;
+  icp_criteria: unknown;
   updated_at: string;
 };
 

@@ -21,6 +21,14 @@ export type Tenant = {
   name: string;
 };
 
+export type IcpSegment = "B2B" | "B2C";
+
+export type IcpCriteria = {
+  segments: IcpSegment[];
+  size: { label: string; minimum: number } | null;
+  redFlags: string[];
+};
+
 export type TenantConfig = {
   id: string;
   tenantId: string;
@@ -31,6 +39,7 @@ export type TenantConfig = {
   averageTicket: number;
   market: string;
   decisionCriteria: string[];
+  icpCriteria: IcpCriteria | null;
   updatedAt: string;
 };
 
@@ -57,6 +66,13 @@ export type LevelBriefing = {
     lead: string;
   };
   expectedBehavior: string;
+  concepts?: Array<{ term: string; definition: string }>;
+};
+
+export type CompanyContextSummary = {
+  market: string;
+  icpCriteria: IcpCriteria | null;
+  canConfigure: boolean;
 };
 
 export type LevelDefinition = {
@@ -123,6 +139,7 @@ export type SimulationInput = {
   message: string;
   history?: SimulationHistoryMessage[];
   crmState?: Partial<CrmState>;
+  intents?: import("./pedagogy").LevelOneIntents;
 };
 
 export type SimulationEvaluation = {
@@ -149,6 +166,7 @@ export type SimulationEvaluation = {
   estimatedCostUsd?: number;
   aiFallbackReason?: "live-ai-provider-or-schema-error";
   aiFailureModels?: string[];
+  intents?: import("./pedagogy").LevelOneIntents;
 };
 
 export type TelemetryRecord = {

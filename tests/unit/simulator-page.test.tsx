@@ -81,6 +81,14 @@ describe("SDR page level zero shell", () => {
     }
   );
 
+  it.each([["sdr", false], ["admin", true]] as const)("loads the tenant config and passes the company context (role: %s)", async (role, canConfigure) => {
+    mocks.requirePageActor.mockResolvedValue({ user: { ...demoUsers[1], role }, tenant: demoTenant, supabaseUserId: demoUsers[1].id, demoMode: false });
+    mocks.getOrCreateUserJourney.mockResolvedValueOnce({ ...createInitialJourney(demoUsers[1].id), currentLevel: 1, phase: "briefing", completedLevels: [0] });
+    const element = await SimulatorPage();
+    expect(mocks.getTenantConfig).toHaveBeenCalled();
+    const workspace = (element.props.children as { props: { companyContext: unknown } });
+    expect(workspace.props.companyContext).toEqual({ market: demoTenantConfig.market, icpCriteria: demoTenantConfig.icpCriteria, canConfigure });
+  });
   it("renders the arena shell from level one onward", async () => {
     await renderSimulatorPage({
       ...createInitialJourney(demoUsers[1].id),

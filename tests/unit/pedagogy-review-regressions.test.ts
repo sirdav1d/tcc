@@ -1,13 +1,13 @@
 import { expect, it } from "vitest";
 import { evaluateLevelEvidence } from "@/helpers/game/evidence";
 import { evaluateSdrInput } from "@/helpers/game/pedagogy";
-import { buildLevelCase, levelCrm, levelScripts } from "./support/pedagogy-cases";
+import { buildLevelCase, levelCrm, levelScripts, scriptIntents } from "./support/pedagogy-cases";
 import type { SimulationInput } from "@/types/domain";
 
 function advance(input: SimulationInput, messages: string[]) {
   let previousEvidence = input.previousEvidence ?? [];
   for (const [index,message] of messages.entries()) {
-    previousEvidence=evaluateLevelEvidence({levelId:input.levelId,scenario:input.scenario!,previousEvidence,sourceTurnId:`previous-${index}`,message,crm:input.crmState}).evidence;
+    previousEvidence=evaluateLevelEvidence({levelId:input.levelId,scenario:input.scenario!,previousEvidence,sourceTurnId:`previous-${index}`,message,crm:input.crmState,intents:scriptIntents(input.levelId,message)}).evidence;
   }
   return {...input,previousEvidence};
 }

@@ -86,11 +86,11 @@ export function buildLeadIdentity(input: {
   };
 }
 
-function pick<T>(values: readonly T[], hash: number) {
+export function pick<T>(values: readonly T[], hash: number) {
   return values[Math.abs(hash) % values.length];
 }
 
-function stableHash(value: string) {
+export function stableHash(value: string) {
   let hash = 2166136261;
 
   for (let index = 0; index < value.length; index += 1) {

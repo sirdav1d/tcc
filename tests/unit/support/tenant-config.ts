@@ -6,4 +6,9 @@ export const tenantConfigPayload = {
   averageTicket: 42000,
   market: "SaaS B2B",
   decisionCriteria: ["ROI", "segurança", "tempo de implantação"],
+  icpCriteria: {
+    segments: ["B2B" as const],
+    size: { label: "SDRs no time", minimum: 10 },
+    redFlags: ["não usa CRM"],
+  },
 };

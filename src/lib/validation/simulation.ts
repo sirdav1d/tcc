@@ -7,6 +7,7 @@ import {
 import { LEVEL_ZERO_FLASHCARDS, LEVEL_ZERO_METHODOLOGY_CARDS } from "@/constants/level-zero";
 import { WARMUPS, WARMUP_VERSION } from "@/constants/warmups";
 import type { WarmupLevel } from "@/types/warmup";
+import type { IcpCriterionRef } from "@/types/pedagogy";
 
 export const submitWarmupSchema = z.object({
   levelId:z.number().int().min(1).max(5), expectedJourneyVersion:z.number().int().nonnegative(),
@@ -103,6 +104,11 @@ export const simulationTurnRejectionSchema = z.object({
   attempt: attemptViewSchema.nullable().catch(null),
 });
 
+const icpCriterionRefSchema = z.string().regex(/^(?:segment|size|redFlag:[0-2])$/) as z.ZodType<IcpCriterionRef>;
+export const levelOneIntentsSchema = z.object({
+  asked: z.array(icpCriterionRefSchema).max(5), decision: z.enum(["none", "advance", "disqualify"]),
+  reason: z.union([icpCriterionRefSchema, z.literal("none")]), respectful: z.boolean(),
+}).strict();
 export const simulationEvaluationSchema = z.object({
   ruleVersion: z.enum(["pedagogy-v2", "attempt-v2-unconfigured"]).optional(), failureCodes: z.array(z.string()).optional(), evidenceIds: z.array(z.string()).optional(),
   leadReplyText: z.string(),
@@ -112,7 +118,7 @@ export const simulationEvaluationSchema = z.object({
   modelLatencyMs: z.number().nonnegative().optional(), modelUsed: z.string().optional(), usageAccounted: z.boolean().optional(),
   promptTokens: z.number().int().nonnegative().optional(), completionTokens: z.number().int().nonnegative().optional(),
   totalTokens: z.number().int().nonnegative().optional(), estimatedCostUsd: z.number().nonnegative().optional(),
-  aiFallbackReason: z.literal("live-ai-provider-or-schema-error").optional(), aiFailureModels: z.array(z.string()).optional(),
+  aiFallbackReason: z.literal("live-ai-provider-or-schema-error").optional(), aiFailureModels: z.array(z.string()).optional(), intents: levelOneIntentsSchema.optional(),
 }).strict().superRefine((value, context) => {
   if (value.ruleVersion !== "pedagogy-v2") return;
   for (const field of ["failureCodes", "evidenceIds"] as const) {

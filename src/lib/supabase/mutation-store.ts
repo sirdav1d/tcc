@@ -54,6 +54,7 @@ async function saveTenantConfigWithAudit(
       average_ticket: payload.averageTicket,
       market: payload.market,
       decision_criteria: payload.decisionCriteria,
+      icp_criteria: payload.icpCriteria,
     },
   });
 

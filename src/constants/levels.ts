@@ -25,15 +25,20 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
       "Treinar perguntas iniciais que confirmam aderência ao ICP sem desperdiçar ciclos com leads inviáveis.",
     briefing: {
       scenario:
-        "Você iniciou contato com a liderança comercial de uma empresa B2B. Antes de avançar, precisa confirmar porte, operação comercial e aderência ao ICP.",
+        "Você é SDR e está no primeiro contato com um possível cliente. Antes de apresentar a solução, confirme se ele faz parte do ICP da sua empresa.",
       example: {
         seller:
-          "Para entender se vale aprofundarmos: quantas pessoas atuam hoje no time comercial e como vocês treinam novos SDRs?",
+          "Quero entender a realidade de vocês: hoje vocês atendem empresas, consumidores finais ou os dois?",
         lead:
-          "Somos 18 pessoas em vendas e cada gestor acaba treinando o próprio time de um jeito.",
+          "Atendemos os dois, mas a maior parte das vendas vem de empresas.",
       },
       expectedBehavior:
         "Faça perguntas objetivas de triagem, confirme os critérios do ICP e desqualifique com respeito se encontrar uma red flag.",
+      concepts: [
+        { term: "ICP (Perfil de Cliente Ideal)", definition: "O retrato da empresa que mais se beneficia da solução, definido por critérios como segmento e porte." },
+        { term: "B2B e B2C", definition: "B2B (business to business) é quando uma empresa vende para outras empresas; B2C (business to consumer), quando vende para consumidores finais." },
+        { term: "Red flag", definition: "Um sinal de que o lead está fora do ICP, como um segmento que a empresa não atende ou um porte abaixo do mínimo." },
+      ],
     },
     warmup: [
       "Escolha a primeira pergunta de triagem.",

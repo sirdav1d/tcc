@@ -1,8 +1,11 @@
+import type { CompanyContextSummary } from "@/types/domain";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SimulationWorkspace } from "@/components/simulation/simulation-workspace";
 import { buildAttempt, buildTurnResult } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
+
+const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false };
 
 const { start, restart } = vi.hoisted(() => ({ start: vi.fn(), restart: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -19,7 +22,7 @@ describe("continuation after terminal results", () => {
     vi.stubGlobal("fetch", fetch);
     const journey = buildJourney({ currentLevel: 3, phase: "boss" });
     const attempt = buildAttempt({ levelId: 3, phase: "boss" });
-    render(<SimulationWorkspace initialJourney={journey} initialAttempt={attempt} />);
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={journey} initialAttempt={attempt} />);
     fireEvent.change(screen.getByLabelText("Mensagem ao lead"), { target: { value: "Qual é o impedimento?" } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
@@ -39,7 +42,7 @@ describe("continuation after terminal results", () => {
 
   it("requires acknowledging a completed boss before navigating the next level preparation", async () => {
     const journey = buildJourney({ currentLevel: 3, phase: "briefing", completedLevels: [0, 1, 2], version: 2 });
-    render(<SimulationWorkspace initialJourney={journey} initialAttempt={buildAttempt({ levelId: 2, phase: "boss", status: "completed" })} canTestAllLevels />);
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={journey} initialAttempt={buildAttempt({ levelId: 2, phase: "boss", status: "completed" })} canTestAllLevels />);
     fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: O Diagnóstico" }));
     expect(screen.getByRole("tab", { name: /Aquecimento/ })).toHaveProperty("disabled", true);
     fireEvent.click(screen.getByRole("button", { name: "Avançar" }));

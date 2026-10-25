@@ -26,4 +26,10 @@ describe("company context form availability", () => {
     expect(getTenantConfigFormState({ ...empty, messageCount: 2 })).toMatchObject({ canDelete: true, canSave: false });
     expect(getTenantConfigFormState({ ...empty, draft: { ...EMPTY_TENANT_CONFIG_DRAFT, market: "Tecnologia" } })).toMatchObject({ canDelete: true, canSave: false });
   });
+
+  it("is incomplete while icpCriteria is null", () => {
+    expect(getTenantConfigFormState({ ...baseline, draft: { ...tenantConfigPayload, icpCriteria: null } }))
+      .toMatchObject({ isComplete: false, canSave: false });
+    expect(getTenantConfigFormState(baseline)).toMatchObject({ isComplete: true });
+  });
 });

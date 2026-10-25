@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SimulationPreparation } from "@/components/simulation/simulation-preparation";
 import { SimulationStageTabs } from "@/components/simulation/simulation-stage-tabs";
 import { LEVELS } from "@/constants/levels";
+import { COMPANY_CONTEXT_PATH } from "@/constants/tenant-config";
 import { buildAttempt } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
 
@@ -16,7 +17,7 @@ beforeEach(() => {
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
 });
 afterEach(() => Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"));
-const callbacks = () => ({ onStarted: vi.fn(), onJourneyChanged: vi.fn(), onReviewFoundations: vi.fn(), canTestAllLevels: false });
+const callbacks = () => ({ onStarted: vi.fn(), onJourneyChanged: vi.fn(), onReviewFoundations: vi.fn(), canTestAllLevels: false, companyContext: { market: "SaaS B2B", icpCriteria: { segments: ["B2B"] as Array<"B2B" | "B2C">, size: null, redFlags: [] }, canConfigure: false } });
 
 it.each([1, 2, 3, 4, 5] as const)("keeps level %i preparation outside the arena and advances using its persisted version", async (level) => {
   const journey = buildJourney({ currentLevel: level, phase: "briefing", version: 3 });
@@ -122,4 +123,27 @@ it("uses allowed stages as navigation while respecting pending work", () => {
   view.rerender(<SimulationStageTabs phase="briefing" allowed={["warmup"]} disabled onChange={change} />);
   fireEvent.mouseDown(screen.getByRole("tab", { name: /Aquecimento/ }), { button: 0, ctrlKey: false });
   expect(change).not.toHaveBeenCalled();
+});
+
+const withoutCriteria = (canConfigure: boolean) => ({ market: "SaaS B2B", icpCriteria: null, canConfigure });
+
+it.each([[false, 0], [true, 1]])("blocks level one without ICP criteria and links to the context only for managers (canConfigure: %s)", (canConfigure, links) => {
+  const journey = buildJourney({ currentLevel: 1, phase: "simulation" });
+  render(<SimulationPreparation journey={journey} {...callbacks()} companyContext={withoutCriteria(canConfigure)} />);
+  expect(screen.getByRole("button", { name: "Iniciar simulação" })).toHaveProperty("disabled", true);
+  expect(screen.queryAllByRole("link").filter((link) => link.getAttribute("href") === COMPANY_CONTEXT_PATH)).toHaveLength(links);
+});
+
+it("does not gate other levels on ICP criteria", () => {
+  render(<SimulationPreparation journey={buildJourney({ currentLevel: 2, phase: "simulation" })} {...callbacks()} companyContext={withoutCriteria(false)} />);
+  expect(screen.getByRole("button", { name: "Iniciar simulação" })).toHaveProperty("disabled", false);
+});
+
+it("enables level one when criteria exist and exposes its concepts as a definition list", () => {
+  const props = callbacks();
+  const { container, rerender } = render(<SimulationPreparation journey={buildJourney({ currentLevel: 1, phase: "briefing" })} {...props} />);
+  expect(container.querySelectorAll("dl dt")).toHaveLength(3);
+  expect(container.querySelectorAll("dl dd")).toHaveLength(3);
+  rerender(<SimulationPreparation journey={buildJourney({ currentLevel: 1, phase: "simulation" })} {...props} />);
+  expect(screen.getByRole("button", { name: "Iniciar simulação" })).toHaveProperty("disabled", false);
 });

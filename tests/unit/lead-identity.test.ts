@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LEAD_FIRST_NAMES, LEAD_ROLES, LEAD_SURNAMES } from "@/constants/personas";
+import { LEAD_COMPANY_NAMES, LEAD_FIRST_NAMES, LEAD_ROLES, LEAD_SURNAMES } from "@/constants/personas";
 import { demoTenantConfig } from "@/constants/demo";
 import { buildLeadIdentity, buildSimulationPersonaContext } from "@/helpers/game/personas";
 import { createPedagogyScenario } from "@/helpers/game/scenarios";
@@ -139,5 +139,56 @@ describe("buildLeadIdentity", () => {
       expect(drawAll(1, { name: null, disc: undefined })).toEqual(drawAll(1));
       expect(drawAll(1, {})).toEqual(drawAll(1));
     });
+  });
+});
+
+describe("Level 1 ICP scenario", () => {
+  const criteria = { segments: ["B2B" as const], size: { label: "pessoas em vendas", minimum: 10 }, redFlags: ["x y"] };
+  const icpSeeds = Array.from({ length: 50 }, (_, index) => `icp-${index}`);
+  const build = (seed: string, phase: "simulation" | "boss", icpCriteria: typeof criteria | { segments: ("B2B" | "B2C")[]; size: null; redFlags: string[] } | null, levelId: GameLevelId = 1) =>
+    createPedagogyScenario({
+      seed, levelId, phase, tenantConfig: { ...demoTenantConfig, icpCriteria },
+      createdAt: "2026-09-07T12:00:00Z", contact: { name: "Ana Souza", role: "Gerente" },
+    });
+
+  it("makes the simulation lead meet every criterion", () => {
+    for (const seed of icpSeeds) {
+      const icp = build(seed, "simulation", criteria).icp!;
+      expect(icp.failing).toBeNull();
+      expect(icp.segment).toBe("B2B");
+      expect(icp.size).toBeGreaterThanOrEqual(11);
+      expect(icp.size).toBeLessThanOrEqual(20);
+    }
+  });
+
+  it("makes the challenge lead fail exactly one criterion, covering all of them", () => {
+    const seen = new Set<string | null>();
+    for (const seed of icpSeeds) {
+      const icp = build(seed, "boss", criteria).icp!;
+      seen.add(icp.failing);
+      expect(["segment", "size", "redFlag:0"]).toContain(icp.failing);
+      if (icp.failing === "segment") expect(icp.segment).toBe("B2C");
+      if (icp.failing === "size") expect(icp.size).toBe(5);
+    }
+    expect(seen.size).toBe(3);
+  });
+
+  it("has nothing to fail when the manager set no restrictive criteria", () => {
+    for (const seed of icpSeeds) {
+      const icp = build(seed, "boss", { segments: ["B2B", "B2C"], size: null, redFlags: [] }).icp!;
+      expect(icp.failing).toBeNull();
+      expect(icp.size).toBeNull();
+    }
+  });
+
+  it("is deterministic and names the company only at Level 1 with criteria", () => {
+    for (const seed of icpSeeds) {
+      const first = build(seed, "boss", criteria);
+      expect(build(seed, "boss", criteria)).toEqual(first);
+      expect(LEAD_COMPANY_NAMES).toContain(first.identity.company.name);
+    }
+    expect(build("s", "boss", criteria, 2).identity.company.name).toBe("Empresa do exercício");
+    const without = build("s", "boss", null);
+    expect(without.icp).toBeUndefined();
   });
 });

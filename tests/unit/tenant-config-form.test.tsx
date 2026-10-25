@@ -74,6 +74,18 @@ describe("conversational configuration", () => {
     expect(mocks.turn).toHaveBeenCalledTimes(1);
   });
 
+  it("marks the ICP criteria summary item pending when null and complete when filled", () => {
+    const { unmount } = render(<TenantConfigForm initialDraft={{ ...draft, icpCriteria: null }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Resumo" }));
+    let summary = screen.getByRole("region", { name: "Resumo" });
+    expect(within(summary).getByRole("img", { name: "Pendente: Critérios do ICP" })).toBeTruthy();
+    unmount();
+    render(<TenantConfigForm initialDraft={draft} />);
+    fireEvent.click(screen.getByRole("button", { name: "Resumo" }));
+    summary = screen.getByRole("region", { name: "Resumo" });
+    expect(within(summary).getByRole("img", { name: "Preenchido: Critérios do ICP" })).toBeTruthy();
+  });
+
   it("keeps the saved briefing and the correction available when sending fails", async () => {
     mocks.turn.mockResolvedValue({ ok: false, error: "Falha temporária." });
     const { input, send } = renderForm(draft);
@@ -91,11 +103,11 @@ describe("conversational configuration", () => {
     expect(screen.getByRole("heading", { level: 3 })).toBeTruthy();
     const summary = screen.getByRole("region", { name: "Resumo" });
     expect(within(summary).queryByRole("textbox")).toBeNull();
-    expect(within(summary).getAllByRole("img", { name: /^Pendente:/ })).toHaveLength(6);
+    expect(within(summary).getAllByRole("img", { name: /^Pendente:/ })).toHaveLength(7);
     await sendComposerMessage(input, send, "Software de logística.");
     expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
     expect(within(summary).queryAllByRole("img", { name: /^Pendente:/ })).toHaveLength(0);
-    expect(within(summary).getAllByRole("img", { name: /^Preenchido:/ })).toHaveLength(6);
+    expect(within(summary).getAllByRole("img", { name: /^Preenchido:/ })).toHaveLength(7);
     expect(screen.getByText("Software de logística.")).toBeTruthy();
     expect(mocks.save).not.toHaveBeenCalled();
   });

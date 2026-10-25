@@ -14,12 +14,12 @@ import { ManagerSimulatorEntry } from "@/components/simulation/manager-simulator
 import { Button } from "@/components/ui/button";
 import { LEVELS } from "@/constants/levels";
 import { cn } from "@/lib/utils";
-import type { GameLevelId, UserJourney } from "@/types/domain";
+import type { CompanyContextSummary, GameLevelId, UserJourney } from "@/types/domain";
 import type { AttemptView } from "@/types/simulation";
 
 const LevelZeroWorkspace = dynamic(() => import("@/components/simulation/level-zero-workspace").then((module) => module.LevelZeroWorkspace));
 
-export function SimulationWorkspace({ initialJourney, initialAttempt = null, canTestAllLevels = false }: { initialJourney: UserJourney; initialAttempt?: AttemptView | null; canTestAllLevels?: boolean }) {
+export function SimulationWorkspace({ initialJourney, initialAttempt = null, canTestAllLevels = false, companyContext }: { initialJourney: UserJourney; initialAttempt?: AttemptView | null; canTestAllLevels?: boolean; companyContext: CompanyContextSummary }) {
   const { activeRef, attempt, journey, drafts, messageDraft, setAttempt, changeJourney, preserveDraft } = useWorkspaceAuthority(initialJourney, initialAttempt);
   const foundations = useLevelZeroReview();
   const modules = useManagerModuleNavigation(journey, activeRef, changeJourney);
@@ -46,7 +46,7 @@ export function SimulationWorkspace({ initialJourney, initialAttempt = null, can
     <div hidden={workspaceHidden} className={cn("flex w-full min-w-0 flex-1 flex-col gap-6", workspaceHidden && "hidden")}>
       <PageHeading title={journey.currentLevel === 0 ? "Simulador" : LEVELS[attempt?.levelId ?? journey.currentLevel].title.replace(":", " ·")} />
       {attempt ? <ActiveWorkspace ref={activeRef} initialInput={messageDraft} key={attempt.id} journey={journey} attempt={attempt} onJourneyChanged={changeJourney} preserveDraft={preserveDraft} canTestAllLevels={canTestAllLevels} onReviewFoundations={foundations.open} onLeaveAttempt={() => setAttempt(null)} backAction={backAction} />
-        : <SimulationPreparation journey={journey} onStarted={setAttempt} onJourneyChanged={changeJourney} canTestAllLevels={canTestAllLevels} onReviewFoundations={foundations.open} backAction={backAction} />}
+        : <SimulationPreparation journey={journey} onStarted={setAttempt} onJourneyChanged={changeJourney} canTestAllLevels={canTestAllLevels} companyContext={companyContext} onReviewFoundations={foundations.open} backAction={backAction} />}
       <SimulationCrmDraftArchive drafts={drafts} />
     </div>
     {foundations.isOpen && <LevelZeroWorkspace presentation={canTestAllLevels ? "page" : "dialog"} onComplete={foundations.close} onExitReview={foundations.close} nextLevelAction={canTestAllLevels ? { onAdvance: advanceToLevelOne, isPending: modules.pending, error: modules.error } : undefined} reviewReturnLabel={modules.isCatalogOpen && canTestAllLevels ? "Voltar aos módulos" : undefined} />}

@@ -137,7 +137,7 @@ function assessEvidence(input: SimulationInput) {
   const scenario = input.scenario ?? createFallbackScenario(input);
   return evaluateLevelEvidence({ levelId: input.levelId, scenario,
     previousEvidence: input.previousEvidence ?? [], sourceTurnId: input.sourceTurnId ?? input.sessionId,
-    message: input.message, crm: input.crmState });
+    message: input.message, crm: input.crmState, intents: input.intents });
 }
 // Mirrors the simulator fallback lead so a turn without a frozen scenario stays consistent.
 function createFallbackScenario(input: SimulationInput) {

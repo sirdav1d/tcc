@@ -3,6 +3,7 @@ import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
 import { createInitialJourney } from "@/helpers/game/pedagogy";
 import type { GameLevelId, SimulationInput } from "@/types/domain";
 import type { ArenaPhase } from "@/types/simulation";
+import type { LevelOneIntents } from "@/types/pedagogy";
 
 const caseContact = { name: "Marcos Ito", role: "Head de vendas" };
 
@@ -35,4 +36,13 @@ export function levelCrm(levelId: GameLevelId) {
     timing: levelId === 5 ? "Contratação em 45 dias" : "Decisão da compra em 60 dias",
     nextStep: "Reunião com CFO e closer; validar critério de sucesso: rampagem de 90 para 60 dias",
     scheduledAt: "2026-09-09T14:00:00.000Z", notes: "Sem impedimentos conhecidos" };
+}
+
+// Level 1 is judged from classified intents; each scripted message carries the intents the classifier would return for it.
+const levelOneScriptIntents = new Map<string, LevelOneIntents>([
+  [levelScripts[1][0], { asked: ["segment", "size"], decision: "none", reason: "none", respectful: true }],
+  [levelScripts[1][1], { asked: [], decision: "advance", reason: "none", respectful: true }],
+]);
+export function scriptIntents(levelId: GameLevelId, message: string): LevelOneIntents | undefined {
+  return levelId === 1 ? levelOneScriptIntents.get(message) : undefined;
 }

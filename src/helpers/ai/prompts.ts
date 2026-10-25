@@ -142,7 +142,7 @@ function buildAuthoritativeEvaluationContext(evaluation: SimulationEvaluation) {
   };
 }
 
-function recentHistory(history: Array<{ role: "user" | "assistant"; content: string }>) {
+export function recentHistory(history: Array<{ role: "user" | "assistant"; content: string }>) {
   let size = 0;
   const selected = [];
   for (const message of history.toReversed()) {

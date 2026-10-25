@@ -25,6 +25,7 @@ export function SimulationBriefing({ briefing, objective, level, pending, onAdva
       <SimulationScrollContent label="Conteúdo do briefing">
         <BriefingBlock label="Objetivo" text={objective} />
         <BriefingBlock label="Cenário" text={briefing.scenario} />
+        {briefing.concepts?.length ? <BriefingConcepts concepts={briefing.concepts} /> : null}
         <div className="flex flex-col gap-4">
           <h3 className="text-xs font-semibold text-muted-foreground">Exemplo de interação</h3>
           <MessageGroup className="gap-3" aria-label="Exemplo ilustrativo de conversa">
@@ -45,6 +46,15 @@ export function SimulationBriefing({ briefing, objective, level, pending, onAdva
 
 function BriefingBlock({ label, text }: { label: string; text: string }) {
   return <div className="flex flex-col gap-1.5"><h3 className="text-xs font-semibold text-muted-foreground">{label}</h3><p className="text-sm leading-relaxed text-muted-foreground">{text}</p></div>;
+}
+
+function BriefingConcepts({ concepts }: { concepts: NonNullable<LevelBriefing["concepts"]> }) {
+  return <div className="flex flex-col gap-1.5">
+    <h3 className="text-xs font-semibold text-muted-foreground">Conceitos</h3>
+    <dl className="flex flex-col gap-3">{concepts.map(({ term, definition }) => <div key={term} className="flex flex-col gap-0.5">
+      <dt className="text-sm font-medium">{term}</dt><dd className="text-sm leading-relaxed text-muted-foreground">{definition}</dd>
+    </div>)}</dl>
+  </div>;
 }
 
 function ExampleLine({ label, text, align }: { label: string; text: string; align: "start" | "end" }) {

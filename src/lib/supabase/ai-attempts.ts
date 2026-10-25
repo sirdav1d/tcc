@@ -66,9 +66,18 @@ function ownership(input: AiAttemptContext) {
   return { p_tenant_id: input.actor.tenant.id, p_user_id: input.actor.user.id, p_attempt_id: input.attemptId };
 }
 
-export async function admitSimulationFallback(input: AiAttemptContext, turnId: string) {
+export function admitSimulationFallback(input: AiAttemptContext, turnId: string) {
+  return admitSimulationTurnAttempt("admit_simulation_fallback", input, turnId);
+}
+
+// Level 1 reuses the model that classified the turn, so only the reply admission accepts a repeated model.
+export function admitSimulationReply(input: AiAttemptContext, turnId: string) {
+  return admitSimulationTurnAttempt("admit_simulation_reply", input, turnId);
+}
+
+async function admitSimulationTurnAttempt(fn: "admit_simulation_fallback" | "admit_simulation_reply", input: AiAttemptContext, turnId: string) {
   assertUsageActor(input.actor);
-  const { data, error } = await createAdminSupabaseClient().rpc("admit_simulation_fallback", {
+  const { data, error } = await createAdminSupabaseClient().rpc(fn, {
     ...ownership(input), p_turn_id: turnId, p_model: input.model, p_lease_ms: AI_ATTEMPT_TIMEOUT_MS,
   });
   const parsed = admissionSchema.safeParse(data);

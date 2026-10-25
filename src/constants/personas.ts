@@ -147,6 +147,19 @@ export const LEAD_SURNAMES: readonly string[] = [
   "Vieira",
 ];
 
+export const LEAD_COMPANY_NAMES: readonly string[] = [
+  "Alvorada Tecnologia",
+  "Grupo Horizonte",
+  "Atlas Educação",
+  "Vértice Serviços",
+  "Nexo Comércio",
+  "Prisma Saúde",
+  "Rota Logística",
+  "Faro Engenharia",
+  "Cobalto Digital",
+  "Lume Varejo",
+];
+
 export const LEAD_DISC_PROFILES: readonly DiSCProfile[] = ["D", "I", "S", "C"];
 
 export const DISC_DIRECTIVES: Record<DiSCProfile, string> = {

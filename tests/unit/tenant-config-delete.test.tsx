@@ -83,7 +83,7 @@ describe("company context deletion", () => {
     expect(screen.queryByText("Uma informação para a conversa anterior.")).toBeNull();
     expect(input.value).toBe("");
     expect(remove.disabled).toBe(true);
-    expect(within(screen.getByRole("region", { name: "Resumo" })).getAllByRole("img", { name: /^Pendente:/ })).toHaveLength(6);
+    expect(within(screen.getByRole("region", { name: "Resumo" })).getAllByRole("img", { name: /^Pendente:/ })).toHaveLength(7);
     await waitFor(() => expect(document.activeElement).toBe(input));
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
     fireEvent.change(input, { target: { value: "Uma nova empresa para configurar." } });

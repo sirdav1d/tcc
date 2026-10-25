@@ -1,3 +1,4 @@
+import type { CompanyContextSummary } from "@/types/domain";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { ManagerShell } from "@/components/layout/manager-shell";
@@ -10,6 +11,8 @@ import { buildJourney } from "./support/simulation";
 import { selectSimulationAction } from "./support/simulation-ui";
 import type { ReactNode } from "react";
 import type { GameLevelId } from "@/types/domain";
+
+const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false };
 
 const { phase } = vi.hoisted(() => ({ phase: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/simulador", useRouter: () => ({ refresh: vi.fn() }) }));
@@ -29,7 +32,7 @@ function ManagerFrame({ children }: { children: ReactNode }) {
 
 function renderSimulator(level: GameLevelId, active = false) {
   const journey = buildJourney({ currentLevel: level, phase: active ? "simulation" : "briefing", version: 4 });
-  return render(<SimulationWorkspace initialJourney={journey} initialAttempt={active ? buildAttempt({ levelId: level }) : null} canTestAllLevels />, { wrapper: ManagerFrame });
+  return render(<SimulationWorkspace companyContext={companyContext} initialJourney={journey} initialAttempt={active ? buildAttempt({ levelId: level }) : null} canTestAllLevels />, { wrapper: ManagerFrame });
 }
 
 it.each([
@@ -74,7 +77,7 @@ it("identifies foundations during review and restores the active level after clo
 });
 
 it("keeps the completed attempt level until its result is acknowledged", async () => {
-  render(<SimulationWorkspace initialJourney={buildJourney({ currentLevel: 3, phase: "briefing", completedLevels: [0, 1, 2] })}
+  render(<SimulationWorkspace companyContext={companyContext} initialJourney={buildJourney({ currentLevel: 3, phase: "briefing", completedLevels: [0, 1, 2] })}
     initialAttempt={buildAttempt({ levelId: 2, phase: "boss", status: "completed" })} canTestAllLevels />, { wrapper: ManagerFrame });
   fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: O Diagnóstico" }));
   const breadcrumb = within(screen.getByRole("navigation", { name: "breadcrumb" }));

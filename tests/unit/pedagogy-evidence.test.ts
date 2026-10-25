@@ -20,15 +20,15 @@ describe("versioned level evidence", () => {
 });
 
 import { evaluateLevelEvidence } from "@/helpers/game/evidence";
-import { levelScripts, levelCrm } from "./support/pedagogy-cases";
-import type { AssessmentEvidence } from "@/types/pedagogy";
+import { levelScripts, levelCrm, scriptIntents } from "./support/pedagogy-cases";
+import type { AssessmentEvidence, LevelOneIntents } from "@/types/pedagogy";
 import type { SimulationInput } from "@/types/domain";
 
 function play(input: SimulationInput, messages: string[], initial: AssessmentEvidence[] = []) {
   let previousEvidence = initial;
   const turns = messages.map((message, index) => {
     const turn = evaluateLevelEvidence({ levelId: input.levelId, scenario: input.scenario!, previousEvidence,
-      message, crm: input.crmState, sourceTurnId: `turn-${index + initial.length + 1}` });
+      message, crm: input.crmState, sourceTurnId: `turn-${index + initial.length + 1}`, intents: scriptIntents(input.levelId, message) });
     previousEvidence = turn.evidence;
     return turn;
   });
@@ -59,11 +59,17 @@ it.each(levels)("N%i não pontua repetição, negação, citação ou entrada am
     expect(result.completed).toBe(false);
   }
 });
-it("boss N1 desqualifica red flag real, sem conceder handoff", () => {
+it("boss N1 desqualifica o critério reprovado, sem conceder handoff", () => {
   const input = buildLevelCase(1, "boss");
-  const first = levelScripts[1][0];
-  expect(play(input, [first, levelScripts[1][1]]).last.completed).toBe(false);
-  expect(play(input, [first, "Como vocês vendem apenas a consumidores finais, o critério B2B não é atendido; não vou avançar esta oportunidade."]).last.completed).toBe(true);
+  const failing = input.scenario!.icp!.failing!;
+  const ask: LevelOneIntents = { asked: [failing], decision: "none", reason: "none", respectful: true };
+  const run = (decision: "advance" | "disqualify") => {
+    const first = evaluateLevelEvidence({ levelId: 1, scenario: input.scenario!, previousEvidence: [], sourceTurnId: "t1", message: "a", intents: ask });
+    return evaluateLevelEvidence({ levelId: 1, scenario: input.scenario!, previousEvidence: first.evidence, sourceTurnId: "t2", message: "b",
+      intents: { asked: [], decision, reason: decision === "disqualify" ? failing : "none", respectful: true } });
+  };
+  expect(run("advance").completed).toBe(false);
+  expect(run("disqualify").completed).toBe(true);
 });
 it("não confirma uma resposta antecipada na mesma mensagem da pergunta", () => {
   const input = buildLevelCase(2, "simulation");
@@ -109,7 +115,7 @@ it("replay do mesmo turno não acrescenta evidência", () => {
   const input = buildLevelCase(1, "simulation");
   const { last } = play(input, [levelScripts[1][0]]);
   const replay = evaluateLevelEvidence({ levelId: 1, scenario: input.scenario!, previousEvidence: last.evidence,
-    sourceTurnId: "turn-1", message: levelScripts[1][0], crm: {} });
+    sourceTurnId: "turn-1", message: levelScripts[1][0], crm: {}, intents: scriptIntents(1, levelScripts[1][0]) });
   expect(replay.evidence).toEqual(last.evidence);
   expect(replay.newObserved).toBe(0);
 });

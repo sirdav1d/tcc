@@ -1,3 +1,4 @@
+import type { CompanyContextSummary } from "@/types/domain";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SimulationWorkspace } from "@/components/simulation/simulation-workspace";
@@ -6,6 +7,8 @@ import { PEDAGOGY_RUBRICS } from "@/constants/pedagogy";
 import { buildAttempt, buildTurnResult } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
 import { openSimulationActions, selectSimulationAction } from "./support/simulation-ui";
+
+const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false };
 const mocks=vi.hoisted(()=>({crm:vi.fn(),start:vi.fn(),restart:vi.fn(),sync:vi.fn(),phase:vi.fn()}));
 vi.mock("next/navigation",()=>({useRouter:()=>({refresh:vi.fn()})}));
 vi.mock("@/actions/crm",()=>({recordCrmFieldAction:mocks.crm}));
@@ -15,7 +18,7 @@ const journey=buildJourney({currentLevel:4,phase:"simulation"});
 const attempt=buildAttempt();
 it("lets administrators choose another level and any phase with server-validated override", async () => {
  mocks.phase.mockImplementation(async (input) => ({ ok: true, journey: { ...journey, currentLevel: input.levelId, phase: input.phase, version: input.expectedJourneyVersion + 1 } }));
- render(<SimulationWorkspace initialJourney={{ ...journey, currentLevel: 1, phase: "briefing", version: 7 }} canTestAllLevels />);
+ render(<SimulationWorkspace companyContext={companyContext} initialJourney={{ ...journey, currentLevel: 1, phase: "briefing", version: 7 }} canTestAllLevels />);
  fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: A Qualificação" }));
  fireEvent.click(screen.getByRole("button", { name: "Voltar aos módulos" }));
  fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: O Fechamento" }));
@@ -31,7 +34,7 @@ it("flushes the active admin CRM before switching levels", async () => {
  let confirm!: (value: unknown) => void;
  mocks.crm.mockImplementationOnce(() => new Promise(resolve => { confirm = resolve; }));
  mocks.phase.mockResolvedValue({ ok: true, journey: { ...journey, currentLevel: 5, phase: "briefing", version: 8 } });
- render(<SimulationWorkspace initialJourney={{ ...journey, version: 7 }} initialAttempt={attempt} canTestAllLevels />);
+ render(<SimulationWorkspace companyContext={companyContext} initialJourney={{ ...journey, version: 7 }} initialAttempt={attempt} canTestAllLevels />);
  fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: A Oportunidade" }));
  fireEvent.change(screen.getByLabelText("Dor"), { target: { value: "Anotação antes da troca" } });
  fireEvent.click(screen.getByRole("button", { name: "Voltar aos módulos" }));
@@ -45,7 +48,7 @@ it("flushes the active admin CRM before switching levels", async () => {
 });
 it("does not change a level when admin CRM confirmation fails", async () => {
  mocks.crm.mockRejectedValueOnce(new Error("offline"));
- render(<SimulationWorkspace initialJourney={journey} initialAttempt={attempt} canTestAllLevels />);
+ render(<SimulationWorkspace companyContext={companyContext} initialJourney={journey} initialAttempt={attempt} canTestAllLevels />);
  fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: A Oportunidade" }));
  fireEvent.change(screen.getByLabelText("Dor"), { target: { value: "Rascunho preservado" } });
  fireEvent.click(screen.getByRole("button", { name: "Voltar aos módulos" }));
@@ -59,19 +62,19 @@ it.each([false, true])("adopts refreshed journey before a start (previous reject
  const initial = { ...journey, version: 7 };
  if (rejectFirst) mocks.start.mockResolvedValueOnce({ ok: false });
  mocks.start.mockResolvedValue({ ok: true, attempt });
- const { rerender } = render(<SimulationWorkspace initialJourney={initial} />);
+ const { rerender } = render(<SimulationWorkspace companyContext={companyContext} initialJourney={initial} />);
  if (rejectFirst) { fireEvent.click(screen.getByRole("button", { name: "Iniciar simulação" })); await screen.findByRole("alert"); }
- rerender(<SimulationWorkspace initialJourney={{ ...initial, version: 8 }} />);
+ rerender(<SimulationWorkspace companyContext={companyContext} initialJourney={{ ...initial, version: 8 }} />);
  fireEvent.click(screen.getByRole("button", { name: "Iniciar simulação" }));
  await screen.findByPlaceholderText("Digite a próxima abordagem do SDR");
  expect(mocks.start.mock.calls.at(-1)![0].expectedJourneyVersion).toBe(8);
 });
 it("hydrates a refreshed active attempt without losing local CRM or message drafts", async () => {
- const { rerender } = render(<SimulationWorkspace initialJourney={{ ...journey, version: 7 }} initialAttempt={attempt} />);
+ const { rerender } = render(<SimulationWorkspace companyContext={companyContext} initialJourney={{ ...journey, version: 7 }} initialAttempt={attempt} />);
  fireEvent.change(screen.getByLabelText("Dor"), { target: { value: "Rascunho local" } });
  fireEvent.change(screen.getByPlaceholderText("Digite a próxima abordagem do SDR"), { target: { value: "Pergunta ainda não enviada" } });
  const next = buildAttempt({ stateVersion: 2, crmVersion: 1, crm: { ...attempt.crm, authority: "Diretora" }, messages: [{ id: "remote", role: "assistant", content: "Mensagem confirmada em outra aba" }] });
- rerender(<SimulationWorkspace initialJourney={{ ...journey, version: 8 }} initialAttempt={next} />);
+ rerender(<SimulationWorkspace companyContext={companyContext} initialJourney={{ ...journey, version: 8 }} initialAttempt={next} />);
  expect(await screen.findByText("Mensagem confirmada em outra aba")).toBeTruthy();
  expect(screen.getByLabelText("Dor")).toHaveProperty("value", "Rascunho local");
  expect(screen.getByLabelText("Autoridade")).toHaveProperty("value", "Diretora");
@@ -79,11 +82,11 @@ it("hydrates a refreshed active attempt without losing local CRM or message draf
  expect(mocks.crm).not.toHaveBeenCalled();
 });
 it.each([true, false])("archives local CRM before adopting another attempt or its absence (%s)", async (hasAttempt) => {
- const { rerender } = render(<SimulationWorkspace initialJourney={{ ...journey, version: 7 }} initialAttempt={attempt} />);
+ const { rerender } = render(<SimulationWorkspace companyContext={companyContext} initialJourney={{ ...journey, version: 7 }} initialAttempt={attempt} />);
  fireEvent.change(screen.getByLabelText("Dor"), { target: { value: "Anotação da tentativa anterior" } });
  fireEvent.change(screen.getByPlaceholderText("Digite a próxima abordagem do SDR"), { target: { value: "Mensagem ainda em revisão" } });
  const next = hasAttempt ? buildAttempt({ id: "33333333-3333-4333-8333-333333333333", messages: [{ id: "new", role: "assistant", content: "Nova tentativa remota" }] }) : null;
- rerender(<SimulationWorkspace initialJourney={{ ...journey, version: 8 }} initialAttempt={next} />);
+ rerender(<SimulationWorkspace companyContext={companyContext} initialJourney={{ ...journey, version: 8 }} initialAttempt={next} />);
  expect(await screen.findByText("Anotação da tentativa anterior")).toBeTruthy();
  if (hasAttempt) {
   expect(screen.getByText("Nova tentativa remota")).toBeTruthy();
@@ -92,7 +95,7 @@ it.each([true, false])("archives local CRM before adopting another attempt or it
  else expect(screen.getByRole("button", { name: "Iniciar simulação" })).toBeTruthy();
  expect(mocks.crm).not.toHaveBeenCalled();
 });
-function renderWorkspace(){return render(<SimulationWorkspace initialJourney={journey} initialAttempt={attempt}/>);}
+function renderWorkspace(){return render(<SimulationWorkspace companyContext={companyContext} initialJourney={journey} initialAttempt={attempt}/>);}
 function send(text:string){fireEvent.change(screen.getByPlaceholderText("Digite a próxima abordagem do SDR"),{target:{value:text}});fireEvent.click(screen.getByRole("button",{name:"Enviar mensagem"}));}
 function response(request:Record<string,unknown>,version=1){const result=buildTurnResult(String(request.requestId),buildAttempt({stateVersion:version,messages:[{id:"u",role:"user",content:String(request.message)},{id:"a",role:"assistant",content:"Confirmado"}]}));return new Response(`event: final\ndata: ${JSON.stringify(result)}\n\n`);}
 beforeEach(()=>{Object.defineProperty(HTMLElement.prototype,"scrollIntoView",{configurable:true,value:vi.fn()});mocks.crm.mockImplementation(async(input)=>({ok:true,attempt:buildAttempt({crmVersion:input.expectedCrmVersion+1,crm:{...attempt.crm,...input.patch}})}));mocks.sync.mockResolvedValue({ok:true,attempt,journey});});
@@ -125,14 +128,14 @@ it("waits for CRM confirmation before invoking the chat transport",async()=>{
 });
 it("shows only allowed preparation transitions and sends expected journey version",async()=>{
  const briefing={...journey,phase:"briefing" as const,version:7};mocks.phase.mockResolvedValue({ok:true,journey:{...briefing,phase:"warmup",version:8}});
- render(<SimulationWorkspace initialJourney={briefing}/>);
+ render(<SimulationWorkspace companyContext={companyContext} initialJourney={briefing}/>);
  expect(screen.queryByRole("button",{name:"Ir para Boss fight"})).toBeNull();
  fireEvent.click(screen.getByRole("button",{name:"Avançar"}));await waitFor(()=>expect(mocks.phase).toHaveBeenCalledWith({action:"set-phase",levelId:4,phase:"warmup",expectedJourneyVersion:7}));
  expect(screen.getByRole("tab",{name:/Simulação/})).toHaveProperty("disabled",true);expect(screen.queryByRole("button",{name:"Iniciar simulação"})).toBeNull();
 });
 it("refreshes allowed controls from the server journey after a transition conflict",async()=>{
  mocks.phase.mockResolvedValue({ok:false,code:"state-conflict",journey:{...journey,phase:"warmup",version:9},error:"conflict"});
- render(<SimulationWorkspace initialJourney={{...journey,phase:"briefing"}}/>);fireEvent.click(screen.getByRole("button",{name:"Avançar"}));
+ render(<SimulationWorkspace companyContext={companyContext} initialJourney={{...journey,phase:"briefing"}}/>);fireEvent.click(screen.getByRole("button",{name:"Avançar"}));
  await waitFor(()=>expect(screen.queryByRole("button",{name:"Avançar"})).toBeNull());expect(await screen.findByRole("alert")).toBeTruthy();
 });
 it.each(["restart","transition"])("preserves terminal CRM draft and allows %s without PATCH on the closed attempt",async(departure)=>{
@@ -163,7 +166,7 @@ it("renders the monotonic N5 boss projection and requests authoritative expirati
  const recoveryJourney=buildJourney({currentLevel:5,phase:"simulation",version:1,recoveryWinsNeeded:2,consecutiveSimulationWins:0,
    bossFightsUnlocked:{...bossJourney.bossFightsUnlocked,5:false}});
  mocks.sync.mockResolvedValue({ok:true,attempt:expiredAttempt,journey:recoveryJourney});
- render(<SimulationWorkspace initialJourney={bossJourney} initialAttempt={bossAttempt}/>);
+ render(<SimulationWorkspace companyContext={companyContext} initialJourney={bossJourney} initialAttempt={bossAttempt}/>);
  fireEvent.change(screen.getByLabelText("Dor"),{target:{value:"Rascunho sem blur"}});
  expect(screen.getByRole("timer").textContent).toBe("00:01");
  now=1;
@@ -183,7 +186,7 @@ it("pauses the N5 projection while the provider response is pending",async()=>{
  const fetch=vi.fn(()=>new Promise<Response>(()=>undefined));vi.stubGlobal("fetch",fetch);
  const bossJourney=buildJourney({currentLevel:5,phase:"boss"});
  const bossAttempt=buildAttempt({levelId:5,phase:"boss",activeElapsedMs:300_000,clockPaused:false});
- render(<SimulationWorkspace initialJourney={bossJourney} initialAttempt={bossAttempt}/>);
+ render(<SimulationWorkspace companyContext={companyContext} initialJourney={bossJourney} initialAttempt={bossAttempt}/>);
  send("Qual é a urgência?");
  await act(async()=>Promise.resolve());
  expect(fetch).toHaveBeenCalledTimes(1);

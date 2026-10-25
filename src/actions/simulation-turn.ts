@@ -9,17 +9,19 @@ import { PEDAGOGY_RUBRICS, PEDAGOGY_RULE_VERSION } from "@/constants/pedagogy";
 import { applyOutcomeToJourney, evaluateSdrInput } from "@/helpers/game/pedagogy";
 import { getPrimaryAiModelName } from "@/lib/ai/model";
 import { simulateLeadResponse } from "@/lib/ai/simulator";
+import { classifyLevelOneIntents } from "@/lib/ai/level-one";
 import { reserveSimulationTurn, getPreviousSimulationLead, freezeSimulationPersona, commitSimulationTurn, failSimulationTurn } from "@/lib/supabase/simulation-store";
-import { admitSimulationFallback, cancelUninvokedAiAttempt } from "@/lib/supabase/ai-attempts";
+import { admitSimulationFallback, admitSimulationReply, cancelUninvokedAiAttempt } from "@/lib/supabase/ai-attempts";
 import { createXapiStatement } from "@/lib/telemetry/xapi";
 import type { CurrentActor } from "@/types/auth";
 import type { DiSCProfile, SimulationInput, SimulationEvaluation } from "@/types/domain";
-import type { ReservedSimulationTurn, TurnRequest, TurnResult, SimulationPersonaContext } from "@/types/simulation";
+import type { ReservedSimulationTurn, TurnRequest, TurnResult, SimulationPersonaContext, AiTurnAdmission } from "@/types/simulation";
 
 const defaults = { readJourneyV2, reserveSimulationTurn, getPreviousSimulationLead, freezeSimulationPersona, commitSimulationTurn, failSimulationTurn,
-  simulateLeadResponse, admitSimulationFallback, cancelUninvokedAiAttempt, getPrimaryAiModelName,
+  simulateLeadResponse, classifyLevelOneIntents, admitSimulationFallback, admitSimulationReply, cancelUninvokedAiAttempt, getPrimaryAiModelName,
   now: () => performance.now() };
 export type SimulationTurnDependencies = typeof defaults;
+type LevelAssessment = ReturnType<typeof evaluateLevelEvidence>;
 type Prepared = { kind: "ready"; actor: CurrentActor; input: TurnRequest; reservation: ReservedSimulationTurn;
   startedAt: number } | { kind: "replay"; result: TurnResult; startedAt: number };
 
@@ -37,32 +39,58 @@ export async function runSimulationTurn(prepared: Prepared, dependencies = defau
 ): Promise<{ kind: "committed"; result: TurnResult }> {
   if (prepared.kind === "replay") return { kind: "committed", result: prepared.result };
   const { actor, reservation: turn } = prepared;
-  let invocationStarted = false;
+  const state = { invocationStarted: false };
   try {
     abortSignal?.throwIfAborted();
     const personaContext = await resolvePersona(prepared, dependencies);
-    const input = buildInput(prepared, personaContext.persona);
-    const deterministic = evaluateSdrInput(input);
-    const willInvoke = process.env.AI_LIVE_MODE === "true" && turn.model !== "deterministic-fallback" && !deterministic.promptInjectionDetected;
-    if (!willInvoke) await dependencies.cancelUninvokedAiAttempt(attemptContext(prepared));
+    const { input, deterministic, assessment, admission } = await gatherTurnInputs(prepared, personaContext, dependencies, state, abortSignal);
     abortSignal?.throwIfAborted();
-    invocationStarted = willInvoke;
     const evaluation = await dependencies.simulateLeadResponse(input, { actor, personaContext, abortSignal, onPartial,
-      deterministicEvaluation: deterministic, preadmitted: { turnId: turn.turnId, attemptId: turn.attemptId, model: turn.model },
-      admitFallback: (model) => dependencies.admitSimulationFallback({ ...attemptContext(prepared), attemptId: crypto.randomUUID(), model }, turn.turnId),
-    });
+      deterministicEvaluation: deterministic, ...admission, admitFallback: admitFallbackFor(prepared, dependencies) });
     abortSignal?.throwIfAborted();
     const result = await dependencies.commitSimulationTurn(actor, {
       terminalOutcome: terminalOutcome(evaluation), turnId: turn.turnId, expectedJourneyVersion: turn.journey.version, expectedStateVersion: turn.attempt.stateVersion,
-      evaluation, journey: applyOutcomeToJourney(turn.journey, input.levelId, evaluation), pedagogyState: nextPedagogyState(input, turn, evaluation),
+      evaluation, journey: applyOutcomeToJourney(turn.journey, input.levelId, evaluation), pedagogyState: nextPedagogyState(input, turn, evaluation, assessment),
       telemetry: ["evaluated-turn", ...evaluation.telemetryVerbs].map((verb) => buildTurnTelemetry(prepared, evaluation, verb, personaContext.persona.disc)),
     });
     return { kind: "committed", result };
   } catch (error) {
-    if (!invocationStarted) await dependencies.cancelUninvokedAiAttempt(attemptContext(prepared)).catch(() => undefined);
+    if (!state.invocationStarted) await dependencies.cancelUninvokedAiAttempt(attemptContext(prepared)).catch(() => undefined);
     await dependencies.failSimulationTurn(actor, turn.turnId).catch(() => undefined);
     throw error;
   }
+}
+type TurnInputs = { input: SimulationInput; deterministic: SimulationEvaluation; assessment?: LevelAssessment;
+  admission: { preadmitted?: AiTurnAdmission; revealedFactIds?: string[]; admitReply?: (model: string) => Promise<AiTurnAdmission> } };
+async function gatherTurnInputs(prepared: Extract<Prepared, { kind: "ready" }>, personaContext: SimulationPersonaContext, dependencies: SimulationTurnDependencies,
+  state: { invocationStarted: boolean }, abortSignal?: AbortSignal): Promise<TurnInputs> {
+  const turn = prepared.reservation;
+  const base = buildInput(prepared, personaContext.persona);
+  assertLevelOneIcp(base, turn);
+  const baseEvaluation = evaluateSdrInput(base);
+  const willInvoke = process.env.AI_LIVE_MODE === "true" && turn.model !== "deterministic-fallback" && !baseEvaluation.promptInjectionDetected;
+  if (!willInvoke) await dependencies.cancelUninvokedAiAttempt(attemptContext(prepared));
+  abortSignal?.throwIfAborted();
+  state.invocationStarted = willInvoke;
+  if (willInvoke && base.levelId === 1) return prepareLevelOneTurn(prepared, base, dependencies, abortSignal);
+  return { input: base, deterministic: baseEvaluation, admission: { preadmitted: { turnId: turn.turnId, attemptId: turn.attemptId, model: turn.model } } };
+}
+function assertLevelOneIcp(input: SimulationInput, turn: ReservedSimulationTurn) {
+  if (input.levelId === 1 && !input.scenario?.icp) throw new SimulationStateConflict(turn.attempt, turn.journey.version);
+}
+function admitFallbackFor(prepared: Extract<Prepared, { kind: "ready" }>, dependencies: SimulationTurnDependencies) {
+  return (model: string) => dependencies.admitSimulationFallback({ ...attemptContext(prepared), attemptId: crypto.randomUUID(), model }, prepared.reservation.turnId);
+}
+// The reservation's pre-admitted attempt is consumed by classification, so the Level 1 reply admits its own attempt.
+async function prepareLevelOneTurn(prepared: Extract<Prepared, { kind: "ready" }>, base: SimulationInput, dependencies: SimulationTurnDependencies, abortSignal?: AbortSignal) {
+  const { turnId, attemptId, model } = prepared.reservation;
+  const { intents } = await dependencies.classifyLevelOneIntents(base, { actor: prepared.actor, abortSignal, preadmitted: { turnId, attemptId, model },
+    admitFallback: admitFallbackFor(prepared, dependencies) });
+  const input = { ...base, intents };
+  const assessment = assessTurn(input, prepared.reservation);
+  return { input, assessment, deterministic: evaluateSdrInput(input),
+    admission: { revealedFactIds: assessment.revealedFactIds,
+      admitReply: (replyModel: string) => dependencies.admitSimulationReply({ ...attemptContext(prepared), attemptId: crypto.randomUUID(), model: replyModel }, turnId) } };
 }
 function attemptContext(prepared: Extract<Prepared, { kind: "ready" }>) {
   return { actor: prepared.actor, attemptId: prepared.reservation.attemptId, model: prepared.reservation.model,
@@ -95,11 +123,14 @@ function terminalOutcome(evaluation: SimulationEvaluation) {
   if (evaluation.gameOver) return "lost";
   return evaluation.levelCompleted || evaluation.telemetryVerbs.includes("won-simulation") ? "won" : "active";
 }
-function nextPedagogyState(input: SimulationInput, turn: ReservedSimulationTurn, evaluation: SimulationEvaluation) {
+function assessTurn(input: SimulationInput, turn: ReservedSimulationTurn) {
+  return evaluateLevelEvidence({ levelId: input.levelId, scenario: input.scenario!,
+    previousEvidence: turn.context.pedagogyState.evidence, sourceTurnId: turn.turnId, message: input.message, crm: input.crmState, intents: input.intents });
+}
+function nextPedagogyState(input: SimulationInput, turn: ReservedSimulationTurn, evaluation: SimulationEvaluation, known?: LevelAssessment) {
   const previous = turn.context.pedagogyState;
   if (evaluation.promptInjectionDetected) return { ...previous, scenario: input.scenario, ruleVersion: PEDAGOGY_RULE_VERSION };
-  const assessment = evaluateLevelEvidence({ levelId: input.levelId, scenario: input.scenario!,
-    previousEvidence: previous.evidence, sourceTurnId: turn.turnId, message: input.message, crm: input.crmState });
+  const assessment = known ?? assessTurn(input, turn);
   return { ...previous, scenario: input.scenario, ruleVersion: PEDAGOGY_RULE_VERSION,
     evidence: assessment.evidence, revealedFactIds: assessment.revealedFactIds, claims: assessment.claims };
 }
