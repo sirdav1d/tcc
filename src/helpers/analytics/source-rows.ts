@@ -49,7 +49,7 @@ function mapSessionRow(row: SessionSourceRow) {
     levelId: row.level_id,
     phase: row.phase,
     status: row.status,
-    patienceCurrent: row.patience_current,
+    activeElapsedMs: row.active_elapsed_ms,
     attemptSeed: row.attempt_seed,
     personaContext: row.persona_context,
     completedAt: row.completed_at,

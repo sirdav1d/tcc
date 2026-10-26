@@ -1,3 +1,4 @@
+import { SIMULATOR_PATH } from "@/constants/simulation";
 import type { CurrentActor } from "@/types/auth";
 import { redirect } from "next/navigation";
 import {
@@ -7,15 +8,27 @@ import {
   AuthorizationError,
   getCurrentActor,
 } from "@/lib/auth/current-user";
-import { sanitizeNextPath } from "@/helpers/auth/paths";
+import { resolveAuthDestination, sanitizeNextPath } from "@/helpers/auth/paths";
 import type { UserRole } from "@/types/domain";
+
+export async function redirectAuthenticatedActor(): Promise<void> {
+  let actor: CurrentActor;
+  try {
+    actor = await getCurrentActor();
+  } catch (error) {
+    if (error instanceof AuthenticationRequiredError || error instanceof AuthConfigurationError) return;
+    throw error;
+  }
+
+  if (!actor.demoMode) redirect(resolveAuthDestination(undefined, actor.user.role));
+}
 
 export async function requirePageActor(
   role: UserRole,
   nextPath: string
 ): Promise<CurrentActor> {
   try {
-    const actor = await getCurrentActor(role);
+    const actor = await getCurrentActor();
     assertActorRole(actor, role);
     return actor;
   } catch (error) {
@@ -24,7 +37,7 @@ export async function requirePageActor(
     }
 
     if (error instanceof AuthorizationError) {
-      redirect(role === "admin" ? "/sdr?error=forbidden" : "/dashboard?error=forbidden");
+      redirect(role === "admin" ? `${SIMULATOR_PATH}?error=forbidden` : "/dashboard?error=forbidden");
     }
 
     if (error instanceof AuthConfigurationError) {
@@ -35,9 +48,9 @@ export async function requirePageActor(
   }
 }
 
-export async function requirePrivateSession(): Promise<void> {
+export async function requirePrivateSession(): Promise<CurrentActor> {
   try {
-    await getCurrentActor();
+    return await getCurrentActor();
   } catch (error) {
     if (error instanceof AuthenticationRequiredError) {
       redirect("/auth?next=/dashboard");

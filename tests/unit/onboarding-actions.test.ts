@@ -4,14 +4,14 @@ import { tenantConfigPayload } from "./support/tenant-config";
 import { buildAdminActor } from "./support/actors";
 
 const mocks = vi.hoisted(() => ({
-  actor: vi.fn(), generate: vi.fn(), read: vi.fn(), update: vi.fn(), usage: vi.fn(), revalidate: vi.fn(),
+  actor: vi.fn(), generate: vi.fn(), read: vi.fn(), update: vi.fn(), clear: vi.fn(), usage: vi.fn(), revalidate: vi.fn(),
 }));
 vi.mock("@/lib/auth/action-guard", async (original) => ({
   ...await original<typeof import("@/lib/auth/action-guard")>(), requireActionActor: mocks.actor,
 }));
 vi.mock("@/lib/ai/onboarding", () => ({ generateTenantConfigTurn: mocks.generate }));
 vi.mock("@/lib/supabase/read-store", () => ({ getTenantConfig: mocks.read }));
-vi.mock("@/lib/supabase/mutation-store", () => ({ updateTenantConfig: mocks.update }));
+vi.mock("@/lib/supabase/mutation-store", () => ({ clearTenantConfig: mocks.clear, updateTenantConfig: mocks.update }));
 vi.mock("@/lib/supabase/ai-usage", () => ({ recordLevelZeroExampleUsage: vi.fn(), recordTenantConfigUsage: mocks.usage }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 
@@ -27,9 +27,38 @@ beforeEach(() => {
   mocks.generate.mockResolvedValue({ ok: true, draft: { ...draft, averageTicket: 12000 }, reply: "Revise o resumo.", usage: [] });
   mocks.usage.mockResolvedValue(undefined);
   mocks.update.mockResolvedValue({ config: { ...demoTenantConfig, ...tenantConfigPayload }, mode: "persisted", auditId: "audit-1" });
+  mocks.clear.mockReset().mockResolvedValue({ mode: "persisted", auditId: "clear-audit" });
 });
 
 describe("conversational tenant configuration actions", () => {
+  it("clears only the authenticated admin's context and revalidates setup without calling AI", async () => {
+    const { clearTenantConfigAction } = await import("@/actions/onboarding");
+    expect(await clearTenantConfigAction()).toMatchObject({ ok: true, mode: "persisted", auditId: "clear-audit" });
+    expect(mocks.actor).toHaveBeenCalledWith("admin");
+    expect(mocks.clear).toHaveBeenCalledExactlyOnceWith(actor);
+    expect(mocks.generate).not.toHaveBeenCalled();
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.revalidate).toHaveBeenCalledWith("/contexto-da-empresa");
+    expect(mocks.revalidate).toHaveBeenCalledWith("/(private)", "layout");
+  });
+
+  it("does not clear context when admin authorization fails", async () => {
+    mocks.actor.mockRejectedValueOnce(new Error("denied"));
+    const { clearTenantConfigAction } = await import("@/actions/onboarding");
+    expect(await clearTenantConfigAction()).toMatchObject({ ok: false });
+    expect(mocks.clear).not.toHaveBeenCalled();
+    expect(mocks.revalidate).not.toHaveBeenCalled();
+  });
+
+  it("does not revalidate a failed deletion or expose database error details", async () => {
+    mocks.clear.mockRejectedValueOnce(new Error("private database detail"));
+    const { clearTenantConfigAction } = await import("@/actions/onboarding");
+    const result = await clearTenantConfigAction();
+    expect(result).toMatchObject({ ok: false });
+    expect(JSON.stringify(result)).not.toContain("private database detail");
+    expect(mocks.revalidate).not.toHaveBeenCalled();
+  });
+
   it("uses the server-owned company baseline and never saves during conversation", async () => {
     const { continueTenantConfigAction } = await import("@/actions/onboarding");
     const result = await continueTenantConfigAction({ messages });
@@ -57,6 +86,7 @@ describe("conversational tenant configuration actions", () => {
     expect(mocks.update).toHaveBeenCalledWith(actor, tenantConfigPayload);
     expect(mocks.generate).not.toHaveBeenCalled();
     expect(mocks.revalidate).toHaveBeenCalledWith("/contexto-da-empresa");
+    expect(mocks.revalidate).toHaveBeenCalledWith("/(private)", "layout");
   });
 
   it("accepts an explicitly reviewed summary to resume without saving and rejects extra identity in it", async () => {
@@ -97,6 +127,14 @@ describe("conversational tenant configuration actions", () => {
     expect(mocks.read).not.toHaveBeenCalled();
     expect(mocks.generate).not.toHaveBeenCalled();
     expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.revalidate).not.toHaveBeenCalled();
+  });
+
+  it("does not advance setup after a failed save", async () => {
+    mocks.update.mockRejectedValueOnce(new Error("unavailable"));
+    const { saveTenantConfigDraftAction } = await import("@/actions/onboarding");
+    expect(await saveTenantConfigDraftAction(draft)).toMatchObject({ ok: false });
+    expect(mocks.revalidate).not.toHaveBeenCalled();
   });
 
   it("records failed generation attempts but leaves commercial data unchanged", async () => {

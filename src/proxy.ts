@@ -1,3 +1,4 @@
+import { SIMULATOR_PATH } from "@/constants/simulation";
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import {
@@ -8,7 +9,7 @@ import {
 import { sanitizeNextPath } from "@/helpers/auth/paths";
 import { buildAuthRedirectSearch } from "@/helpers/auth/redirects";
 
-const protectedPrefixes = ["/dashboard", "/sdr", "/perfil"];
+const protectedPrefixes = ["/dashboard", SIMULATOR_PATH, "/perfil"];
 
 function matchesPathPrefix(pathname: string, prefixes: string[]) {
   return prefixes.some(

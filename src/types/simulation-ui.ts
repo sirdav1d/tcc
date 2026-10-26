@@ -24,4 +24,13 @@ export type WorkspaceAuthority = {
 export type WorkspaceAuthorityHandle = {
   read: () => WorkspaceAuthority & { draft: ArchivedCrmDraft; message: string };
   hydrate: (journey: import("./domain").UserJourney, attempt: import("./simulation").AttemptView) => void;
+  prepareDeparture: () => Promise<void>;
+  isBusy: () => boolean;
+};
+
+export type SimulatorModuleDefinition = {
+  levelId: import("./domain").GameLevelId;
+  title: string;
+  description: string;
+  illustration: string;
 };

@@ -1,4 +1,5 @@
 import { SALES_FRAMEWORK } from "@/constants/sales-framework";
+import { icpCriteriaSchema } from "@/lib/validation/tenant-config";
 import type { TenantConfig } from "@/types/domain";
 import type { SessionPayload, TenantConfigRow } from "@/types/persistence";
 export function mapTenantConfig(row: TenantConfigRow): TenantConfig {
@@ -12,6 +13,7 @@ export function mapTenantConfig(row: TenantConfigRow): TenantConfig {
     averageTicket: Number(row.average_ticket),
     market: row.market,
     decisionCriteria: stringArray(row.decision_criteria),
+    icpCriteria: icpCriteriaSchema.safeParse(row.icp_criteria).data ?? null,
     updatedAt: row.updated_at,
   };
 }
@@ -25,7 +27,6 @@ function stringArray(value: unknown): string[] {
 export function serializeSessionPayload(session: SessionPayload) {
   return {
     phase: session.phase,
-    patience_current: session.currentPatience,
     status: session.status,
     crm_state: session.crmState,
     attempt_seed: session.attemptSeed,

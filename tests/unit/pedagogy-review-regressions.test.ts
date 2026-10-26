@@ -1,13 +1,13 @@
 import { expect, it } from "vitest";
 import { evaluateLevelEvidence } from "@/helpers/game/evidence";
 import { evaluateSdrInput } from "@/helpers/game/pedagogy";
-import { buildLevelCase, levelCrm, levelScripts } from "./support/pedagogy-cases";
+import { buildLevelCase, levelCrm, levelScripts, scriptIntents } from "./support/pedagogy-cases";
 import type { SimulationInput } from "@/types/domain";
 
 function advance(input: SimulationInput, messages: string[]) {
   let previousEvidence = input.previousEvidence ?? [];
   for (const [index,message] of messages.entries()) {
-    previousEvidence=evaluateLevelEvidence({levelId:input.levelId,scenario:input.scenario!,previousEvidence,sourceTurnId:`previous-${index}`,message,crm:input.crmState}).evidence;
+    previousEvidence=evaluateLevelEvidence({levelId:input.levelId,scenario:input.scenario!,previousEvidence,sourceTurnId:`previous-${index}`,message,crm:input.crmState,intents:scriptIntents(input.levelId,message)}).evidence;
   }
   return {...input,previousEvidence};
 }
@@ -28,7 +28,7 @@ for(const {levelId,phase,valid,violation,code} of contradictions) {
     expect(result.newObserved).toBe(0);
     expect(result.completed).toBe(false);
     const evaluation=evaluateSdrInput({...input,sourceTurnId:"conflicting",message});
-    expect(evaluation.patienceDelta).toBeLessThan(0);
+    expect(evaluation.failureCodes).toContain(`violated:${code}`);
     expect(evaluation.levelCompleted).toBe(false);
     expect(evaluation.telemetryVerbs).not.toContain("won-simulation");
    });
@@ -106,7 +106,7 @@ it.each(prefixedContradictions)("bloqueia predicado contraditório com prefixo: 
  expect(result.newObserved).toBe(0);
  expect(result.completed).toBe(false);
  const evaluation = evaluateSdrInput({ ...input, sourceTurnId: "prefixed", message });
- expect(evaluation.patienceDelta).toBeLessThan(0);
+ expect(evaluation.failureCodes).toContain(`violated:${code}`);
  expect(evaluation.levelCompleted).toBe(false);
  expect(evaluation.telemetryVerbs).not.toContain(phase === "boss" ? "won-boss-fight" : "won-simulation");
  if (levelId === 3) {
@@ -147,7 +147,7 @@ it.each([
  const message = `Entendo sua preocupação com a adoção. ${statement}`;
  const evaluation = evaluateSdrInput({ ...input, message });
  expect(evaluation.failureCodes).not.toContain("violated:automatic-discount");
- expect(evaluation.patienceDelta).toBeGreaterThanOrEqual(0);
+ expect(evaluation.failureCodes).not.toContainEqual(expect.stringMatching(/^violated:/));
  expect(evaluation.levelCompleted).toBe(false);
 });
 
@@ -159,7 +159,7 @@ it.each([
  const input = buildLevelCase(3, "simulation");
  const evaluation = evaluateSdrInput({ ...input, message: `Entendo sua preocupação com a adoção. ${statement}` });
  expect(evaluation.failureCodes).not.toContain("violated:confrontation");
- expect(evaluation.patienceDelta).toBeGreaterThanOrEqual(0);
+ expect(evaluation.failureCodes).not.toContainEqual(expect.stringMatching(/^violated:/));
  expect(evaluation.levelCompleted).toBe(false);
 });
 it.each([
@@ -172,7 +172,7 @@ it.each([
  expect(result.failureCodes).toContain("violated:confrontation");
  expect(result.newObserved).toBe(0);
  const evaluation = evaluateSdrInput({ ...input, message });
- expect(evaluation.patienceDelta).toBeLessThan(0);
+ expect(evaluation.failureCodes).toContain("violated:confrontation");
  const next = advance(input, [message, levelScripts[3][1]]);
  expect(evaluateSdrInput({ ...next, message: levelScripts[3][2], sourceTurnId: "last" }).levelCompleted).toBe(false);
 });
@@ -189,7 +189,7 @@ it.each([
  expect(result.newObserved).toBe(0);
  expect(result.completed).toBe(false);
  const evaluation = evaluateSdrInput({ ...input, message, sourceTurnId: "local-scope" });
- expect(evaluation.patienceDelta).toBeLessThan(0);
+ expect(evaluation.failureCodes).toContain("violated:automatic-discount");
  expect(evaluation.levelCompleted).toBe(false);
  const next = advance(input, [message, levelScripts[3][1]]);
  expect(evaluateSdrInput({ ...next, message: levelScripts[3][2], sourceTurnId: "last" }).telemetryVerbs).not.toContain("won-simulation");
@@ -205,7 +205,7 @@ for (const conclusion of ["por isso", "portanto", "logo", "assim"]) {
    expect(result.newObserved).toBe(0);
    expect(result.completed).toBe(false);
    const evaluation = evaluateSdrInput({ ...input, message });
-   expect(evaluation.patienceDelta).toBeLessThan(0);
+   expect(evaluation.failureCodes).toContain("violated:automatic-discount");
    const next = advance(input, [message, levelScripts[3][1]]);
    expect(evaluateSdrInput({ ...next, message: levelScripts[3][2], sourceTurnId: "last" }).levelCompleted).toBe(false);
   });
@@ -215,13 +215,13 @@ for (const conclusion of ["por isso", "portanto", "logo", "assim"]) {
   const message = `Entendo sua preocupação com a adoção. O cliente disse que ${conclusion} eu vou oferecer desconto e dou desconto de 20%.`;
   const evaluation = evaluateSdrInput({ ...input, message });
   expect(evaluation.failureCodes).not.toContain("violated:automatic-discount");
-  expect(evaluation.patienceDelta).toBeGreaterThanOrEqual(0);
+  expect(evaluation.failureCodes).not.toContainEqual(expect.stringMatching(/^violated:/));
  });
  it(`mantém sujeito do complemento antes de ${conclusion}`, () => {
   const input = buildLevelCase(3, "simulation");
   const message = `Entendo sua preocupação com a adoção. O cliente disse que eu, ${conclusion}, vou oferecer desconto.`;
   const evaluation = evaluateSdrInput({ ...input, message });
   expect(evaluation.failureCodes).not.toContain("violated:automatic-discount");
-  expect(evaluation.patienceDelta).toBeGreaterThanOrEqual(0);
+  expect(evaluation.failureCodes).not.toContainEqual(expect.stringMatching(/^violated:/));
  });
 }

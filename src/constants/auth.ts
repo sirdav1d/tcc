@@ -1,3 +1,4 @@
+import { SIMULATOR_PATH } from "@/constants/simulation";
 import type { UserRole } from "@/types/domain";
 
 export const AUTH_ROUTES = {
@@ -11,7 +12,7 @@ export const AUTH_ROUTES = {
 
 export const AUTH_DEFAULT_DESTINATIONS: Record<UserRole, string> = {
   admin: "/dashboard",
-  sdr: "/sdr",
+  sdr: SIMULATOR_PATH,
 };
 
 export const PASSWORD_MIN_LENGTH = 8;

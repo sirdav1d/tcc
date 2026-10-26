@@ -1,13 +1,27 @@
 import { createGroq, groq } from "@ai-sdk/groq";
+import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { simulateStreamingMiddleware, wrapLanguageModel } from "ai";
 
-import { DEFAULT_GROQ_MODEL, DEFAULT_OPENROUTER_MODEL, DEFAULT_MAX_OUTPUT_TOKENS, UNSUPPORTED_GROQ_STRUCTURED_OUTPUT_MODELS } from "@/constants/ai";
+import { DEFAULT_NVIDIA_MODEL, NVIDIA_API_BASE_URL, DEFAULT_GROQ_MODEL, DEFAULT_OPENROUTER_MODEL, DEFAULT_MAX_OUTPUT_TOKENS, UNSUPPORTED_GROQ_STRUCTURED_OUTPUT_MODELS } from "@/constants/ai";
 
 export function getLiveAiModels() {
   const localModel = getLocalProvider();
   if (localModel) return [localModel];
   const candidates = [];
+
+  if (process.env.NVIDIA_API_KEY) {
+    const modelName = process.env.NVIDIA_MODEL?.trim() || DEFAULT_NVIDIA_MODEL;
+    const nvidia = createOpenAICompatible({
+      name: "nvidia",
+      apiKey: process.env.NVIDIA_API_KEY,
+      baseURL: NVIDIA_API_BASE_URL,
+      supportsStructuredOutputs: true,
+      includeUsage: true,
+      transformRequestBody: (body) => ({ ...body, chat_template_kwargs: { enable_thinking: false } }),
+    });
+    candidates.push({ name: `nvidia/${modelName.replace(/^nvidia\//, "")}`, model: nvidia(modelName) });
+  }
 
   if (process.env.GROQ_API_KEY) {
     const modelName = getConfiguredGroqModelName();

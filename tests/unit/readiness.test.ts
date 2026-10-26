@@ -7,6 +7,7 @@ const completeEnv = {
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_test",
   SUPABASE_SERVICE_ROLE_KEY: "service-role-secret",
   AI_LIVE_MODE: "true",
+  NVIDIA_API_KEY: "nvidia-secret",
   GROQ_API_KEY: "groq-secret",
   OPENROUTER_API_KEY: "openrouter-secret",
   OPENROUTER_MODEL: "openai/gpt-oss-20b:free",
@@ -36,6 +37,7 @@ describe("operational readiness", () => {
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY:
         completeEnv.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
       AI_LIVE_MODE: "true",
+      NVIDIA_API_KEY: completeEnv.NVIDIA_API_KEY,
       GROQ_API_KEY: completeEnv.GROQ_API_KEY,
       OPENROUTER_API_KEY: completeEnv.OPENROUTER_API_KEY,
       OPENROUTER_MODEL: completeEnv.OPENROUTER_MODEL,
@@ -47,6 +49,7 @@ describe("operational readiness", () => {
       "SUPABASE_SERVICE_ROLE_KEY",
     ]);
     expect(serialized).not.toContain(completeEnv.GROQ_API_KEY);
+    expect(serialized).not.toContain(completeEnv.NVIDIA_API_KEY);
     expect(serialized).not.toContain(completeEnv.OPENROUTER_API_KEY);
   });
 
@@ -63,12 +66,12 @@ describe("operational readiness", () => {
   });
 
   it("names absent primary and fallback credentials without exposing configured values", () => {
-    const { readiness, ai } = getAiReadiness({ GROQ_API_KEY: "", OPENROUTER_API_KEY: "" });
+    const { readiness, ai } = getAiReadiness({ NVIDIA_API_KEY: "", GROQ_API_KEY: "", OPENROUTER_API_KEY: "" });
 
     expect(readiness.status).toBe("blocked");
     expect(ai).toMatchObject({
       status: "blocked",
-      missingEnv: ["GROQ_API_KEY", "OPENROUTER_API_KEY"],
+      missingEnv: ["NVIDIA_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"],
     });
     expect(JSON.stringify(readiness)).not.toContain("service-role-secret");
   });

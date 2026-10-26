@@ -6,7 +6,7 @@ export function getPhaseLabel(phase: GamePhase) {
     briefing: "Briefing",
     warmup: "Aquecimento",
     simulation: "Simulação",
-    boss: "Boss fight",
+    boss: "Desafio",
   }[phase];
 }
 

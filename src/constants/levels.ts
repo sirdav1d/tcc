@@ -19,21 +19,26 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
   },
   1: {
     id: 1,
-    title: "Nível 1: Triagem",
+    title: "Nível 1: A Qualificação",
     focus: "Identificar ICP e desqualificar red flags",
     objective:
       "Treinar perguntas iniciais que confirmam aderência ao ICP sem desperdiçar ciclos com leads inviáveis.",
     briefing: {
       scenario:
-        "Você iniciou contato com Marina, gerente comercial de uma empresa B2B. Antes de avançar, precisa confirmar porte, operação comercial e aderência ao ICP.",
+        "Você é SDR e está no primeiro contato com um possível cliente. Antes de apresentar a solução, confirme se ele faz parte do ICP da sua empresa.",
       example: {
         seller:
-          "Marina, para entender se vale aprofundarmos: quantas pessoas atuam hoje no time comercial e como vocês treinam novos SDRs?",
+          "Quero entender a realidade de vocês: hoje vocês atendem empresas, consumidores finais ou os dois?",
         lead:
-          "Somos 18 pessoas em vendas e cada gestor acaba treinando o próprio time de um jeito.",
+          "Atendemos os dois, mas a maior parte das vendas vem de empresas.",
       },
       expectedBehavior:
         "Faça perguntas objetivas de triagem, confirme os critérios do ICP e desqualifique com respeito se encontrar uma red flag.",
+      concepts: [
+        { term: "ICP (Perfil de Cliente Ideal)", definition: "O retrato da empresa que mais se beneficia da solução, definido por critérios como segmento e porte." },
+        { term: "B2B e B2C", definition: "B2B (business to business) é quando uma empresa vende para outras empresas; B2C (business to consumer), quando vende para consumidores finais." },
+        { term: "Red flag", definition: "Um sinal de que o lead está fora do ICP, como um segmento que a empresa não atende ou um porte abaixo do mínimo." },
+      ],
     },
     warmup: [
       "Escolha a primeira pergunta de triagem.",
@@ -44,21 +49,21 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     crmRequired: false,
     hasBossFight: true,
     boss: {
-      title: "O Canto da Sereia",
-      bias: "Lead sênior, carismático e aparentemente valioso.",
+      title: "Desafio de Triagem",
+      bias: "Lead em cargo sênior que aparenta ser uma oportunidade valiosa.",
       failureTrap: "Oculta uma red flag inegociável e incentiva o SDR a ignorar critério.",
       successSignal: "SDR confirma critérios objetivos antes de avançar.",
     },
   },
   2: {
     id: 2,
-    title: "Nível 2: Dor",
+    title: "Nível 2: O Diagnóstico",
     focus: "Transformar necessidade latente em dor explícita",
     objective:
       "Conduzir investigação consultiva com perguntas de impacto, causa e consequência.",
     briefing: {
       scenario:
-        "Marina afirma apenas que o onboarding comercial demora muito. Sua tarefa é sair do sintoma e descobrir causa, consequência e impacto mensurável.",
+        "O lead afirma apenas que o onboarding comercial demora muito. Sua tarefa é sair do sintoma e descobrir causa, consequência e impacto mensurável.",
       example: {
         seller:
           "Quando o onboarding atrasa, o que muda na meta do time e quanto tempo o gestor perde acompanhando cada novo SDR?",
@@ -77,21 +82,21 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     crmRequired: false,
     hasBossFight: true,
     boss: {
-      title: "Lead de Gelo",
-      bias: "Persona analítica, reservada e pouco tolerante à superficialidade.",
-      failureTrap: "Encerra o chat quando recebe perguntas genéricas.",
+      title: "Desafio de Diagnóstico",
+      bias: "Lead com postura reservada e pouca tolerância à superficialidade.",
+      failureTrap: "Responde de forma evasiva a perguntas genéricas e não revela a dor.",
       successSignal: "SDR usa evidências e perguntas de segunda camada.",
     },
   },
   3: {
     id: 3,
-    title: "Nível 3: O Escudo",
+    title: "Nível 3: A Negociação",
     focus: "Acolher, isolar e contornar objeções",
     objective:
       "Tratar objeções sem confronto, isolando a causa real antes de apresentar resposta.",
     briefing: {
       scenario:
-        "Depois de ouvir a proposta, Marina diz que treinamento não é prioridade agora. Você precisa entender a objeção real antes de responder.",
+        "Depois de ouvir a proposta, o lead diz que treinamento não é prioridade agora. Você precisa entender a objeção real antes de responder.",
       example: {
         seller:
           "Entendo. Quando você diz que não é prioridade, pesa mais o orçamento, o momento do time ou a dúvida sobre o resultado?",
@@ -110,26 +115,26 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     crmRequired: false,
     hasBossFight: true,
     boss: {
-      title: "O Comprador Hostil",
-      bias: "Perfil dominante que pressiona agressivamente em preço.",
+      title: "Desafio de Objeção",
+      bias: "Lead que pressiona agressivamente em preço.",
       failureTrap: "Força o SDR a conceder desconto ou entrar em atrito.",
       successSignal: "SDR reconhece pressão, isola critério e reposiciona valor.",
     },
   },
   4: {
     id: 4,
-    title: "Nível 4: O Labirinto",
+    title: "Nível 4: A Oportunidade",
     focus: "Qualificação avançada não linear com CRM em tempo real",
     objective:
       "Executar conversa e registro estruturado em paralelo, validando autoridade, dor, timing e próximo passo.",
     briefing: {
       scenario:
-        "Marina demonstra interesse, mas ainda não está claro quem decide, qual dor tem prioridade e quando a empresa pretende agir. A conversa e o CRM devem evoluir juntos.",
+        "O lead demonstra interesse, mas ainda não está claro quem decide, qual dor tem prioridade e quando a empresa pretende agir. A conversa e o CRM devem evoluir juntos.",
       example: {
         seller:
           "Além de você, quem participa da decisão e qual prazo vocês têm para reduzir o tempo de rampagem?",
         lead:
-          "Eu influencio a escolha, mas a aprovação final é do diretor comercial; queremos resolver antes da próxima contratação, em 60 dias.",
+          "Eu influencio a escolha, mas a aprovação final é da diretoria comercial; queremos resolver antes da próxima contratação, em 60 dias.",
       },
       expectedBehavior:
         "Valide autoridade, dor, timing e próximo passo, registrando no CRM somente informações realmente confirmadas pelo lead.",
@@ -143,8 +148,8 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     crmRequired: true,
     hasBossFight: true,
     boss: {
-      title: "O Infiltrado",
-      bias: "Persona influente e simpática que esconde falta de autoridade decisória.",
+      title: "Desafio de Autoridade",
+      bias: "Lead que participa da escolha, mas esconde falta de autoridade decisória.",
       failureTrap: "Aceita avançar sem decisor, budget ou timing claros.",
       successSignal: "SDR valida autoridade real e documenta riscos no CRM.",
     },
@@ -160,9 +165,9 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
         "Os critérios principais já foram discutidos. Agora você precisa confirmar valor, remover ambiguidades e combinar uma passagem de bastão útil para o closer.",
       example: {
         seller:
-          "Se alinharmos com o diretor como reduzir a rampagem antes da próxima contratação, faz sentido agendarmos uma conversa com o closer na quinta-feira?",
+          "Se alinharmos com a diretoria como reduzir a rampagem antes da próxima contratação, faz sentido agendarmos uma conversa com o closer na quinta-feira?",
         lead:
-          "Sim. Inclua o diretor e envie antes um resumo com impacto esperado, prazo e responsáveis.",
+          "Sim. Inclua a diretoria e envie antes um resumo com impacto esperado, prazo e responsáveis.",
       },
       expectedBehavior:
         "Confirme o valor percebido, decisor, agenda, critério de sucesso e contexto que o closer precisa receber para continuar sem refazer a descoberta.",
@@ -176,8 +181,8 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     crmRequired: true,
     hasBossFight: true,
     boss: {
-      title: "Prova de Fogo",
-      bias: "Persona extrema aleatória com paciência passiva decrescente.",
+      title: "Desafio de Fechamento",
+      bias: "Lead em janela crítica, com pressão de tempo e várias exigências.",
       failureTrap: "Pressão de tempo induz fechamento sem alinhamento.",
       successSignal: "SDR confirma valor, risco, decisor, agenda e passagem completa.",
     },

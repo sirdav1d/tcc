@@ -7,7 +7,6 @@ export type PersistenceResult =
 
 export type SessionPayload = {
   phase?: GamePhase;
-  currentPatience?: number;
   status?: "active" | "completed" | "game_over";
   crmState?: Partial<CrmState>;
   attemptSeed?: string;
@@ -25,6 +24,7 @@ export type TenantConfigRow = {
   average_ticket: number | string;
   market: string;
   decision_criteria: unknown;
+  icp_criteria: unknown;
   updated_at: string;
 };
 

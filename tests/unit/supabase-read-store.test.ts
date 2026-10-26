@@ -40,6 +40,7 @@ describe("Supabase read store", () => {
         average_ticket: "42000",
         market: "Tecnologia",
         decision_criteria: ["ROI"],
+        icp_criteria: { segments: ["B2C"], size: null, redFlags: [] },
         updated_at: "2026-08-11T00:00:00.000Z",
       },
       error: null,
@@ -54,7 +55,9 @@ describe("Supabase read store", () => {
       salesFramework: "BANT",
       averageTicket: 42000,
       productPainPoints: ["Rampa"],
+      icpCriteria: { segments: ["B2C"], size: null, redFlags: [] },
     });
+    expect(tenantConfig.select).toHaveBeenCalledWith(expect.stringContaining("icp_criteria"));
     expect(tenantConfig.eq).toHaveBeenCalledWith("tenant_id", actor.tenant.id);
   });
 

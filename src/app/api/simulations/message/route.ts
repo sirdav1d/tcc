@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { authRouteErrorResponse, requireRouteActor } from "@/lib/auth/route-guard";
 import { prepareSimulationTurn, runSimulationTurn } from "@/actions/simulation-turn";
 import { createLeadReplyEventEmitter, createSseStream } from "@/lib/simulation/stream-events";
@@ -17,7 +17,10 @@ export async function POST(request: Request) {
     const stream = createSseStream(async (emit) => {
       emit("meta", { preparationMs: Math.round(performance.now() - prepared.startedAt), mode: "live" });
       const leadReply = createLeadReplyEventEmitter(emit);
-      const completed = await runSimulationTurn(prepared, undefined, leadReply.onPartial, request.signal);
+      // A disconnect must not cancel the provider: an interrupted call leaves its usage uncertain and locks the attempt.
+      const turn = runSimulationTurn(prepared, undefined, leadReply.onPartial);
+      after(() => turn.then(() => undefined, () => undefined));
+      const completed = await turn;
       leadReply.complete(completed.result.evaluation.leadReplyText);
       emit("final", completed.result);
     });

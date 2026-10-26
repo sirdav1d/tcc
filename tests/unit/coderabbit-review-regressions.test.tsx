@@ -23,6 +23,8 @@ it("archives edits made after the departure flush before a confirmed phase chang
   result.current.activeRef.current = {
     read: () => ({ journey, attempt, draft, message: "Mensagem ainda não enviada" }),
     hydrate: () => true,
+    prepareDeparture: async () => {},
+    isBusy: () => false,
   };
   act(() => result.current.changeJourney({ ...journey, version: 2, phase: "boss" }));
   expect(result.current.attempt).toBeNull();

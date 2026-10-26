@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { INITIAL_LEAD_PATIENCE } from "@/constants/game";
 import { demoTenant, demoUsers } from "@/constants/demo";
 import type { CurrentActor } from "@/types/auth";
 import { tenantConfigPayload } from "./support/tenant-config";
@@ -19,84 +18,11 @@ describe("Supabase mutation store", () => {
     vi.restoreAllMocks();
   });
 
-  it("starts a persisted simulation session with actor ownership and the given state", async () => {
-    const rpc = vi.fn().mockResolvedValue({ error: null });
-    const { ensureSimulationSession } = await mockSessionPreparation(rpc);
-
-    await expect(
-      ensureSimulationSession(actor, {
-        sessionId: "session-1",
-        levelId: 2,
-        phase: "simulation",
-        currentPatience: 64,
-        crmState: { pain: "Perde receita" },
-        attemptSeed: "seed-1",
-        personaContext: {
-          attemptSeed: "seed-1",
-          persona: { name: "Ana", role: "Diretora", disc: "I", mood: "curioso" },
-          behaviorDirectives: [],
-        },
-      })
-    ).resolves.toEqual({ mode: "persisted" });
-
-    expect(rpc).toHaveBeenCalledWith("ensure_owned_simulation_session", {
-      p_session_id: "session-1", p_tenant_id: actor.tenant.id, p_user_id: actor.user.id,
-      p_level_id: 2, p_phase: "simulation", p_current_patience: INITIAL_LEAD_PATIENCE,
-      p_crm_state: { pain: "Perde receita" }, p_attempt_seed: "seed-1",
-      p_persona_context: expect.objectContaining({ attemptSeed: "seed-1" }),
-    });
-  });
-
-  it("normalizes optional state and hides database details on preparation failure", async () => {
-    const rpc = vi.fn().mockResolvedValue({ error: { message: "private tenant details" } });
-    const { ensureSimulationSession } = await mockSessionPreparation(rpc);
-    await expect(ensureSimulationSession(actor, {
-      sessionId: "session-1", levelId: 1, phase: "simulation", currentPatience: 70,
-    })).resolves.toEqual({ mode: "failed", error: "Sessão inválida ou indisponível." });
-    expect(rpc).toHaveBeenCalledWith("ensure_owned_simulation_session", expect.objectContaining({
-      p_crm_state: {}, p_attempt_seed: null, p_persona_context: {},
-    }));
-  });
-
-  it.each(["same-tenant", "other-tenant", "completed"])(
-    "never sends an ownership-changing upsert for a %s session", async (scenario) => {
-      const victim = {
-        id: "victim-session", tenant_id: scenario === "other-tenant" ? "other" : actor.tenant.id,
-        user_id: scenario === "completed" ? actor.user.id : "colleague",
-        status: scenario === "completed" ? "completed" : "active",
-        crm_state: { pain: "Original" }, patience_current: 31, attempt_seed: "original",
-      };
-      const before = structuredClone(victim);
-      const upsert = vi.fn(async (row) => { Object.assign(victim, row); return { error: null }; });
-      const rpc = vi.fn().mockResolvedValue({ error: { message: "Invalid session" } });
-      mockMutationClient({ from: vi.fn(() => ({ upsert })), rpc });
-      const { ensureSimulationSession } = await import("@/lib/supabase/mutation-store");
-      const result = await ensureSimulationSession(actor, {
-        sessionId: victim.id, levelId: 1, phase: "simulation", currentPatience: 99,
-        crmState: { pain: "Injected" }, attemptSeed: "injected",
-      });
-      expect(victim).toEqual(before);
-      expect(result.mode).toBe("failed");
-      expect(upsert).not.toHaveBeenCalled();
-    }
-  );
-
   it("does not create remote mutations when Supabase public configuration is absent", async () => {
     const client = { from: vi.fn(), rpc: vi.fn() };
     mockMutationClient(client, false);
-    const {
-      ensureSimulationSession,
-      recordCrmFieldEvent,
-    } = await import("@/lib/supabase/mutation-store");
+    const { recordCrmFieldEvent } = await import("@/lib/supabase/mutation-store");
 
-    await expect(
-      ensureSimulationSession(actor, {
-        sessionId: "session-1",
-        levelId: 1,
-        phase: "simulation",
-        currentPatience: 70,
-      })
-    ).resolves.toEqual({ mode: "demo" });
     await expect(
       recordCrmFieldEvent({
         tenantId: actor.tenant.id,
@@ -201,9 +127,4 @@ function mockMutationClient(
   vi.doMock("@/lib/supabase/clients", () => ({
     hasSupabasePublicEnv: vi.fn(() => configured),
   }));
-}
-
-async function mockSessionPreparation(rpc: ReturnType<typeof vi.fn>) {
-  mockMutationClient({ from: vi.fn(() => ({ upsert: vi.fn().mockResolvedValue({ error: null }) })), rpc });
-  return import("@/lib/supabase/mutation-store");
 }

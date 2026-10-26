@@ -9,7 +9,7 @@ atual é gratuito nesta fase.
 - Next.js App Router + React 19
 - Tailwind CSS v4 + shadcn/ui + AI Elements
 - Supabase Auth, PostgreSQL e RLS
-- Vercel AI SDK v7, Groq principal e fallback OpenRouter gratuito
+- Vercel AI SDK v7, NVIDIA NIM principal, Groq e fallback OpenRouter gratuito
 - Vitest
 
 O design system segue a referência visual [Aelixa](https://aelixa.webflow.io/); os tokens e
@@ -33,6 +33,40 @@ Supabase configurado, rotas privadas e APIs protegidas exigem uma sessão válid
 do Supabase Auth. Não existe fallback silencioso para o usuário demo em
 produção.
 
+### Popular uma operação de demonstração
+
+Com as migrations aplicadas e a chave de servidor configurada, informe o UUID
+da empresa que receberá os dados. Primeiro confira o plano; depois aplique:
+
+```bash
+nvm use
+npm run supabase:seed-operation -- --tenant <uuid-da-empresa>
+npm run supabase:seed-operation -- --tenant <uuid-da-empresa> --apply
+```
+
+O seed preenche as vagas disponíveis até cinco vendedores, além do gestor,
+com perfis em estágios diferentes e até 180 treinos distribuídos em 84 dias.
+Inclui vitórias, derrotas, CRM, avaliações e telemetria para os indicadores.
+Contas e dados existentes são preservados; não são enviados convites nem
+gerados gastos ou consumo de IA. As contas fictícias não têm senha e usam
+e-mails do domínio reservado `seed.cernify.example`.
+
+As reexecuções completam registros pendentes sem duplicar ou atualizar os
+anteriores. A data final padrão é ontem, no fuso `America/Sao_Paulo`; use
+`--date YYYY-MM-DD` na primeira execução para fixar outra data histórica.
+Depois, a data original é reutilizada. O script lê `.env`, `.env.local`,
+`ENV_FILE` e variáveis do processo pela mesma resolução dos scripts locais.
+
+Para recriar os dados depois de mudanças no gerador, inclua `--reset`. Ele remove
+somente as contas fictícias do seed nessa empresa, com jornadas, treinos,
+avaliações e telemetria delas, e recria tudo com a data final padrão ou a
+informada em `--date`. Gestores e vendedores reais não são afetados.
+
+Os dados são sintéticos e entram nos indicadores dessa empresa. São
+identificados por `cernify-operation-v1` em `app_metadata.cernify_seed_id`
+das contas, `simulation_sessions.attempt_seed`, `simulation_turns.evaluation.seedId`
+e `telemetry_xapi.xapi_statement.result.extensions.seedId`.
+
 ## Dependências
 
 As dependências são fixadas em versões exatas e o `package-lock.json` deve ser
@@ -55,14 +89,6 @@ npm audit
 ```
 
 O override de `katex` corrige a versão usada por Streamdown e Mermaid.
-Como `braces` ainda não tem release oficial corrigido para
-[CVE-2026-93687](https://github.com/advisories/GHSA-vfj7-8cjw-p6xm), o projeto
-fixa o fork `@dieub/braces-depth-guard@3.0.3-pn.3` sob o nome `braces` e usa
-`$braces` para aplicar a mesma versão em toda a árvore. O fork limita o
-aninhamento a 100 níveis e rejeita entradas acima desse limite. Os testes em
-`tests/unit/braces-security.test.ts` verificam a rejeição de entradas profundas
-e a compatibilidade de expansão dos padrões comuns. Revisar esse override
-quando houver correção oficial.
 
 ## Variáveis de ambiente
 
@@ -76,17 +102,27 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=
 SUPABASE_SERVICE_ROLE_KEY=
 AI_LIVE_MODE=false
 AI_MAX_OUTPUT_TOKENS=900
+NVIDIA_API_KEY=
+NVIDIA_MODEL=nvidia/nemotron-3-ultra-550b-a55b
 OPENROUTER_API_KEY=
-OPENROUTER_MODEL=nvidia/nemotron-3-super-120b-a12b:free
+OPENROUTER_MODEL=nvidia/nemotron-3.5-super-vl:free
 GROQ_API_KEY=
 GROQ_MODEL=openai/gpt-oss-20b
 ```
 
-Com `AI_LIVE_MODE=true`, a aplicação usa Groq e depois OpenRouter gratuito,
-com admissão e registro por chamada. Se ambos falharem, o simulador mantém o
-motor determinístico. O Nível 0 pode usar IA para preparar exemplos, mas a
-correção e a progressão continuam determinísticas. A saída estruturada do Groq
-usa resposta completa adaptada pelo SDK; as chaves permanecem no servidor.
+Com `AI_LIVE_MODE=true`, a aplicação tenta NVIDIA NIM, Groq e OpenRouter
+gratuito, nessa ordem, com admissão e registro por chamada. Se os provedores
+falharem, o simulador mantém o motor determinístico, exceto no Nível 1. O Nível 0 pode usar IA
+para preparar exemplos, mas a correção e a progressão continuam determinísticas.
+A NVIDIA usa streaming nativo com contagem de tokens e raciocínio desativado;
+a saída estruturada do Groq usa resposta completa adaptada pelo SDK.
+As chaves permanecem no servidor.
+
+No Nível 1, o gestor cadastra os critérios do ICP (segmentos B2B/B2C, porte
+mínimo opcional e até 3 red flags) no chat de "Contexto da empresa". O cenário
+nasce deles, a IA classifica a mensagem do SDR e o lead só revela fatos
+liberados; sem IA ao vivo o nível não roda. Tenants criados ou semeados antes
+dessa mudança não têm critérios: o gestor deve completá-los antes do início.
 
 ## Supabase
 
@@ -101,6 +137,7 @@ supabase/migrations/20260906052559_personal_ai_usage_quota.sql
 supabase/migrations/20261015041546_remove_tam_module.sql
 supabase/migrations/20261015050722_preserve_simulation_attempts.sql
 supabase/migrations/20261015052524_reconcile_academic_exports_without_tam.sql
+supabase/migrations/20261025180000_icp_criteria_level_one.sql
 ```
 
 A baseline cria dois enums e nove tabelas da aplicação, além de índices,
@@ -118,8 +155,16 @@ jornada, sessões e telemetria. Ela também substitui a assinatura antiga de
 
 A migration de cota pessoal adiciona limite mensal por usuário, admissão
 transacional antes de chamadas de IA, conciliação idempotente do consumo real e
-o relatório pessoal exibido no Perfil. Ela deve ser aplicada depois das três
+o relatório pessoal. Na interface, o relatório e a edição do limite ficam
+desativados até existir provedor próprio (ver `docs/backlog.md`). Ela deve ser
+aplicada depois das três
 migrations anteriores.
+
+A migration de critérios do ICP adiciona `icp_criteria` ao contexto da empresa
+e cria `admit_simulation_reply`, além de atualizar `save_tenant_config_with_audit` e o
+trigger de snapshot. Contextos salvos antes dela não têm critérios e o
+Nível 1 fica bloqueado (aviso na interface e trigger no banco) até o gestor
+revisar o contexto no chat.
 
 As migrations de setembro posteriores a essa lista acrescentam ownership
 composto, tentativas/turnos v2, CRM versionado, transições de jornada, relógio
@@ -134,10 +179,10 @@ v1 permanecem históricas, sem inventar evidências v2. A avaliação `pedagogy-
 no servidor decide progressão com base nas evidências do nível; o provider
 redige a resposta visível. O N0 prepara exemplos personalizados por IA, mas
 flashcards e correção são determinísticos. Briefing e warmup N1–N5 não usam IA
-nem pontuação. O boss N5 perde um ponto a cada dez segundos ativos no servidor,
+nem pontuação. Cada tentativa sorteia um novo lead e não há mecânica de
+paciência. Todo boss tem limite de 8 minutos de tempo ativo, contado no servidor
 inclusive com a aba fechada; a espera por um turno reservado/incerto pausa o
-relógio. Veja [briefing](docs/briefing.md) e [conciliação de
-consumo](docs/ai-usage-reconciliation.md).
+relógio.
 
 RLS permanece habilitado e forçado em todas as tabelas públicas. Clientes
 autenticados leem suas evidências, mas não recebem escrita direta nas tabelas de
@@ -173,7 +218,7 @@ GET /api/admin/readiness
 ```
 
 O check retorna apenas nomes de variáveis pendentes. Ele valida Supabase,
-Groq/OpenRouter direto pelo AI SDK e a ausência de configuração do AI Gateway
+NVIDIA/Groq/OpenRouter direto pelo AI SDK e a ausência de configuração do AI Gateway
 da Vercel.
 
 ## Verificação
@@ -204,9 +249,9 @@ npm audit
 npm audit --omit=dev
 ```
 
-`test:coverage` gera `coverage/coverage-final.json`. Os limites da
-CI ficam em [verification/ci-gates.md](docs/verification/ci-gates.md); Fallow só
-deve ser executado quando houver pedido explícito de análise.
+`test:coverage` gera `coverage/coverage-final.json`. Os gates do Fallow ficam
+em `AGENTS.md`; Fallow só deve ser executado quando houver pedido explícito de
+análise.
 
 ## Rotas principais
 
@@ -214,6 +259,6 @@ deve ser executado quando houver pedido explícito de análise.
 - `/auth`: login e cadastro com Supabase Auth
 - `/dashboard`: analytics gerencial
 - `/contexto-da-empresa`: contexto da empresa para personalizar os treinos; `/dashboard/configuracao` redireciona para este endereço
-- `/sdr`: simulador com chat, paciência, CRM e boss fights
-- `/perfil`: dados pessoais, senha e consumo individual de IA
+- `/simulador`: simulador com chat, lead sorteado, CRM e boss fights com limite de tempo
+- `/perfil`: dados pessoais, avatar e senha
 - `/api/admin/exports/academic?format=json|csv`: export acadêmico protegido

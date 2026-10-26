@@ -54,10 +54,10 @@ describe("academic analytics exports", () => {
 
     expect(csv.split("\n")[0].split(",")).toEqual([
       "source_type", "tenant_id", "user_id", "session_id", "level_id", "phase",
-      "event_id", "verb_id", "object_id", "success", "score", "technique", "patience",
-      "patience_delta", "ai_provider", "ai_model", "prompt_tokens", "completion_tokens",
+      "event_id", "verb_id", "object_id", "success", "score", "technique", "message_count",
+      "active_elapsed_ms", "ai_provider", "ai_model", "prompt_tokens", "completion_tokens",
       "total_tokens", "estimated_cost_usd", "ttfb_ms", "model_latency_ms", "crm_field",
-      "crm_required", "attempt_seed", "persona_name", "persona_mood", "boss_title", "created_at",
+      "crm_required", "attempt_seed", "persona_name", "persona_mood", "persona_disc", "boss_title", "created_at",
       "source_id", "evidence_version", "provenance", "related_session_id",
     ]);
     expect(csv).toContain("telemetry_xapi");
@@ -66,6 +66,35 @@ describe("academic analytics exports", () => {
     expect(csv).toContain("groq,llama-3.3-70b-versatile,120,48,168");
     expect(csv).toContain("filled-crm-field");
     expect(csv).not.toContain("rawValue");
+  });
+
+  it("exports message count, active time and persona disc without patience columns", () => {
+    const sessionId = "550e8400-e29b-41d4-a716-446655440000";
+    const csv = academicEvidenceToCsv({
+      tenantId: "tenant-demo",
+      generatedAt: "2026-06-27T00:00:00.000Z",
+      telemetry: [{
+        id: "turn-event", tenantId: "tenant-demo", userId: "user-demo", sessionId,
+        xapiStatement: { verb: { id: "evaluated-turn" }, result: { extensions: { messageCount: 4, activeElapsedMs: 93000, personaDisc: "I" } } },
+        createdAt: "2026-06-27T00:00:00.000Z",
+      }],
+      aiUsage: [],
+      journeys: [],
+      sessions: [{
+        id: sessionId, userId: "user-demo", levelId: 4, phase: "boss", status: "completed", activeElapsedMs: 318000,
+        attemptSeed: "seed", personaContext: { persona: { name: "Ana Souza", mood: "apressado", disc: "S" } },
+        completedAt: "2026-06-27T00:10:00.000Z", startedAt: "2026-06-27T00:00:00.000Z",
+      }],
+    });
+    const [header, ...rows] = csv.trimEnd().split("\n");
+    const columns = header.split(",");
+    const cell = (row: string, column: string) => row.split(",")[columns.indexOf(column)];
+    const [turn, session] = rows;
+
+    expect(columns).toEqual(expect.arrayContaining(["message_count", "active_elapsed_ms", "persona_disc"]));
+    expect(columns.filter((column) => column.includes("patience"))).toEqual([]);
+    expect([cell(turn, "message_count"), cell(turn, "active_elapsed_ms"), cell(turn, "persona_disc")]).toEqual(["4", "93000", "I"]);
+    expect([cell(session, "message_count"), cell(session, "active_elapsed_ms"), cell(session, "persona_disc")]).toEqual(["", "318000", "S"]);
   });
 
   it("flattens serializable persona context and safely ignores malformed session context", () => {
@@ -81,11 +110,11 @@ describe("academic analytics exports", () => {
           levelId: 2,
           phase: "boss",
           status: "completed",
-          patienceCurrent: 55,
+          activeElapsedMs: 240000,
           attemptSeed: "session-seed",
           personaContext: {
             attemptSeed: "context-seed",
-            persona: { name: "Maria", mood: "cética" },
+            persona: { name: "Maria", mood: "cética", disc: "D" },
             bossContext: { title: "Diretora Comercial" },
           },
           completedAt: "2026-06-27T00:00:00.000Z",
@@ -96,7 +125,7 @@ describe("academic analytics exports", () => {
           levelId: 1,
           phase: "simulation",
           status: "active",
-          patienceCurrent: 70,
+          activeElapsedMs: 0,
           attemptSeed: null,
           personaContext: null,
           completedAt: null,
@@ -106,7 +135,7 @@ describe("academic analytics exports", () => {
     });
 
     expect(csv).toContain("simulation_session,tenant-demo,user-demo,,2,boss");
-    expect(csv).toContain("context-seed,Maria,cética,Diretora Comercial");
+    expect(csv).toContain("context-seed,Maria,cética,D,Diretora Comercial");
     expect(csv).toContain("simulation_session,tenant-demo,user-malformed,,1,simulation");
   });
 
@@ -141,7 +170,7 @@ describe("academic analytics exports", () => {
               score: { raw: 0 },
               extensions: {
                 technique: 123,
-                patience: 0,
+                messageCount: 0,
                 required: "not-a-boolean",
                 attemptSeed: "seed-1",
               },
@@ -176,7 +205,7 @@ describe("academic analytics exports", () => {
           levelId: 0,
           phase: "warmup",
           status: "active",
-          patienceCurrent: 100,
+          activeElapsedMs: 0,
           attemptSeed: null,
           personaContext: {
             attemptSeed: 42,

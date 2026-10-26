@@ -15,7 +15,7 @@ it.each([{currentLevel:0,phase:"simulation"},{currentLevel:1,phase:"briefing"},{
  const response=await POST(createSimulationMessageRequest({sessionId:crypto.randomUUID(),requestId:crypto.randomUUID(),expectedStateVersion:0,message:"Como funciona?"}));
  expect(response.status).toBe(409);expect(preparation.reserve).not.toHaveBeenCalled();expect(preparation.provider).not.toHaveBeenCalled();
 });
-it.each([{levelId:2},{phase:"boss"},{currentPatience:100},{journey:{currentLevel:5}},{crmState:{budget:"approved"}}])("rejects client-owned progression fields %j before admission",async(extra)=>{
+it.each([{levelId:2},{phase:"boss"},{activeElapsedMs:0},{journey:{currentLevel:5}},{crmState:{budget:"approved"}}])("rejects client-owned progression fields %j before admission",async(extra)=>{
  const {POST}=await import("@/app/api/simulations/message/route");
  const response=await POST(createSimulationMessageRequest({sessionId:crypto.randomUUID(),requestId:crypto.randomUUID(),expectedStateVersion:0,message:"Como funciona?",...extra}));
  expect(response.status).toBe(400);expect(requireRouteActor).not.toHaveBeenCalled();

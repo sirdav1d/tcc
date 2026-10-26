@@ -1,5 +1,10 @@
 import { z } from "zod";
 import { AI_TOKEN_LIMIT_MAX } from "@/constants/ai-usage";
+import { PROFILE_AVATARS } from "@/constants/profile-avatars";
+
+export const profileAvatarSchema = z.object({
+  avatarId: z.enum(PROFILE_AVATARS.map(({ id }) => id)),
+}).strict();
 
 export const profileNameSchema = z.object({
   fullName: z.string().trim().min(2).max(120),

@@ -11,6 +11,8 @@ export async function advanceToLevelZeroCrmForm() {
   await screen.findByRole("button", { name: "Ver perfis DiSC" });
   fireEvent.click(screen.getByRole("button", { name: "Ver perfis DiSC" }));
   screen.getAllByTestId("disc-flip-card").forEach((card) => fireEvent.click(card));
+  fireEvent.click(screen.getByRole("button", { name: "Aprender sobre BANT" }));
+  screen.getAllByTestId("methodology-flip-card").forEach((card) => fireEvent.click(card));
   fireEvent.click(screen.getByRole("button", { name: /CRM/ }));
   fireEvent.click(screen.getByRole("button", { name: "Ver formulário de lead" }));
   await screen.findByRole("textbox", { name: "Empresa" });

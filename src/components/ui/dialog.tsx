@@ -19,6 +19,10 @@ function DialogPortal({
   return <DialogPrimitive.Portal data-slot="dialog-portal" {...props} />
 }
 
+function DialogTrigger({ ...props }: React.ComponentProps<typeof DialogPrimitive.Trigger>) {
+  return <DialogPrimitive.Trigger data-slot="dialog-trigger" {...props} />
+}
+
 
 function DialogOverlay({
   className,
@@ -40,17 +44,20 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  variant = "default",
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean
+  variant?: "default" | "management"
 }) {
   return (
     <DialogPortal>
-      <DialogOverlay />
+      <DialogOverlay className={cn(variant === "management" && "bg-foreground/40 supports-backdrop-filter:backdrop-blur-none")} />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          "brand-overlay-motion fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border border-border/80 bg-popover p-4 text-sm text-popover-foreground shadow-lg outline-none sm:max-w-sm",
+          "brand-dialog-motion fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border border-border/80 bg-popover p-4 text-sm text-popover-foreground shadow-lg outline-none sm:max-w-sm",
+          variant === "management" && "max-h-[calc(100dvh-2rem)] gap-6 overflow-y-auto p-6 sm:max-w-[520px] sm:p-8 [&>[data-slot=dialog-header]>[data-slot=dialog-title]]:text-2xl [&>[data-slot=dialog-header]>[data-slot=dialog-title]]:leading-tight [&>[data-slot=dialog-header]>[data-slot=dialog-title]]:font-semibold [&>[data-slot=dialog-close]]:top-6 [&>[data-slot=dialog-close]]:right-6 [&_[data-slot=field-label]]:text-[13px] [&_[data-slot=field-description]]:text-xs [&_[data-slot=field-error]]:text-xs",
           className
         )}
         {...props}
@@ -72,6 +79,10 @@ function DialogContent({
       </DialogPrimitive.Content>
     </DialogPortal>
   )
+}
+
+function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
+  return <div data-slot="dialog-footer" className={cn("flex w-full flex-wrap items-center justify-end gap-3 [&>[data-action=cancel]]:mr-auto", className)} {...props} />
 }
 
 function DialogHeader({ className, ...props }: React.ComponentProps<"div">) {
@@ -119,7 +130,9 @@ function DialogDescription({
 
 export {
   Dialog,
+  DialogTrigger,
   DialogContent,
   DialogDescription,
   DialogHeader,
+  DialogFooter,
   DialogTitle }

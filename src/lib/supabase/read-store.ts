@@ -1,4 +1,5 @@
 import { readJourneyV2 } from "@/lib/supabase/journey-store";
+import { cache } from "react";
 import type { TenantConfigRow, JourneyRow } from "@/types/persistence";
 import { mapTenantConfig } from "@/helpers/simulation/mapping";
 import { demoTenantConfig } from "@/constants/demo";
@@ -14,7 +15,7 @@ import type {
   UserJourney,
 } from "@/types/domain";
 
-export async function getTenantConfig(actor: CurrentActor): Promise<TenantConfig> {
+export const getTenantConfig = cache(async (actor: CurrentActor): Promise<TenantConfig> => {
   if (actor.demoMode || !hasSupabasePublicEnv()) {
     return { ...demoTenantConfig, tenantId: actor.tenant.id };
   }
@@ -23,7 +24,7 @@ export async function getTenantConfig(actor: CurrentActor): Promise<TenantConfig
   const { data, error } = await supabase
     .from("tenant_config")
     .select(
-      "id, tenant_id, sales_framework, ideal_customer_profile, product_pain_points, common_objections, average_ticket, market, decision_criteria, updated_at"
+      "id, tenant_id, sales_framework, ideal_customer_profile, product_pain_points, common_objections, average_ticket, market, decision_criteria, icp_criteria, updated_at"
     )
     .eq("tenant_id", actor.tenant.id)
     .maybeSingle<TenantConfigRow>();
@@ -32,7 +33,7 @@ export async function getTenantConfig(actor: CurrentActor): Promise<TenantConfig
   if (!data) throw new Error("Configuração do tenant não encontrada no Supabase.");
 
   return mapTenantConfig(data);
-}
+});
 
 export async function getOrCreateUserJourney(actor: CurrentActor): Promise<UserJourney> {
   if (actor.demoMode || !hasSupabasePublicEnv()) {

@@ -1,7 +1,7 @@
 "use server";
 
+import { SIMULATOR_PATH } from "@/constants/simulation";
 import { revalidatePath } from "next/cache";
-import { INITIAL_LEAD_PATIENCE } from "@/constants/game";
 import { SALES_FRAMEWORK } from "@/constants/sales-framework";
 import { LEVEL_ZERO_FLASHCARDS, LEVEL_ZERO_MATCHES, LEVEL_ZERO_METHODOLOGY_CARDS } from "@/constants/level-zero";
 import { hasReviewedLearningCards, scoreLevelZeroMatches } from "@/helpers/game/level-zero";
@@ -79,7 +79,7 @@ export async function submitWarmupAction(input:unknown):Promise<WarmupResult> {
     if(!grade.complete || completed) return {ok:true,grade,explanations,journey};
     const result=await completeWarmup(actor,parsed.data);
     if(!result.ok) return {ok:false,error:"A jornada mudou. Atualize a atividade para continuar.",journey:result.journey};
-    revalidatePath("/sdr");
+    revalidatePath(SIMULATOR_PATH);
     return {ok:true,grade,explanations,journey:result.journey};
   } catch(error) { return actionErrorResult(error,"Não foi possível avaliar o aquecimento."); }
 }
@@ -98,7 +98,7 @@ function isLevelZeroComplete(input: {
 
 function finishJourneyMutation(result: JourneyMutationResult) {
   if (!result.ok) return { ...result, error: "A jornada mudou. Revise a fase atual e tente novamente." };
-  revalidatePath("/sdr");
+  revalidatePath(SIMULATOR_PATH);
   return result;
 }
 
@@ -139,7 +139,6 @@ function buildLevelZeroTelemetry(
       methodology: SALES_FRAMEWORK,
       evidenceVersion: "level-zero-bant-v1",
       crmPracticed: true,
-      initialPatience: INITIAL_LEAD_PATIENCE,
       assessmentAiUsed: false,
     },
   });

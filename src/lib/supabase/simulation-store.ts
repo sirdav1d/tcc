@@ -6,6 +6,7 @@ import type { AiUsageErrorCode } from "@/types/ai-usage";
 import type { ReservedSimulationTurn, SimulationTurnReservation, SimulationPersonaContext, SimulationTurnCommit, TurnResult } from "@/types/simulation";
 import { simulationTurnResultSchema, simulationJourneySchema, attemptViewSchema } from "@/lib/validation/simulation";
 import type { CurrentActor } from "@/types/auth";
+import type { GameLevelId } from "@/types/domain";
 import type { AttemptView, CrmPatchRequest, RestartAttemptRequest, SimulationClockSyncResult, StartAttemptRequest } from "@/types/simulation";
 
 export class SimulationStateConflict extends Error {
@@ -58,6 +59,9 @@ export async function reserveSimulationTurn(actor: CurrentActor, input: import("
   if (data.kind !== "reserved" || !data.turnId || !data.attemptId || !data.context?.scenarioSnapshot) throw new Error("Reserva indisponível.");
   parseAttempt(data.attempt); simulationJourneySchema.parse(data.journey);
   return data as ReservedSimulationTurn;
+}
+export async function getPreviousSimulationLead(actor: CurrentActor, input: { levelId: GameLevelId; sessionId: string }): Promise<{ name: string; disc: string } | null> {
+  return await invoke(actor, "get_previous_simulation_lead", { p_level_id: input.levelId, p_session_id: input.sessionId });
 }
 export async function freezeSimulationPersona(actor: CurrentActor, turnId: string, persona: SimulationPersonaContext) {
   return await invoke(actor, "freeze_simulation_persona", { p_turn_id: turnId, p_persona: persona }) as SimulationPersonaContext;

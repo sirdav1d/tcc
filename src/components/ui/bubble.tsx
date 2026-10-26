@@ -43,18 +43,20 @@ const bubbleVariants = cva(
 function Bubble({
   variant = "default",
   align = "start",
+  size = "default",
   className,
   ...props
 }: React.ComponentProps<"div"> &
   VariantProps<typeof bubbleVariants> & {
     align?: "start" | "end"
+    size?: "default" | "lg"
   }) {
   return (
     <div
       data-slot="bubble"
       data-variant={variant}
       data-align={align}
-      className={cn(bubbleVariants({ variant }), className)}
+      className={cn(bubbleVariants({ variant }), size === "lg" && "*:data-[slot=bubble-content]:px-3.5 *:data-[slot=bubble-content]:py-2.5 *:data-[slot=bubble-content]:text-sm *:data-[slot=bubble-content]:leading-relaxed", className)}
       {...props}
     />
   )

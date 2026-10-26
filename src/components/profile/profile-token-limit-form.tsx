@@ -46,7 +46,7 @@ export function ProfileTokenLimitForm({ demoMode, report }: {
             <Input defaultValue={report.monthlyTokenLimit ?? ""} max={AI_TOKEN_LIMIT_MAX} min={0} name="monthlyTokenLimit" step={1} type="number" />
           </label>
           {status ? <p className={status.error ? "text-sm text-destructive" : "text-sm text-muted-foreground"} role={status.error ? "alert" : "status"}>{status.message}</p> : null}
-          <Button className="justify-self-start" disabled={pending} type="submit">{pending ? "Salvando" : "Salvar limite"}</Button>
+          <Button className="justify-self-end" disabled={pending} type="submit">{pending ? "Salvando" : "Salvar limite"}</Button>
         </form>
       </CardContent>
     </Card>

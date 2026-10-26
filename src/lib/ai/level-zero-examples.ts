@@ -25,6 +25,7 @@ export async function generateLevelZeroExamples(config: TenantConfig, actor?: Cu
           system: buildLevelZeroExampleInstructions(),
           prompt: JSON.stringify(context.data),
           maxOutputTokens: LEVEL_ZERO_AI_MAX_OUTPUT_TOKENS,
+          temperature: 0,
           maxRetries: 0,
           abortSignal: AbortSignal.any([signal, AbortSignal.timeout(LEVEL_ZERO_AI_PROVIDER_TIMEOUT_MS)]),
         });

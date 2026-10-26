@@ -1,4 +1,4 @@
-import type { TenantConfig } from "@/types/domain";
+import type { IcpCriteria, TenantConfig } from "@/types/domain";
 import type { SALES_FRAMEWORK } from "@/constants/sales-framework";
 
 export type TenantConfigPayload = Omit<TenantConfig, "id" | "tenantId" | "updatedAt" | "salesFramework"> & { salesFramework: typeof SALES_FRAMEWORK };
@@ -10,6 +10,7 @@ export type TenantConfigDraft = {
   commonObjections: string[] | null;
   averageTicket: number | null;
   decisionCriteria: string[] | null;
+  icpCriteria: IcpCriteria | null;
 };
 
 export type TenantConfigMessage = { role: "user" | "assistant"; content: string };

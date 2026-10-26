@@ -3,14 +3,17 @@ import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
 import { createInitialJourney } from "@/helpers/game/pedagogy";
 import type { GameLevelId, SimulationInput } from "@/types/domain";
 import type { ArenaPhase } from "@/types/simulation";
+import type { LevelOneIntents } from "@/types/pedagogy";
+
+const caseContact = { name: "Marcos Ito", role: "Head de vendas" };
 
 export function buildLevelCase(levelId: GameLevelId, phase: ArenaPhase): SimulationInput {
   const user = demoUsers[1];
   return { tenant: demoTenant, tenantConfig: demoTenantConfig, user,
     journey: { ...createInitialJourney(user.id), currentLevel: levelId, phase },
     levelId, phase, sessionId: `case-${levelId}-${phase}`, sourceTurnId: "turn-1",
-    scenario: createPedagogyScenario({ seed: "case-1", levelId, phase, tenantConfig: demoTenantConfig, createdAt: "2026-09-07T12:00:00Z" }),
-    previousEvidence: [], message: "", currentPatience: 70, crmState: {} };
+    scenario: createPedagogyScenario({ seed: "case-1", levelId, phase, tenantConfig: demoTenantConfig, createdAt: "2026-09-07T12:00:00Z", contact: caseContact }),
+    previousEvidence: [], message: "", crmState: {} };
 }
 
 export const levelScripts: Record<Exclude<GameLevelId, 0>, string[]> = {
@@ -33,4 +36,13 @@ export function levelCrm(levelId: GameLevelId) {
     timing: levelId === 5 ? "Contratação em 45 dias" : "Decisão da compra em 60 dias",
     nextStep: "Reunião com CFO e closer; validar critério de sucesso: rampagem de 90 para 60 dias",
     scheduledAt: "2026-09-09T14:00:00.000Z", notes: "Sem impedimentos conhecidos" };
+}
+
+// Level 1 is judged from classified intents; each scripted message carries the intents the classifier would return for it.
+const levelOneScriptIntents = new Map<string, LevelOneIntents>([
+  [levelScripts[1][0], { asked: ["segment", "size"], decision: "none", reason: "none", respectful: true }],
+  [levelScripts[1][1], { asked: [], decision: "advance", reason: "none", respectful: true }],
+]);
+export function scriptIntents(levelId: GameLevelId, message: string): LevelOneIntents | undefined {
+  return levelId === 1 ? levelOneScriptIntents.get(message) : undefined;
 }

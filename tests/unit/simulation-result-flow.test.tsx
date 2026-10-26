@@ -1,0 +1,52 @@
+import type { CompanyContextSummary } from "@/types/domain";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SimulationWorkspace } from "@/components/simulation/simulation-workspace";
+import { buildAttempt, buildTurnResult } from "./support/attempt";
+import { buildJourney } from "./support/simulation";
+
+const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false };
+
+const { start, restart } = vi.hoisted(() => ({ start: vi.fn(), restart: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("@/actions/simulation", () => ({ startSimulationAttemptAction: start, restartSimulationAttemptAction: restart, syncSimulationClockAction: vi.fn() }));
+vi.mock("@/actions/game", () => ({ setPhaseAction: vi.fn() }));
+vi.mock("@/actions/crm", () => ({ recordCrmFieldAction: vi.fn() }));
+beforeEach(() => { vi.clearAllMocks(); });
+afterEach(() => vi.unstubAllGlobals());
+
+describe("continuation after terminal results", () => {
+  it("preserves a newly drafted message when a boss defeat returns to simulation", async () => {
+    let finish!: (response: Response) => void;
+    const fetch = vi.fn(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    vi.stubGlobal("fetch", fetch);
+    const journey = buildJourney({ currentLevel: 3, phase: "boss" });
+    const attempt = buildAttempt({ levelId: 3, phase: "boss" });
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={journey} initialAttempt={attempt} />);
+    fireEvent.change(screen.getByLabelText("Mensagem ao lead"), { target: { value: "Qual é o impedimento?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    fireEvent.change(screen.getByLabelText("Mensagem ao lead"), { target: { value: "Pergunta ainda em elaboração" } });
+    const request = JSON.parse(String((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body));
+    const result = buildTurnResult(request.requestId, { ...attempt, status: "game_over", stateVersion: 1 });
+    result.journey = { ...journey, phase: "simulation", version: 1, recoveryWinsNeeded: 2 };
+    await act(async () => finish(new Response(`event: final\ndata: ${JSON.stringify(result)}\n\n`)));
+    fireEvent.click(screen.getByRole("button", { name: "Voltar à simulação" }));
+    const nextAttempt = buildAttempt({ id: "33333333-3333-4333-8333-333333333333", levelId: 3 });
+    start.mockResolvedValue({ ok: true, attempt: nextAttempt });
+    fireEvent.click(await screen.findByRole("button", { name: "Iniciar simulação" }));
+    expect(await screen.findByLabelText("Mensagem ao lead")).toHaveProperty("value", "Pergunta ainda em elaboração");
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ phase: "simulation", expectedJourneyVersion: 1 }));
+    expect(restart).not.toHaveBeenCalled();
+  });
+
+  it("requires acknowledging a completed boss before navigating the next level preparation", async () => {
+    const journey = buildJourney({ currentLevel: 3, phase: "briefing", completedLevels: [0, 1, 2], version: 2 });
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={journey} initialAttempt={buildAttempt({ levelId: 2, phase: "boss", status: "completed" })} canTestAllLevels />);
+    fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: O Diagnóstico" }));
+    expect(screen.getByRole("tab", { name: /Aquecimento/ })).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: "Avançar" }));
+    expect(await screen.findByRole("region", { name: "Briefing do nível" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: /Aquecimento/ })).toHaveProperty("disabled", false);
+  });
+});

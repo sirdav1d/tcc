@@ -13,13 +13,18 @@ const buttonVariants = cva(
         default: "bg-primary text-primary-foreground hover:bg-primary/80",
         outline:
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
+        "outline-primary": "border-primary bg-background text-primary hover:bg-primary/10",
+        "outline-destructive": "border-border bg-transparent text-inherit hover:border-destructive hover:bg-destructive hover:text-destructive-foreground focus-visible:ring-destructive/40 [&_svg]:text-current",
+        filter: "rounded-sm border-border bg-card font-normal hover:bg-muted aria-expanded:bg-muted",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         "ghost-inverse": "text-background/70 hover:text-background [&_svg]:text-current",
+        plain: "rounded-sm bg-transparent text-foreground",
         ghost:
           "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
+        "destructive-solid": "bg-destructive font-medium text-background hover:bg-destructive/90 focus-visible:ring-destructive/40",
         link: "text-foreground underline-offset-4 hover:underline",
         "link-primary": "text-primary hover:underline underline-offset-4 [&_svg]:text-current",
         "link-muted": "text-muted-foreground hover:underline underline-offset-4",

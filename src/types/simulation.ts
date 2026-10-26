@@ -1,11 +1,15 @@
-import type { LeadPersona, CrmState, GameLevelId, GamePhase, SimulationEvaluation, UserJourney } from "./domain";
+import type { LeadPersona, CrmState, DiSCProfile, GameLevelId, GamePhase, SimulationEvaluation, UserJourney } from "./domain";
 export type ArenaPhase = Extract<GamePhase, "simulation" | "boss">;
 export type AttemptView = {
   id: string; levelId: GameLevelId; phase: ArenaPhase;
   status: "active" | "completed" | "game_over" | "abandoned";
-  stateVersion: number; crmVersion: number; patience: number; crm: CrmState;
+  stateVersion: number; crmVersion: number; crm: CrmState;
   messages: Array<{ id: string; role: "user" | "assistant"; content: string }>;
   serverNow: string; activeElapsedMs: number; clockPaused: boolean;
+  bossTimeLimitMs: number; terminationReason: "time_expired" | "prompt_injection" | null;
+  // `disc` stays null while the attempt is active; the server reveals it only at the end.
+  lead: { name: string; role: string; disc: DiSCProfile | null } | null;
+  observedCriteria: string[];
 };
 export type SimulationClockSyncResult = {
   attempt: AttemptView;

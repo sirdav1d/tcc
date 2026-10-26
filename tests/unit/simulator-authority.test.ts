@@ -31,7 +31,7 @@ describe("simulation authority", () => {
     expect(onPartial).not.toHaveBeenCalled();
   });
   it("aceita fala autorizada sem modificar evidência ou progresso", async () => {
-    const input = { ...buildLevelCase(1, "simulation"), message: "Quantas pessoas atuam em vendas?" };
+    const input = { ...buildLevelCase(2, "simulation"), message: "Quantas pessoas atuam em vendas?" };
     const deterministic = evaluateSdrInput(input);
     await mockOutput({ leadReplyText: deterministic.leadReplyText, feedback: deterministic.feedback });
     const onPartial = vi.fn();

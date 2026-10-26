@@ -17,7 +17,7 @@ export function CompletionStep({ progress, onExitReview }: {
         <DialogDescription>Você revisou os fundamentos, praticou o CRM e resolveu os exercícios de BANT e DiSC.</DialogDescription>
       </DialogHeader>
       <div className="space-y-3 rounded-lg border bg-background p-4">
-        <p className="text-sm leading-6 text-muted-foreground">A partir do Nível 1, vamos aplicar simulações de leads para você treinar o que aprendeu aqui. Continue com calma: pergunte antes de apresentar solução, não deixe a barra da paciência do lead abaixar muito e registre evidências no CRM quando necessário.</p>
+        <p className="text-sm leading-6 text-muted-foreground">A partir do Nível 1, vamos aplicar simulações de leads para você treinar o que aprendeu aqui. Continue com calma: pergunte antes de apresentar solução, conduza a conversa até cumprir os critérios de cada nível e registre evidências no CRM quando necessário.</p>
         <p className="text-sm leading-6 text-muted-foreground">O objetivo não é acertar por sorte. É construir uma conversa clara o suficiente para decidir se vale avançar ou desqualificar o lead.</p>
         <p className="rounded-md border border-primary/30 bg-primary/10 p-3 text-sm text-muted-foreground">{progress.status}</p>
       </div>

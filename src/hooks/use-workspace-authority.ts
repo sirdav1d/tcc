@@ -54,7 +54,13 @@ export function useWorkspaceAuthority(initialJourney: UserJourney, initialAttemp
     publish({ journey: next, attempt: nextAttempt });
   }
   function setAttempt(next: AttemptView | null) {
-    if (ownsAuthority()) publish({ journey: readAuthority().journey, attempt: next });
+    if (!ownsAuthority()) return;
+    const departing = activeRef.current?.read();
+    if (departing && departing.attempt?.id !== next?.id) {
+      archiveDraft(departing.draft);
+      setMessageDraft(departing.message);
+    }
+    publish({ journey: departing?.journey ?? readAuthority().journey, attempt: next });
   }
   return { activeRef, attempt, journey, drafts, messageDraft, setAttempt, changeJourney, preserveDraft };
 }

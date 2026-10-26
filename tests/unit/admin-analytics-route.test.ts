@@ -13,14 +13,14 @@ describe("admin analytics route", () => {
     const actor = buildAdminActor({ demoMode: true });
     const analytics = {
       activeSdrs: 3,
-      averagePatienceRetention: 72,
+      averageMessagesToComplete: 6.5,
+      averageActiveMsToComplete: 214000,
       bossWinRate: 50,
       aiTokensUsed: 2100,
       averageCostPerSession: 0.01,
       ttfbP95Ms: 180,
       gaps: [{ label: "authority", value: 33 }],
       progressByLevel: [{ level: "N2", completed: 1, inProgress: 2 }],
-      patienceTrend: [{ day: "2026-06-27", average: 72 }],
     };
     const requireRouteActor = vi.fn().mockResolvedValue(actor);
     const getAnalyticsForActor = vi.fn().mockResolvedValue(analytics);

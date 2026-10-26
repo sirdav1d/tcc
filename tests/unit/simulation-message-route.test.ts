@@ -14,6 +14,7 @@ describe("simulation message route", () => {
     vi.doUnmock("@/lib/supabase/admin-client");
     vi.doUnmock("@/lib/supabase/clients");
     vi.doUnmock("@/lib/supabase/read-store");
+    vi.doUnmock("next/server");
     vi.resetModules();
     vi.restoreAllMocks();
   });
@@ -110,50 +111,34 @@ describe("simulation message route", () => {
     expect(mocks.runSimulationTurn).not.toHaveBeenCalled();
   });
 
-  it("stops an active stream before it can persist after the client disconnects", async () => {
+  it("finishes and persists the turn after the client disconnects", async () => {
     const controller = new AbortController();
-    let persisted = false;
-    let cancellationObserved = false;
-    const runSimulationTurn = vi.fn(
-      async (_prepared, _dependencies, _onPartial, abortSignal?: AbortSignal) => {
-        if (!abortSignal) {
-          persisted = true;
-          return { kind: "error", error: "stream continued" };
-        }
-
-        await new Promise<void>((_resolve, reject) => {
-          abortSignal.addEventListener(
-            "abort",
-            () => {
-              cancellationObserved = true;
-              reject(new DOMException("aborted", "AbortError"));
-            },
-            { once: true }
-          );
-        });
-        persisted = true;
-        return { kind: "error", error: "stream continued" };
-      }
-    );
-    mockSimulationMessageRoute({ runSimulationTurn });
+    const provider = Promise.withResolvers<void>();
+    let partialFailed = false;
+    let receivedSignal: AbortSignal | undefined;
+    const runSimulationTurn = vi.fn(async (_prepared, _dependencies, onPartial, abortSignal?: AbortSignal) => {
+      receivedSignal = abortSignal;
+      await provider.promise;
+      try { onPartial({ leadReplyText: "Resposta tardia" }); } catch { partialFailed = true; }
+      return { kind: "committed", result: { evaluation: { leadReplyText: "Resposta tardia" } } };
+    });
+    const { after } = mockSimulationMessageRoute({ runSimulationTurn });
     const { POST } = await import("@/app/api/simulations/message/route");
 
-    const response = await POST(
-      new Request("https://app.test/api/simulations/message", {
-        method: "POST",
-        body: JSON.stringify(validInput()),
-        signal: controller.signal,
-      })
-    );
-    const reader = response.body?.getReader();
-    const firstChunk = await reader?.read();
-
+    const response = await POST(new Request("https://app.test/api/simulations/message", {
+      method: "POST", body: JSON.stringify(validInput()), signal: controller.signal,
+    }));
+    const reader = response.body!.getReader();
+    await reader.read();
     controller.abort();
-    await reader?.read();
+    await reader.cancel();
+    provider.resolve();
 
-    expect(firstChunk?.value).toBeDefined();
-    expect(cancellationObserved).toBe(true);
-    expect(persisted).toBe(false);
+    expect(after).toHaveBeenCalledOnce();
+    await after.mock.calls[0][0]();
+    expect(receivedSignal).toBeUndefined();
+    expect(partialFailed).toBe(false);
+    await expect(runSimulationTurn.mock.results[0].value).resolves.toMatchObject({ kind: "committed" });
   });
 
   it("streams typed meta, token and final events after persisting a turn", async () => {
@@ -210,16 +195,19 @@ function mockSimulationMessageRoute({
     startedAt: 0,
   }),
   runSimulationTurn = vi.fn().mockRejectedValue(new Error("commit failed")),
+  after = vi.fn(),
 }: {
   requireRouteActor?: ReturnType<typeof vi.fn>;
   authRouteErrorResponse?: ReturnType<typeof vi.fn>;
   prepareSimulationTurn?: ReturnType<typeof vi.fn>;
   runSimulationTurn?: ReturnType<typeof vi.fn>;
+  after?: ReturnType<typeof vi.fn>;
 } = {}) {
   vi.doMock("@/lib/auth/route-guard", () => ({ requireRouteActor, authRouteErrorResponse }));
   vi.doMock("@/actions/simulation-turn", () => ({ prepareSimulationTurn, runSimulationTurn }));
+  vi.doMock("next/server", async (importOriginal) => ({ ...await importOriginal<typeof import("next/server")>(), after }));
 
-  return { requireRouteActor, authRouteErrorResponse, prepareSimulationTurn, runSimulationTurn };
+  return { requireRouteActor, authRouteErrorResponse, prepareSimulationTurn, runSimulationTurn, after };
 }
 
 async function readSseEvents(response: Response) {

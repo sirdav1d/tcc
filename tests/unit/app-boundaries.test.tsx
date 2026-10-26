@@ -62,14 +62,4 @@ describe("App Router boundaries", () => {
     );
   });
 
-  it("renders an accessible private loading fallback", async () => {
-    const { default: PrivateLoading } = await import("@/app/(private)/loading");
-
-    render(<PrivateLoading />);
-
-    expect(screen.getByRole("status").textContent).toContain("Carregando sua área");
-    expect(
-      screen.getByRole("status").querySelectorAll('[data-slot="skeleton"]'),
-    ).not.toHaveLength(0);
-  });
 });

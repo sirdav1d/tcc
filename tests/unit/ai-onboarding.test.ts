@@ -2,6 +2,7 @@ import "./support/ai-quota-mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { tenantConfigPayload } from "./support/tenant-config";
 import { TENANT_CONFIG_MAX_MESSAGE_LENGTH } from "@/constants/tenant-config";
+import { buildTenantConfigConversationInstructions } from "@/helpers/ai/onboarding-prompt";
 import { tenantConfigExtractionSchema } from "@/lib/validation/onboarding";
 
 const { salesFramework: _framework, ...draft } = tenantConfigPayload;
@@ -42,6 +43,14 @@ describe("configuration conversation AI", () => {
     expect(tenantConfigExtractionSchema.safeParse({ ...turn, reply: undefined }).success).toBe(false);
     expect(tenantConfigExtractionSchema.safeParse({ ...turn, reply: "Uma dúvida? E outra?" }).success).toBe(false);
     expect(tenantConfigExtractionSchema.safeParse({ ...turn, reply: "x".repeat(TENANT_CONFIG_MAX_MESSAGE_LENGTH + 1) }).success).toBe(false);
+  });
+
+  it("requires icpCriteria in the extraction, allowing null, and instructs the model about it", () => {
+    const { icpCriteria: _icp, ...withoutIcp } = turn.draft;
+    void _icp;
+    expect(tenantConfigExtractionSchema.safeParse({ ...turn, draft: withoutIcp }).success).toBe(false);
+    expect(tenantConfigExtractionSchema.safeParse({ ...turn, draft: { ...turn.draft, icpCriteria: null } }).success).toBe(true);
+    expect(buildTenantConfigConversationInstructions()).toContain("icpCriteria");
   });
 
   it("returns the validated generated reply without replacing a doubt with a fixed server question", async () => {

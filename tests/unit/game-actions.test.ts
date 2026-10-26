@@ -13,17 +13,27 @@ function setup(options: { admin?: boolean; completed?: boolean; conflict?: boole
   const resultJourney = { ...completeLevelZeroJourney(current), version: 4 };
   const result = options.conflict ? { ok: false, code: "state-conflict", journey: { ...current, version: 7 } } : { ok: true, alreadyCompleted: !!options.completed, journey: resultJourney };
   vi.doMock("@/lib/supabase/read-store", () => ({ getOrCreateUserJourney: vi.fn().mockResolvedValue(current) }));
-  vi.doMock("@/lib/supabase/journey-store", () => ({ completeLevelZeroV2: vi.fn().mockResolvedValue(result), transitionJourney: vi.fn().mockResolvedValue(result) }));
+  const completeLevelZeroV2 = vi.fn().mockResolvedValue(result);
+  vi.doMock("@/lib/supabase/journey-store", () => ({ completeLevelZeroV2, transitionJourney: vi.fn().mockResolvedValue(result) }));
   // Old writers must not be used by the versioned action.
   vi.doMock("@/lib/supabase/mutation-store", () => ({ completeLevelZero: vi.fn().mockResolvedValue({ mode: "persisted" }), saveUserJourney: vi.fn().mockResolvedValue({ mode: "persisted" }) }));
   vi.doMock("next/cache", () => ({ revalidatePath: vi.fn() }));
-  return { current, resultJourney };
+  return { current, resultJourney, completeLevelZeroV2 };
 }
 describe("versioned game actions", () => {
   it("returns the database N0 result, including its advanced version", async () => {
     const { resultJourney } = setup();
     const { completeLevelZeroAction } = await import("@/actions/game");
     expect(await completeLevelZeroAction({ action: "complete-level-zero", sessionId, ...levelZeroEvidence })).toMatchObject({ ok: true, journey: resultJourney });
+  });
+  it("records Level 0 telemetry without any lead patience state", async () => {
+    const { completeLevelZeroV2 } = setup();
+    const { completeLevelZeroAction } = await import("@/actions/game");
+    await completeLevelZeroAction({ action: "complete-level-zero", sessionId, ...levelZeroEvidence });
+    const { telemetry } = completeLevelZeroV2.mock.calls[0][1] as { telemetry: Array<{ verb: { id: string }; result?: { extensions?: Record<string, unknown> } }> };
+    const completion = telemetry.find((statement) => statement.verb.id === "completed-level-zero");
+    expect(completion?.result?.extensions).toMatchObject({ matchTotal: expect.any(Number), crmPracticed: true });
+    expect(completion?.result?.extensions).not.toHaveProperty("initialPatience");
   });
   it("returns a recoverable N0 version conflict instead of speculative progress", async () => {
     setup({ conflict: true });
@@ -64,6 +74,6 @@ describe("versioned game actions", () => {
   it("rejects extra pedagogical state in phase requests", async () => {
     setup();
     const { setPhaseAction } = await import("@/actions/game");
-    expect((await setPhaseAction({ action: "set-phase", levelId: 1, phase: "boss", expectedJourneyVersion: 3, currentPatience: 100 })).ok).toBe(false);
+    expect((await setPhaseAction({ action: "set-phase", levelId: 1, phase: "boss", expectedJourneyVersion: 3, activeElapsedMs: 0 })).ok).toBe(false);
   });
 });

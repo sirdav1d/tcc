@@ -33,7 +33,7 @@ const completeItems: AcademicExportItem[] = [
   } },
   { ordinal: 3, source: "sessions", data: {
     id: "session-1", user_id: "user-1", level_id: 1, phase: "simulation", status: "completed",
-    patience_current: 75, attempt_seed: "seed", persona_context: {},
+    active_elapsed_ms: 75000, attempt_seed: "seed", persona_context: {},
     completed_at: "2026-01-01T00:00:00.000Z", started_at: "2026-01-01T00:00:00.000Z",
   } },
   { ordinal: 4, source: "journeys", data: {
@@ -87,7 +87,7 @@ it("exports authoritative ownership and only authorized raw academic fields from
       verb: { id: "evaluated-turn", display: "PRIVATE DISPLAY" }, object: { id: "scenario-1", definition: { description: "PRIVATE DESCRIPTION" } },
       context: { extensions: { tenantId: "foreign-tenant", userId: "foreign-user", sessionId: "foreign-session", levelId: 3 } },
       result: { success: false, response: "PRIVATE RESPONSE", score: { raw: 0 }, extensions: {
-        technique: "ação,\"aspas\"\nlinha", patience: 0, estimatedCostUsd: null, ruleVersion: "pedagogy-v2",
+        technique: "ação,\"aspas\"\nlinha", messageCount: 0, estimatedCostUsd: null, ruleVersion: "pedagogy-v2",
         failureCodes: ["missing:n3.acknowledged"], applicableCriteria: [{ secret: "PRIVATE NESTED" }], message: "PRIVATE MESSAGE", response: "PRIVATE RESPONSE",
         email: "secret@example.com", apiKey: "PRIVATE KEY", free: { secret: "PRIVATE NESTED" },
       } } },
@@ -100,10 +100,37 @@ it("exports authoritative ownership and only authorized raw academic fields from
   expect(csv).toContain("owned-tenant,owned-user,owned-session");
   expect(rows.telemetry[0].xapiStatement).toMatchObject({ actor: { id: "owned-user" },
     context: { extensions: { tenantId: "owned-tenant", userId: "owned-user", sessionId: "owned-session", levelId: 3 } },
-    result: { score: { raw: 0 }, extensions: { technique: "ação,\"aspas\"\nlinha", patience: 0, estimatedCostUsd: null, ruleVersion: "pedagogy-v2", failureCodes: ["missing:n3.acknowledged"] } } });
+    result: { score: { raw: 0 }, extensions: { technique: "ação,\"aspas\"\nlinha", messageCount: 0, estimatedCostUsd: null, ruleVersion: "pedagogy-v2", failureCodes: ["missing:n3.acknowledged"] } } });
   // Direct CSV consumers also cannot replace authoritative row attribution.
   const raw = { ...rows.telemetry[0], xapiStatement: { context: { extensions: { tenantId: "foreign-tenant", userId: "foreign-user", sessionId: "foreign-session" } } } };
   expect(academicEvidenceToCsv({ ...evidence, telemetry: [raw] })).toContain("owned-tenant,owned-user,owned-session");
+});
+it("exports message count, active time and persona disc without patience columns", () => {
+  const snapshot = { ...completeSnapshot, totals: { ...completeSnapshot.totals, telemetry: 1, aiUsage: 0, sessions: 1, journeys: 0, rows: 2, tokens: 0 } };
+  const evidence = assembleAcademicEvidence("tenant-1", snapshot, [
+    { ordinal: 1, source: "telemetry", data: {
+      id: "event-1", tenant_id: "tenant-1", user_id: "user-1", session_id: "session-1", created_at: "2026-01-01T00:00:00.000Z",
+      xapi_statement: { verb: { id: "evaluated-turn" }, result: { extensions: {
+        messageCount: 3, activeElapsedMs: 61000, personaDisc: "C", patience: 40, patienceDelta: -5, initialPatience: 100,
+      } } },
+    } },
+    { ordinal: 2, source: "sessions", data: {
+      id: "session-1", user_id: "user-1", level_id: 2, phase: "simulation", status: "completed", active_elapsed_ms: 125000,
+      attempt_seed: "seed", persona_context: { persona: { name: "Rafael Lima", mood: "curioso", disc: "C" } },
+      completed_at: "2026-01-01T00:02:05.000Z", started_at: "2026-01-01T00:00:00.000Z",
+    } },
+  ]);
+  const [header, ...rows] = academicEvidenceToCsv(evidence).trimEnd().split("\n");
+  const columns = header.split(",");
+  const cell = (row: string, column: string) => row.split(",")[columns.indexOf(column)];
+
+  expect(evidence.telemetry[0].xapiStatement).toMatchObject({ result: { extensions: { messageCount: 3, activeElapsedMs: 61000, personaDisc: "C" } } });
+  expect(evidence.sessions[0]).toMatchObject({ activeElapsedMs: 125000 });
+  expect(JSON.stringify(evidence)).not.toMatch(/patience/i);
+  expect(columns.filter((column) => /patience/i.test(column))).toEqual([]);
+  expect(rows.map((row) => [cell(row, "message_count"), cell(row, "active_elapsed_ms"), cell(row, "persona_disc")])).toEqual([
+    ["3", "61000", "C"], ["", "125000", "C"],
+  ]);
 });
 it("neutralizes spreadsheet formulas while preserving the raw JSON value", () => {
   const input = { tenantId: "tenant", generatedAt: "2026-01-01", telemetry: [], sessions: [], journeys: [],

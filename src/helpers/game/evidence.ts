@@ -2,24 +2,48 @@ import { PEDAGOGY_RUBRICS, PEDAGOGY_RULE_VERSION } from "@/constants/pedagogy";
 import { getEvidenceRules } from "./evidence-rules";
 import { hasAssertedPredicate } from "./evidence-clauses";
 import { assessCrmIdentity, hasConsistentCrm, normalizePedagogyText } from "./pedagogy-crm";
+import { evaluateIcpEvidence, icpEvidenceFactIds } from "./icp-evidence";
 import { scenarioOpening } from "./scenarios";
-import type { AssessmentEvidence, EvidenceRule, LevelEvidenceInput, LevelEvidenceResult } from "@/types/pedagogy";
+import type { AssessmentEvidence, EvidenceRule, IcpScenarioFacts, LevelEvidenceInput, LevelEvidenceResult, LevelOneIntents, PedagogyScenario } from "@/types/pedagogy";
 
 export function evaluateLevelEvidence(input: LevelEvidenceInput): LevelEvidenceResult {
   const previous = input.previousEvidence.filter((item) => item.ruleVersion === PEDAGOGY_RULE_VERSION);
   const replay = previous.some((item) => item.sourceTurnId === input.sourceTurnId);
+  if (isIcpInput(input)) return evaluateIcpLevel({ ...input, previousEvidence: previous }, replay);
   const violations = findViolations(input);
   const recognized = violations.length ? [] : matchRules(input, previous);
   const additions = replay ? [] : buildAdditions(input, previous, recognized, violations);
   const evidence = [...previous, ...additions];
   const missing = missingCriteria(input, evidence);
+  return buildResult(input, { evidence, additions, missing, violations,
+    reply: buildReply({ ...input, previousEvidence: previous }, recognized) });
+}
+type IcpLevelInput = LevelEvidenceInput & { intents: LevelOneIntents; scenario: PedagogyScenario & { icp: IcpScenarioFacts } };
+// Level 1 is judged from AI-classified intents against the manager's ICP; the lead's speech comes from the AI, not the rules.
+function isIcpInput(input: LevelEvidenceInput): input is IcpLevelInput {
+  return input.levelId === 1 && Boolean(input.scenario.icp) && Boolean(input.intents);
+}
+function evaluateIcpLevel(input: IcpLevelInput, replay: boolean): LevelEvidenceResult {
+  const result = evaluateIcpEvidence(input);
+  const newFacts = new Set(result.factIds);
+  const prefix = (id: string) => criterionId(input, id);
+  const observed = replay ? [] : result.observed.map((id) => evidenceFor(input, prefix(id), "observed", icpEvidenceFactIds(id, newFacts)));
+  const seen = new Set([...input.previousEvidence, ...observed].filter(isObserved).map((item) => item.criterionId));
+  const missing = result.requiredCriteria.map(prefix).filter((id) => !seen.has(id));
+  const additions = replay ? [] : [...observed, ...missing.map((id) => evidenceFor(input, id, "missing", [])),
+    ...result.violations.map((id) => evidenceFor(input, id, "violated", []))];
+  return buildResult(input, { evidence: [...input.previousEvidence, ...additions], additions, missing, violations: result.violations, reply: "" });
+}
+function buildResult(input: LevelEvidenceInput, parts: { evidence: AssessmentEvidence[]; additions: AssessmentEvidence[]; missing: string[]; violations: string[]; reply: string }): LevelEvidenceResult {
+  const { evidence, additions, missing, violations, reply } = parts;
   return { evidence, failureCodes: [...missing.map((id) => `missing:${id}`), ...violations.map((id) => `violated:${id}`)],
     revealedFactIds: [...new Set([...input.scenario.publicFactIds, ...evidence.filter(isObserved).flatMap((item) => item.factIds)])],
     claims: assessCrmIdentity({ ...input, previousEvidence: evidence }),
     newObserved: additions.filter(isObserved).length,
-    completed: input.levelId > 0 && missing.length === 0 && violations.length === 0,
-    reply: buildReply({ ...input, previousEvidence: previous }, recognized) };
+    completed: input.levelId > 0 && missing.length === 0 && violations.length === 0, reply };
 }
+// The legacy phrase rules know no red flags; only the intent-driven path can observe this criterion.
+const LEGACY_UNCHECKED_CRITERION = "n1.redflags-checked";
 function isObserved(item: AssessmentEvidence) { return item.kind === "observed"; }
 function criterionId(input: LevelEvidenceInput, id: string) { return `n${input.levelId}.${id}`; }
 function matchRules(input: LevelEvidenceInput, previous: AssessmentEvidence[]) {
@@ -54,7 +78,7 @@ function evidenceFor(input: LevelEvidenceInput, id: string, kind: AssessmentEvid
 }
 function missingCriteria(input: LevelEvidenceInput, evidence: AssessmentEvidence[]) {
   const observed = new Set(evidence.filter(isObserved).map((item) => item.criterionId));
-  const missing = PEDAGOGY_RUBRICS[input.levelId].criteria.map((id) => criterionId(input, id)).filter((id) => !observed.has(id));
+  const missing = PEDAGOGY_RUBRICS[input.levelId].criteria.map((id) => criterionId(input, id)).filter((id) => !observed.has(id) && id !== LEGACY_UNCHECKED_CRITERION);
   const crmCriterion = { 4: "n4.crm-consistent", 5: "n5.handoff-complete" }[input.levelId as 4 | 5];
   if (crmCriterion && !hasConsistentCrm(input) && !missing.includes(crmCriterion)) missing.push(crmCriterion);
   return missing;

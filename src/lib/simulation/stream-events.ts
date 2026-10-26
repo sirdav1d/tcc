@@ -9,10 +9,10 @@ type LeadReplyPartial = {
 
 export function createSseStream(run: (emit: SseEventEmitter) => Promise<void>) {
   const encoder = new TextEncoder();
+  let closed = false;
 
   return new ReadableStream<Uint8Array>({
     async start(controller) {
-      let closed = false;
       const close = () => {
         if (closed) return;
         closed = true;
@@ -32,6 +32,10 @@ export function createSseStream(run: (emit: SseEventEmitter) => Promise<void>) {
       } finally {
         close();
       }
+    },
+    // The client left: the run keeps going without writing to the cancelled stream.
+    cancel() {
+      closed = true;
     },
   });
 }

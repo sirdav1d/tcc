@@ -1,8 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { logisticsExample } from "./support/level-zero-examples";
+import { briefingText, logisticsExample } from "./support/level-zero-examples";
 import { buildLevelZeroMaterial } from "@/helpers/game/level-zero-examples";
 
 describe("level zero material from one generated case", () => {
+  it("keeps narrative evidence linked to every CRM field and retains the original case facts", () => {
+    const material = buildLevelZeroMaterial(logisticsExample);
+    expect(material).toHaveProperty("briefing");
+    const evidence = material.briefing.flat().flatMap((segment) => typeof segment === "string" ? [] : [segment.field]);
+    expect(evidence.sort()).toEqual(Object.keys(material.crmDraft).sort());
+    const story = briefingText(material.briefing);
+    for (const fact of Object.values(logisticsExample)) expect(story).toContain(fact);
+  });
+
+  it("normalizes legacy IT job titles consistently without changing the generated source", () => {
+    const example = { ...logisticsExample, contactRole: "TI Manager", approverRole: "IT Director" };
+    const material = buildLevelZeroMaterial(example);
+    expect(material.crmDraft.authority).toContain("gerente de TI");
+    expect(material.crmDraft.authority).toContain("diretor de TI");
+    expect(example.contactRole).toBe("TI Manager");
+    expect(example.approverRole).toBe("IT Director");
+  });
+
   it("uses the same buyer and need throughout CRM and assessment", () => {
     const material = buildLevelZeroMaterial(logisticsExample);
     expect(material.crmDraft.company).toContain(logisticsExample.company);
@@ -34,5 +52,17 @@ describe("level zero material from one generated case", () => {
       ["timing", "timing"], ["disc", "adapt"], ["handoff", "confirm"],
     ]);
     expect(material.methodologyCards.map(({ id }) => id)).toEqual(["budget", "authority", "need", "timing"]);
+  });
+
+  it("extracts concise CRM facts while retaining consequence, ownership and scheduling", () => {
+    const { crmDraft } = buildLevelZeroMaterial(logisticsExample);
+    expect(crmDraft.contactName).toBe(logisticsExample.contactName);
+    expect(crmDraft.authority).toContain(logisticsExample.contactRole);
+    expect(crmDraft.authority).toContain(logisticsExample.approverRole);
+    expect(crmDraft.pain).toContain(logisticsExample.pain);
+    expect(crmDraft.pain).toContain(logisticsExample.impact);
+    expect(crmDraft.nextStep).toContain(logisticsExample.contactName);
+    expect(crmDraft.nextStep).toContain(logisticsExample.approverRole);
+    expect(crmDraft.nextStep).toContain(logisticsExample.nextMeeting);
   });
 });

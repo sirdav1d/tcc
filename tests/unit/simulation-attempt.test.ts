@@ -15,7 +15,7 @@ import { buildJourney } from "./support/simulation";
 const rpc = vi.fn();
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/admin-client", () => ({ createAdminSupabaseClient: () => ({ rpc }) }));
-const view = { id: payload.sessionId, levelId: 1, phase: "simulation", status: "active", stateVersion: 0, crmVersion: 0, patience: 70, crm: { company: "", contactName: "", authority: "", pain: "", budget: "", timing: "", nextStep: "", scheduledAt: "", notes: "" }, messages: [], serverNow: "2026-09-07T00:00:00Z", activeElapsedMs: 0, clockPaused: false };
+const view = { id: payload.sessionId, levelId: 1, phase: "simulation", status: "active", stateVersion: 0, crmVersion: 0, crm: { company: "", contactName: "", authority: "", pain: "", budget: "", timing: "", nextStep: "", scheduledAt: "", notes: "" }, messages: [], serverNow: "2026-09-07T00:00:00Z", activeElapsedMs: 0, clockPaused: false, bossTimeLimitMs: 480_000, terminationReason: null, lead: null, observedCriteria: [] };
 beforeEach(() => rpc.mockReset());
 it("rejects authority and overrides in start, restart and CRM", () => {
   const start = { requestId: payload.requestId, expectedJourneyVersion: 0, phase: "simulation" };
@@ -30,9 +30,18 @@ it("refuses accidental hidden fields in a public projection", () => {
 it("resumes persisted state without writing or recreating a session", async () => {
   const { getActiveAttempt } = await import("@/lib/supabase/simulation-store");
   const actor = buildSdrActor({ demoMode: false }); actor.supabaseUserId = actor.user.id;
-  rpc.mockResolvedValue({ data: { ...view, patience: 31 }, error: null });
-  expect(await getActiveAttempt(actor)).toMatchObject({ id: payload.sessionId, patience: 31 });
+  rpc.mockResolvedValue({ data: { ...view, activeElapsedMs: 31_000 }, error: null });
+  expect(await getActiveAttempt(actor)).toMatchObject({ id: payload.sessionId, activeElapsedMs: 31_000 });
   expect(rpc).toHaveBeenCalledWith("get_active_simulation_attempt", { p_tenant_id: actor.tenant.id, p_user_id: actor.user.id });
+});
+it("reads the lead of the previous attempt on the same level through the service RPC", async () => {
+  const { getPreviousSimulationLead } = await import("@/lib/supabase/simulation-store");
+  const actor = buildSdrActor({ demoMode: false }); actor.supabaseUserId = actor.user.id;
+  rpc.mockResolvedValue({ data: { name: "Aline Barbosa", disc: "D" }, error: null });
+  expect(await getPreviousSimulationLead(actor, { levelId: 3, sessionId: payload.sessionId })).toEqual({ name: "Aline Barbosa", disc: "D" });
+  expect(rpc).toHaveBeenCalledWith("get_previous_simulation_lead", { p_tenant_id: actor.tenant.id, p_user_id: actor.user.id, p_level_id: 3, p_session_id: payload.sessionId });
+  rpc.mockResolvedValue({ data: null, error: null });
+  expect(await getPreviousSimulationLead(actor, { levelId: 3, sessionId: payload.sessionId })).toBeNull();
 });
 it("returns a stable conflict carrying only an authorized projection", async () => {
   const { startSimulationAttempt, SimulationStateConflict } = await import("@/lib/supabase/simulation-store");
@@ -52,7 +61,7 @@ it("actions derive identity from authentication and reject client identity field
   expect(await startSimulationAttemptAction({ ...input, tenantId: "foreign" })).toMatchObject({ ok: false });
   expect(rpc).not.toHaveBeenCalled();
   rpc.mockResolvedValue({ data: { attempt: view }, error: null });
-  expect(await startSimulationAttemptAction(input)).toMatchObject({ ok: true, attempt: { patience: 70 } });
+  expect(await startSimulationAttemptAction(input)).toMatchObject({ ok: true, attempt: { bossTimeLimitMs: 480_000 } });
   expect(rpc).toHaveBeenCalledWith("start_simulation_attempt", expect.objectContaining({ p_user_id: actor.user.id, p_tenant_id: actor.tenant.id }));
   expect(syncSimulationClockSchema.safeParse({ sessionId: payload.sessionId, clientNow: Date.now() }).success).toBe(false);
   const synchronizedJourney = buildJourney({ currentLevel: 5, phase: "simulation", recoveryWinsNeeded: 2 });

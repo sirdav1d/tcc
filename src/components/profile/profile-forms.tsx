@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useTransition, type ComponentProps, type FormEvent } from "react";
+import { useId, useState, useTransition, type ComponentProps, type FormEvent } from "react";
 import { updateProfileNameAction, updateProfilePasswordAction } from "@/actions/profile";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
+import { PASSWORD_MAX_LENGTH } from "@/constants/auth";
 
 type ProfileFormsProps = {
   demoMode: boolean;
@@ -15,7 +17,7 @@ type ProfileFormsProps = {
 
 export function ProfileForms(props: ProfileFormsProps) {
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid flex-1 gap-4 lg:grid-cols-2">
       <PersonalDataForm {...props} />
       <PasswordForm demoMode={props.demoMode} />
     </div>
@@ -52,10 +54,10 @@ function PersonalDataForm({ demoMode, email, fullName }: ProfileFormsProps) {
           </label>
           <label className="grid gap-1.5 text-xs font-medium text-muted-foreground">
             E-mail
-            <Input aria-readonly readOnly value={email} />
+            <Input aria-readonly disabled readOnly value={email} />
           </label>
           <FormStatus status={status} />
-          <Button className="justify-self-start" disabled={pending} type="submit">
+          <Button className="justify-self-end" disabled={pending} type="submit">
             {pending ? "Salvando" : "Salvar nome"}
           </Button>
         </form>
@@ -99,7 +101,7 @@ function PasswordForm({ demoMode }: { demoMode: boolean }) {
           <PasswordField autoComplete="new-password" label="Nova senha" name="password" minLength={8} />
           <PasswordField autoComplete="new-password" label="Confirmar nova senha" name="confirmation" minLength={8} />
           <FormStatus status={status} loginRecovery={Boolean(status?.error)} />
-          <Button className="justify-self-start" disabled={pending} type="submit">
+          <Button className="justify-self-end" disabled={pending} type="submit">
             {pending ? "Alterando" : "Alterar senha"}
           </Button>
         </form>
@@ -109,11 +111,12 @@ function PasswordForm({ demoMode }: { demoMode: boolean }) {
 }
 
 function PasswordField({ label, ...props }: { label: string } & ComponentProps<typeof Input>) {
+  const id = useId();
   return (
-    <label className="grid gap-1.5 text-xs font-medium text-muted-foreground">
-      {label}
-      <Input maxLength={128} required type="password" {...props} />
-    </label>
+    <div className="grid gap-1.5">
+      <label htmlFor={id} className="text-xs font-medium text-muted-foreground">{label}</label>
+      <PasswordInput maxLength={PASSWORD_MAX_LENGTH} required {...props} id={id} />
+    </div>
   );
 }
 

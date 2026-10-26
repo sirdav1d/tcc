@@ -3,9 +3,6 @@ import type { DiSCProfile, GameLevelId, LeadPersona } from "@/types/domain";
 type Mood = LeadPersona["mood"];
 
 type PersonaBlueprint = {
-  name: string;
-  role: string;
-  disc: DiSCProfile;
   defaultMood: Mood;
   regularConstraints: string[];
   bossConstraints: string[];
@@ -15,9 +12,6 @@ export const MOODS: Mood[] = ["curioso", "evasivo", "hostil", "analitico", "apre
 
 export const PERSONAS = {
   0: {
-    name: "Maya",
-    role: "Mentora de fundamentos",
-    disc: "S",
     defaultMood: "curioso",
     regularConstraints: [
       "Precisa que o SDR aprenda CRM, DiSC e framework antes de vender.",
@@ -26,13 +20,10 @@ export const PERSONAS = {
     bossConstraints: ["Nível 0 não possui boss fight."],
   },
   1: {
-    name: "Helena Duarte",
-    role: "Diretora comercial",
-    disc: "I",
     defaultMood: "curioso",
     regularConstraints: [
       "Parece aderente ao ICP, mas espera perguntas objetivas de triagem.",
-      "Gosta de conversa fluida, mas perde paciência com pitch prematuro.",
+      "Reage mal a pitch prematuro.",
     ],
     bossConstraints: [
       "Empresa fora do segmento-alvo apesar do cargo alto.",
@@ -42,9 +33,6 @@ export const PERSONAS = {
     ],
   },
   2: {
-    name: "Rafael Campos",
-    role: "Head de operacoes",
-    disc: "C",
     defaultMood: "analitico",
     regularConstraints: [
       "Responde melhor a perguntas de impacto, causa e consequência.",
@@ -52,15 +40,12 @@ export const PERSONAS = {
     ],
     bossConstraints: [
       "Só compartilha métricas após o SDR formular pergunta de segunda camada.",
-      "Encerrará se receber pergunta genérica de descoberta.",
+      "Responde de forma evasiva a perguntas genéricas de descoberta.",
       "Exige evidência de entendimento antes de detalhar impacto financeiro.",
       "Tenta desviar para especificações técnicas quando a dor não é investigada.",
     ],
   },
   3: {
-    name: "Bruno Valenca",
-    role: "Comprador senior",
-    disc: "D",
     defaultMood: "hostil",
     regularConstraints: [
       "Pressiona preço para testar maturidade do SDR.",
@@ -74,12 +59,9 @@ export const PERSONAS = {
     ],
   },
   4: {
-    name: "Lia Monteiro",
-    role: "Gerente influente",
-    disc: "I",
     defaultMood: "evasivo",
     regularConstraints: [
-      "É simpática, mas mistura fatos com suposições sobre autoridade.",
+      "Mistura fatos com suposições sobre autoridade.",
       "Espera que o SDR preencha CRM enquanto conduz a conversa.",
     ],
     bossConstraints: [
@@ -90,9 +72,6 @@ export const PERSONAS = {
     ],
   },
   5: {
-    name: "Marcos Ito",
-    role: "COO em janela crítica",
-    disc: "D",
     defaultMood: "apressado",
     regularConstraints: [
       "Tem pouco tempo e quer um próximo passo concreto.",
@@ -107,11 +86,87 @@ export const PERSONAS = {
   },
 } as const satisfies Record<GameLevelId, PersonaBlueprint>;
 
+type LeadGender = "female" | "male";
+
+type LeadRole = {
+  title: string;
+  gender: LeadGender;
+  canApprove: boolean;
+};
+
+export const LEAD_WITHOUT_APPROVER_LEVEL: GameLevelId = 4;
+
+export const LEAD_ROLES: ReadonlyArray<LeadRole> = [
+  { title: "Diretor comercial", gender: "male", canApprove: true },
+  { title: "Gerente de operações", gender: "male", canApprove: false },
+  { title: "Head de vendas", gender: "male", canApprove: false },
+  { title: "Coordenador de treinamento", gender: "male", canApprove: false },
+  { title: "Diretora financeira", gender: "female", canApprove: true },
+  { title: "Gerente comercial", gender: "female", canApprove: false },
+  { title: "Head de pessoas", gender: "female", canApprove: false },
+  { title: "Coordenadora de vendas", gender: "female", canApprove: false },
+];
+
+export const LEAD_FIRST_NAMES: Record<LeadGender, readonly string[]> = {
+  female: [
+    "Aline",
+    "Bianca",
+    "Carolina",
+    "Débora",
+    "Fernanda",
+    "Gabriela",
+    "Helena",
+    "Isabela",
+    "Juliana",
+    "Renata",
+  ],
+  male: [
+    "André",
+    "Bruno",
+    "Caio",
+    "Eduardo",
+    "Felipe",
+    "Gustavo",
+    "Henrique",
+    "Marcelo",
+    "Rodrigo",
+    "Thiago",
+  ],
+};
+
+export const LEAD_SURNAMES: readonly string[] = [
+  "Barbosa",
+  "Cardoso",
+  "Duarte",
+  "Ferreira",
+  "Monteiro",
+  "Moreira",
+  "Nogueira",
+  "Ribeiro",
+  "Teixeira",
+  "Vieira",
+];
+
+export const LEAD_COMPANY_NAMES: readonly string[] = [
+  "Alvorada Tecnologia",
+  "Grupo Horizonte",
+  "Atlas Educação",
+  "Vértice Serviços",
+  "Nexo Comércio",
+  "Prisma Saúde",
+  "Rota Logística",
+  "Faro Engenharia",
+  "Cobalto Digital",
+  "Lume Varejo",
+];
+
+export const LEAD_DISC_PROFILES: readonly DiSCProfile[] = ["D", "I", "S", "C"];
+
 export const DISC_DIRECTIVES: Record<DiSCProfile, string> = {
-  D: "Seja direto, competitivo e impaciente com respostas vagas.",
+  D: "Vá direto ao ponto, mostre competitividade e cobre objetividade diante de respostas vagas.",
   I: "Valorize relação e fluidez, mas esconda riscos quando o SDR não qualifica.",
-  S: "Seja colaborativo, didático e resistente à pressão artificial.",
-  C: "Seja analítico, preciso e pouco tolerante a perguntas genéricas.",
+  S: "Priorize colaboração, explique com calma e resista à pressão artificial.",
+  C: "Priorize análise e precisão, com pouca tolerância a perguntas genéricas.",
 };
 
 export const MOOD_DIRECTIVES: Record<Mood, string> = {

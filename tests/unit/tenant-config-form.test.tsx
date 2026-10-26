@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { TenantConfigForm } from "@/components/admin/tenant-config-form";
+// Preload the next/dynamic chunk so the first reply does not keep the send transition pending.
+import "@/components/ai-elements/message";
 import { EMPTY_TENANT_CONFIG_DRAFT } from "@/constants/tenant-config";
 import { tenantConfigPayload } from "./support/tenant-config";
 import { demoTenantConfig } from "@/constants/demo";
@@ -8,6 +10,7 @@ import { demoTenantConfig } from "@/constants/demo";
 const mocks = vi.hoisted(() => ({ turn: vi.fn(), save: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 vi.mock("@/actions/onboarding", () => ({
+  clearTenantConfigAction: vi.fn(),
   continueTenantConfigAction: mocks.turn, saveTenantConfigDraftAction: mocks.save,
 }));
 vi.mock("canvas-confetti", async () => (await import("./support/level-zero-ui")).createConfettiMock());
@@ -44,6 +47,71 @@ async function waitForComposerReady(input: HTMLTextAreaElement) {
 }
 
 describe("conversational configuration", () => {
+  it("shows saved context as a persistent briefing and applies edits only after saving", async () => {
+    const { input, send, save } = renderForm(draft);
+    const briefing = screen.getByRole("region", { name: "Briefing da empresa" });
+    const originalNarrative = briefing.textContent;
+    const summary = screen.getByRole("region", { name: "Resumo" });
+    expect(briefing.closest('[role="log"]')).toBeNull();
+    expect(briefing.textContent).toContain(draft.market);
+    expect(briefing.textContent).toContain(draft.idealCustomerProfile);
+    expect(mocks.turn).not.toHaveBeenCalled();
+    expect(save.disabled).toBe(true);
+
+    const updatedDraft = { ...draft, averageTicket: 12000 };
+    mocks.turn.mockResolvedValue({ ...turn, draft: updatedDraft });
+    await sendComposerMessage(input, send, "O valor médio agora é 12000 reais.");
+    expect(screen.getByRole("region", { name: "Briefing da empresa" })).toBe(briefing);
+    expect(briefing.textContent).toBe(originalNarrative);
+    expect(summary.textContent).toContain("12.000,00");
+    expect(screen.getByText("O valor médio agora é 12000 reais.")).toBeTruthy();
+    expect(mocks.turn).toHaveBeenCalledWith(expect.objectContaining({ confirmedDraft: draft }));
+    expect(mocks.save).not.toHaveBeenCalled();
+
+    fireEvent.click(save);
+    await waitFor(() => expect(briefing.textContent).toContain("12.000,00"));
+    expect(mocks.save).toHaveBeenCalledWith(updatedDraft);
+    expect(mocks.turn).toHaveBeenCalledTimes(1);
+  });
+
+  it("marks the ICP criteria summary item pending when null and complete when filled", () => {
+    const { unmount } = render(<TenantConfigForm initialDraft={{ ...draft, icpCriteria: null }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Resumo" }));
+    let summary = screen.getByRole("region", { name: "Resumo" });
+    expect(within(summary).getByRole("img", { name: "Pendente: Critérios do ICP" })).toBeTruthy();
+    unmount();
+    render(<TenantConfigForm initialDraft={draft} />);
+    fireEvent.click(screen.getByRole("button", { name: "Resumo" }));
+    summary = screen.getByRole("region", { name: "Resumo" });
+    expect(within(summary).getByRole("img", { name: "Preenchido: Critérios do ICP" })).toBeTruthy();
+  });
+
+  it("keeps the saved briefing and the correction available when sending fails", async () => {
+    mocks.turn.mockResolvedValue({ ok: false, error: "Falha temporária." });
+    const { input, send } = renderForm(draft);
+    const originalNarrative = screen.getByRole("region", { name: "Briefing da empresa" }).textContent;
+    fireEvent.change(input, { target: { value: "O valor médio agora é 12000 reais." } });
+    fireEvent.click(send);
+    await screen.findByRole("alert");
+    expect(screen.getByRole("region", { name: "Briefing da empresa" }).textContent).toBe(originalNarrative);
+    expect(input.value).toBe("O valor médio agora é 12000 reais.");
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
+  it("replaces the introduction with conversation history and updates read-only field completion", async () => {
+    const { input, send } = renderForm();
+    expect(screen.getByRole("heading", { level: 3 })).toBeTruthy();
+    const summary = screen.getByRole("region", { name: "Resumo" });
+    expect(within(summary).queryByRole("textbox")).toBeNull();
+    expect(within(summary).getAllByRole("img", { name: /^Pendente:/ })).toHaveLength(7);
+    await sendComposerMessage(input, send, "Software de logística.");
+    expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
+    expect(within(summary).queryAllByRole("img", { name: /^Pendente:/ })).toHaveLength(0);
+    expect(within(summary).getAllByRole("img", { name: /^Preenchido:/ })).toHaveLength(7);
+    expect(screen.getByText("Software de logística.")).toBeTruthy();
+    expect(mocks.save).not.toHaveBeenCalled();
+  });
+
   it("celebrates only confirmed persistence, offers the training route and restores focus when dismissed", async () => {
     let finish!: () => void;
     mocks.save.mockImplementation(() => new Promise((resolve) => {
@@ -57,7 +125,7 @@ describe("conversational configuration", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     await act(async () => finish());
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByRole("link").getAttribute("href")).toBe("/sdr");
+    expect(within(dialog).getByRole("link").getAttribute("href")).toBe("/simulador");
     expect(mocks.save).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(dialog, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
@@ -114,7 +182,7 @@ describe("conversational configuration", () => {
     expect(mocks.turn).toHaveBeenCalledTimes(1);
   });
 
-  it("preserves the answer and summary when quota denies generation and exposes personal usage", async () => {
+  it("preserves the answer and summary when generation is denied", async () => {
     mocks.turn.mockResolvedValue({
       ok: false,
       error: "Cota bloqueada",
@@ -130,11 +198,7 @@ describe("conversational configuration", () => {
     const { input, send } = renderForm(draft);
     fireEvent.change(input, { target: { value: "Corrigir o valor médio." } });
     fireEvent.click(send);
-    const link = await screen.findByRole("link", { name: /consumo/ });
-    expect(link.getAttribute("href")).toBe("/perfil");
-    expect(screen.getByTestId("ai-quota-used").textContent).toBe("321");
-    expect(screen.getByTestId("ai-quota-limit").textContent).toBe("0");
-    expect(screen.getByTestId("ai-quota-renews-at").textContent).toMatch(/01\/10\/2026.*00:00/);
+    expect((await screen.findByRole("alert")).textContent).toContain("Cota bloqueada");
     expect(input.value).toBe("Corrigir o valor médio.");
     expect(mocks.save).not.toHaveBeenCalled();
   });

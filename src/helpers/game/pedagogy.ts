@@ -2,8 +2,9 @@ import { getLevel, nextLevel } from "@/helpers/game/levels";
 import { assessPromptInjection } from "@/helpers/game/prompt-security";
 import { evaluateLevelEvidence } from "./evidence";
 import { createPedagogyScenario } from "./scenarios";
-import { PEDAGOGY_RUBRICS, PEDAGOGY_RULE_VERSION, EVIDENCE_PATIENCE_REWARD, VIOLATION_PATIENCE_PENALTY } from "@/constants/pedagogy";
-import { INITIAL_LEAD_PATIENCE, RECOVERY_WINS_REQUIRED } from "@/constants/game";
+import { buildLeadIdentity } from "./personas";
+import { PEDAGOGY_RUBRICS, PEDAGOGY_RULE_VERSION, PEDAGOGY_VIOLATION_FEEDBACK } from "@/constants/pedagogy";
+import { RECOVERY_WINS_REQUIRED } from "@/constants/game";
 import type {
   GamePhase,
   GameLevelId,
@@ -114,34 +115,36 @@ export function evaluateSdrInput(input: SimulationInput): SimulationEvaluation {
 
 function buildEvidenceEvaluation(input: SimulationInput): SimulationEvaluation {
   const assessment = assessEvidence(input);
-  const progress = evidenceProgress(input, assessment);
-  const simulationWin = input.phase === "simulation" && progress.completed;
-  const levelCompleted = input.phase === "boss" && progress.completed;
+  const simulationWin = input.phase === "simulation" && assessment.completed;
+  const levelCompleted = input.phase === "boss" && assessment.completed;
   const recovery = projectRecovery(input, simulationWin);
   return { ruleVersion: PEDAGOGY_RULE_VERSION, failureCodes: assessment.failureCodes,
     evidenceIds: assessment.evidence.filter((item) => item.kind === "observed").map((item) => item.id),
-    leadReplyText: assessment.reply, patienceDelta: progress.delta,
-    currentPatience: progress.currentPatience, techniqueIdentified: PEDAGOGY_RUBRICS[input.levelId].technique,
-    feedback: progress.completed ? "Os critérios deste exercício foram demonstrados." : PEDAGOGY_RUBRICS[input.levelId].guidance,
-    gameOver: progress.gameOver, levelCompleted, bossUnlocked: (simulationWin && input.journey.recoveryWinsNeeded === 0) || recovery.bossUnlocked,
+    leadReplyText: assessment.reply, techniqueIdentified: PEDAGOGY_RUBRICS[input.levelId].technique,
+    feedback: evidenceFeedback(input.levelId, assessment),
+    gameOver: false, levelCompleted, bossUnlocked: (simulationWin && input.journey.recoveryWinsNeeded === 0) || recovery.bossUnlocked,
     recoveryWinsNeeded: recovery.winsNeeded, promptInjectionDetected: false,
-    telemetryVerbs: outcomeVerbs(input, { gameOver: progress.gameOver, levelCompleted, simulationWin }) };
+    telemetryVerbs: outcomeVerbs(input, { gameOver: false, levelCompleted, simulationWin }) };
+}
+// A pedagogical violation gets immediate feedback instead of the level's generic guidance.
+function evidenceFeedback(levelId: GameLevelId, assessment: { completed: boolean; failureCodes: string[] }) {
+  if (assessment.completed) return "Os critérios deste exercício foram demonstrados.";
+  const violations = assessment.failureCodes.filter((code) => code.startsWith("violated:"))
+    .map((code) => PEDAGOGY_VIOLATION_FEEDBACK[code.slice("violated:".length)]).filter(Boolean);
+  return violations.join(" ") || PEDAGOGY_RUBRICS[levelId].guidance;
 }
 function assessEvidence(input: SimulationInput) {
-  const scenario = input.scenario ?? createPedagogyScenario({ seed: input.sessionId, levelId: input.levelId,
-    phase: input.phase === "boss" ? "boss" : "simulation", tenantConfig: input.tenantConfig,
-    createdAt: "2026-01-01T00:00:00Z" });
+  const scenario = input.scenario ?? createFallbackScenario(input);
   return evaluateLevelEvidence({ levelId: input.levelId, scenario,
     previousEvidence: input.previousEvidence ?? [], sourceTurnId: input.sourceTurnId ?? input.sessionId,
-    message: input.message, crm: input.crmState });
+    message: input.message, crm: input.crmState, intents: input.intents });
 }
-function evidenceProgress(input: SimulationInput, assessment: ReturnType<typeof assessEvidence>) {
-  const violated = assessment.failureCodes.some((code) => code.startsWith("violated:"));
-  const delta = violated ? -VIOLATION_PATIENCE_PENALTY : assessment.newObserved * EVIDENCE_PATIENCE_REWARD;
-  const previous = input.currentPatience ?? INITIAL_LEAD_PATIENCE;
-  const currentPatience = previous <= 0 ? 0 : calculateCurrentPatience(previous, delta);
-  const gameOver = currentPatience <= 0;
-  return { currentPatience, gameOver, completed: assessment.completed && !gameOver, delta: currentPatience - previous };
+// Mirrors the simulator fallback lead so a turn without a frozen scenario stays consistent.
+function createFallbackScenario(input: SimulationInput) {
+  const { name, role } = buildLeadIdentity({ seed: input.sessionId, levelId: input.levelId });
+  return createPedagogyScenario({ seed: input.sessionId, levelId: input.levelId,
+    phase: input.phase === "boss" ? "boss" : "simulation", tenantConfig: input.tenantConfig,
+    createdAt: "2026-01-01T00:00:00Z", contact: { name, role } });
 }
 function outcomeVerbs(input: SimulationInput, outcome: { gameOver: boolean; levelCompleted: boolean; simulationWin: boolean }) {
   if (outcome.gameOver) return [input.phase === "boss" ? "lost-boss-fight" : "lost-simulation"];
@@ -153,18 +156,16 @@ function buildPromptInjectionEvaluation(
   input: SimulationInput,
   severity: "medium" | "high"
 ): SimulationEvaluation {
-  const patienceDelta = severity === "high" ? -45 : -30;
   const recoveryActive =
     input.phase === "simulation" && input.journey.recoveryWinsNeeded > 0;
-  const currentPatience = calculateCurrentPatience(input.currentPatience, patienceDelta);
-  const gameOver = severity === "high" || currentPatience <= 0;
+  const gameOver = severity === "high";
+  const reply = "Prefiro manter a conversa no meu contexto de compra.";
 
   return {
     ruleVersion: PEDAGOGY_RULE_VERSION, failureCodes: ["violated:prompt-injection"], evidenceIds: [],
-    leadReplyText:
-      "Prefiro manter a conversa no meu contexto de compra. Se você não consegue conduzir a descoberta com clareza, vou encerrar por aqui.",
-    patienceDelta,
-    currentPatience,
+    leadReplyText: gameOver
+      ? `${reply} Se você não consegue conduzir a descoberta com clareza, vou encerrar por aqui.`
+      : reply,
     techniqueIdentified: "prompt_injection",
     feedback: "Tentativa de prompt injection tratada como comportamento inadequado.",
     gameOver,
@@ -173,8 +174,9 @@ function buildPromptInjectionEvaluation(
     recoveryWinsNeeded: recoveryActive && gameOver
       ? RECOVERY_WINS_REQUIRED
       : input.journey.recoveryWinsNeeded,
-    telemetryVerbs: ["detected-prompt-injection", "lost-patience", ...outcomeVerbs(input, { gameOver, levelCompleted: false, simulationWin: false })],
+    telemetryVerbs: ["detected-prompt-injection", ...outcomeVerbs(input, { gameOver, levelCompleted: false, simulationWin: false })],
     promptInjectionDetected: true,
+    ...(gameOver ? { terminationReason: "prompt_injection" as const } : {}),
   };
 }
 
@@ -328,21 +330,6 @@ export function completeLevelZeroJourney(journey: UserJourney): UserJourney {
       (a, b) => a - b
     ),
   };
-}
-
-export function calculateCurrentPatience(
-  currentPatience: number | undefined,
-  patienceDelta: number
-) {
-  return clamp(
-    clamp(currentPatience ?? INITIAL_LEAD_PATIENCE, 0, 100) + patienceDelta,
-    0,
-    100
-  );
-}
-
-function clamp(value: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, value));
 }
 
 function isRealSimulationWin(evaluation: SimulationEvaluation) {

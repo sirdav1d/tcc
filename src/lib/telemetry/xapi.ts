@@ -5,10 +5,9 @@ import type { TelemetryRecord } from "@/types/domain";
 const allowedXapiVerbIds = [
   "evaluated-turn",
   "lost-boss-fight",
-  "retained-patience",
   "recorded-ai-usage",
   "detected-prompt-injection",
-  "lost-patience",
+  "time-expired",
   "answered-superficially",
   "applied-sales-technique",
   "lost-simulation",

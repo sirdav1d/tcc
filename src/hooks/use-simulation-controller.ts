@@ -71,7 +71,8 @@ export function useSimulationController(
           result.attempt.levelId !== result.journey.currentLevel ||
           result.attempt.phase !== result.journey.phase
         ) preserveDraft(crm.getDraft());
-        if (receiveAuthority(result.journey, result.attempt)) onJourneyChanged(result.journey);
+        // Keep terminal authority in the arena until its result is acknowledged.
+        if (receiveAuthority(result.journey, result.attempt) && result.attempt.status === "active") onJourneyChanged(result.journey);
       }
       else session.setFeedback("Não foi possível sincronizar a tentativa.");
     } catch { session.setFeedback("Falha de conexão ao sincronizar a tentativa."); }

@@ -1,0 +1,194 @@
+import { describe, expect, it } from "vitest";
+import { LEAD_COMPANY_NAMES, LEAD_FIRST_NAMES, LEAD_ROLES, LEAD_SURNAMES } from "@/constants/personas";
+import { demoTenantConfig } from "@/constants/demo";
+import { buildLeadIdentity, buildSimulationPersonaContext } from "@/helpers/game/personas";
+import { createPedagogyScenario } from "@/helpers/game/scenarios";
+import type { DiSCProfile, GameLevelId } from "@/types/domain";
+
+const SEED_COUNT = 200;
+const ALL_DISC: DiSCProfile[] = ["D", "I", "S", "C"];
+const seeds = Array.from({ length: SEED_COUNT }, (_, index) => `seed-${index}`);
+
+function drawAll(
+  levelId: GameLevelId,
+  exclude?: { name?: string | null; disc?: string | null },
+) {
+  return seeds.map((seed) => buildLeadIdentity({ seed, levelId, exclude }));
+}
+
+function firstNameOf(name: string) {
+  return name.split(" ")[0];
+}
+
+describe("buildLeadIdentity", () => {
+  it("returns the same lead for the same seed and level", () => {
+    for (const seed of seeds) {
+      expect(buildLeadIdentity({ seed, levelId: 2 })).toEqual(
+        buildLeadIdentity({ seed, levelId: 2 }),
+      );
+    }
+  });
+
+  it("composes a full name from the first name and surname lists", () => {
+    for (const lead of drawAll(1)) {
+      const [first, ...rest] = lead.name.split(" ");
+      const allFirstNames = [...LEAD_FIRST_NAMES.female, ...LEAD_FIRST_NAMES.male];
+
+      expect(allFirstNames).toContain(first);
+      expect(LEAD_SURNAMES).toContain(rest.join(" "));
+    }
+  });
+
+  it("never repeats the excluded first name or disc", () => {
+    const leads = drawAll(3, { name: "Aline Barbosa", disc: "D" });
+
+    for (const lead of leads) {
+      expect(firstNameOf(lead.name)).not.toBe("Aline");
+      expect(lead.disc).not.toBe("D");
+    }
+  });
+
+  it("matches the first name gender to the role gender", () => {
+    const genderByTitle = new Map(LEAD_ROLES.map((role) => [role.title, role.gender]));
+
+    for (const lead of drawAll(1)) {
+      const gender = genderByTitle.get(lead.role);
+
+      expect(gender).toBeDefined();
+      expect(LEAD_FIRST_NAMES[gender!]).toContain(firstNameOf(lead.name));
+    }
+  });
+
+  it("never draws an approver role on level 4", () => {
+    const approverTitles = new Set(
+      LEAD_ROLES.filter((role) => role.canApprove).map((role) => role.title),
+    );
+
+    for (const lead of drawAll(4)) {
+      expect(approverTitles.has(lead.role)).toBe(false);
+    }
+  });
+
+  it("still draws approver roles on the other levels", () => {
+    const approverTitles = new Set(
+      LEAD_ROLES.filter((role) => role.canApprove).map((role) => role.title),
+    );
+    const drawn = drawAll(1).filter((lead) => approverTitles.has(lead.role));
+
+    expect(drawn.length).toBeGreaterThan(0);
+  });
+
+  it("draws all four disc profiles across seeds", () => {
+    const profiles = new Set(drawAll(2).map((lead) => lead.disc));
+
+    expect([...profiles].sort()).toEqual([...ALL_DISC].sort());
+  });
+
+  it("draws the DiSC, hidden constraint and exercise variant independently of the role", () => {
+    const byRole = new Map<string, { discs: Set<string>; constraints: Set<string>; causes: Set<string> }>();
+
+    for (const seed of seeds) {
+      const lead = buildLeadIdentity({ seed, levelId: 1 });
+      const { persona } = buildSimulationPersonaContext({ seed, levelId: 1, phase: "boss", lead });
+      const scenario = createPedagogyScenario({
+        seed, levelId: 1, phase: "boss", tenantConfig: demoTenantConfig,
+        createdAt: "2026-09-07T12:00:00Z", contact: lead,
+      });
+      const drawn = byRole.get(lead.role) ?? { discs: new Set(), constraints: new Set(), causes: new Set() };
+
+      drawn.discs.add(lead.disc);
+      drawn.constraints.add(persona.hiddenConstraint ?? "");
+      drawn.causes.add(scenario.cause);
+      byRole.set(lead.role, drawn);
+    }
+
+    expect(byRole.size).toBe(LEAD_ROLES.length);
+    for (const drawn of byRole.values()) {
+      expect(drawn.discs.size).toBeGreaterThan(1);
+      expect(drawn.constraints.size).toBeGreaterThan(1);
+      expect(drawn.causes.size).toBe(2);
+    }
+  });
+
+  describe("ignores legacy or malformed exclusions", () => {
+    it("excludes only the first token of a legacy full name and a valid disc", () => {
+      const leads = drawAll(1, { name: "Helena Duarte", disc: "I" });
+      const firstNames = new Set(leads.map((lead) => firstNameOf(lead.name)));
+      const profiles = new Set(leads.map((lead) => lead.disc));
+
+      expect(firstNames.has("Helena")).toBe(false);
+      expect(firstNames.has("Duarte")).toBe(false);
+      expect(firstNames.has("Aline")).toBe(true);
+      expect(profiles.has("I")).toBe(false);
+      expect([...profiles].sort()).toEqual(["C", "D", "S"]);
+      expect(leads.some((lead) => lead.name.endsWith("Duarte"))).toBe(true);
+    });
+
+    it("excludes a first name without surname and ignores an unknown disc", () => {
+      const leads = drawAll(1, { name: "Bruno", disc: "X" });
+      const firstNames = new Set(leads.map((lead) => firstNameOf(lead.name)));
+      const profiles = new Set(leads.map((lead) => lead.disc));
+
+      expect(firstNames.has("Bruno")).toBe(false);
+      expect(firstNames.has("André")).toBe(true);
+      expect([...profiles].sort()).toEqual([...ALL_DISC].sort());
+    });
+
+    it("does not fail on empty or null values and excludes nothing", () => {
+      expect(drawAll(1, { name: "", disc: null })).toEqual(drawAll(1));
+      expect(drawAll(1, { name: null, disc: undefined })).toEqual(drawAll(1));
+      expect(drawAll(1, {})).toEqual(drawAll(1));
+    });
+  });
+});
+
+describe("Level 1 ICP scenario", () => {
+  const criteria = { segments: ["B2B" as const], size: { label: "pessoas em vendas", minimum: 10 }, redFlags: ["x y"] };
+  const icpSeeds = Array.from({ length: 50 }, (_, index) => `icp-${index}`);
+  const build = (seed: string, phase: "simulation" | "boss", icpCriteria: typeof criteria | { segments: ("B2B" | "B2C")[]; size: null; redFlags: string[] } | null, levelId: GameLevelId = 1) =>
+    createPedagogyScenario({
+      seed, levelId, phase, tenantConfig: { ...demoTenantConfig, icpCriteria },
+      createdAt: "2026-09-07T12:00:00Z", contact: { name: "Ana Souza", role: "Gerente" },
+    });
+
+  it("makes the simulation lead meet every criterion", () => {
+    for (const seed of icpSeeds) {
+      const icp = build(seed, "simulation", criteria).icp!;
+      expect(icp.failing).toBeNull();
+      expect(icp.segment).toBe("B2B");
+      expect(icp.size).toBeGreaterThanOrEqual(11);
+      expect(icp.size).toBeLessThanOrEqual(20);
+    }
+  });
+
+  it("makes the challenge lead fail exactly one criterion, covering all of them", () => {
+    const seen = new Set<string | null>();
+    for (const seed of icpSeeds) {
+      const icp = build(seed, "boss", criteria).icp!;
+      seen.add(icp.failing);
+      expect(["segment", "size", "redFlag:0"]).toContain(icp.failing);
+      if (icp.failing === "segment") expect(icp.segment).toBe("B2C");
+      if (icp.failing === "size") expect(icp.size).toBe(5);
+    }
+    expect(seen.size).toBe(3);
+  });
+
+  it("has nothing to fail when the manager set no restrictive criteria", () => {
+    for (const seed of icpSeeds) {
+      const icp = build(seed, "boss", { segments: ["B2B", "B2C"], size: null, redFlags: [] }).icp!;
+      expect(icp.failing).toBeNull();
+      expect(icp.size).toBeNull();
+    }
+  });
+
+  it("is deterministic and names the company only at Level 1 with criteria", () => {
+    for (const seed of icpSeeds) {
+      const first = build(seed, "boss", criteria);
+      expect(build(seed, "boss", criteria)).toEqual(first);
+      expect(LEAD_COMPANY_NAMES).toContain(first.identity.company.name);
+    }
+    expect(build("s", "boss", criteria, 2).identity.company.name).toBe("Empresa do exercício");
+    const without = build("s", "boss", null);
+    expect(without.icp).toBeUndefined();
+  });
+});

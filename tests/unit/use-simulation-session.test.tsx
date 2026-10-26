@@ -4,6 +4,10 @@ import { useSimulationSession } from "@/hooks/use-simulation-session";
 import { buildAttempt, buildTurnResult } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
 const journey=buildJourney({currentLevel:4,phase:"simulation"});
+it("does not fabricate feedback when reopening a terminal attempt", () => {
+ const { result } = renderHook(() => useSimulationSession(journey, buildAttempt({ status: "completed" })));
+ expect(result.current.feedback).toBe("");
+});
 it("hydrates exact persisted conversation and keeps request identity until confirmation",()=>{
  const attempt=buildAttempt({messages:[{id:"1",role:"assistant",content:"Pergunta anterior"}]});const {result}=renderHook(()=>useSimulationSession(journey,attempt));expect(result.current.messages).toEqual(attempt.messages);
  act(()=>result.current.setInput("Resposta"));let first!:ReturnType<typeof result.current.prepareRequest>;act(()=>{first=result.current.prepareRequest();result.current.showPending(first);});expect(result.current.prepareRequest()).toEqual(first);

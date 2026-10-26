@@ -27,6 +27,8 @@ function Arena({ ref, owner }: { ref: Ref<WorkspaceAuthorityHandle>; owner: Retu
   useImperativeHandle(ref, () => ({
     read: () => ({ journey: controller.session.journey, attempt: controller.session.attempt, draft: controller.crm.getDraft(), message: controller.session.input }),
     hydrate: controller.receiveAuthority,
+    prepareDeparture: controller.prepareDeparture,
+    isBusy: () => controller.pending,
   }));
   return null;
 }

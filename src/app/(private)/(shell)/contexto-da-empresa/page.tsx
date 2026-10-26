@@ -1,5 +1,6 @@
-import { PageHeading } from "@/components/layout/page-heading";
+import { OverviewHelp } from "@/components/admin/overview-help";
 import { TenantConfigForm } from "@/components/admin/tenant-config-form";
+import { PageHeading } from "@/components/layout/page-heading";
 import { COMPANY_CONTEXT_LABEL, COMPANY_CONTEXT_PATH } from "@/constants/tenant-config";
 import { createTenantConfigDraft } from "@/helpers/tenant-config/brief";
 import { requirePageActor } from "@/lib/auth/page-guard";
@@ -13,8 +14,8 @@ export default async function CompanyContextPage() {
   const config = await getTenantConfig(actor);
 
   return (
-    <main className="mx-auto w-full min-w-0 max-w-7xl space-y-6 px-4 py-8 lg:flex lg:h-[calc(100dvh-var(--header-height))] lg:flex-col lg:overflow-hidden">
-      <PageHeading eyebrow={actor.tenant.name} title={COMPANY_CONTEXT_LABEL} />
+    <main className="private-page lg:h-[calc(100dvh-var(--header-height))] lg:flex-none lg:overflow-hidden">
+      <PageHeading title={COMPANY_CONTEXT_LABEL} titleAccessory={<OverviewHelp label="Como configurar o contexto da empresa">Conte sobre a empresa na conversa. O assistente organiza as informações no resumo; revise e salve para orientar os treinos da equipe.</OverviewHelp>} />
       <TenantConfigForm initialDraft={createTenantConfigDraft(config)} />
     </main>
   );

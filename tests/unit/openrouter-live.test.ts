@@ -10,6 +10,7 @@ it.skipIf(process.env.RUN_OPENROUTER_LIVE !== "true")(
   async () => {
     expect(process.env.OPENROUTER_API_KEY).toBeTruthy();
     expect(process.env.OPENROUTER_MODEL?.endsWith(":free")).toBe(true);
+    vi.stubEnv("NVIDIA_API_KEY", "");
     vi.stubEnv("GROQ_API_KEY", "");
     vi.stubEnv("AI_LIVE_MODE", "true");
     const partials: string[] = [];
@@ -20,7 +21,6 @@ it.skipIf(process.env.RUN_OPENROUTER_LIVE !== "true")(
       sessionId: crypto.randomUUID(),
       levelId: 1,
       phase: "simulation",
-      currentPatience: 100,
       message: "Como funciona a operação comercial de vocês e quantos SDRs trabalham na equipe hoje?",
       journey: { ...createInitialJourney(demoUsers[1].id), currentLevel: 1, phase: "simulation" },
     }, {

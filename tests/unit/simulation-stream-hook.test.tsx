@@ -224,4 +224,4 @@ describe("useSimulationStream", () => {
   });
 });
 
-it("rejects a structurally invalid final event",async()=>{render(<StreamHarness response={streamedResponse(['event: final\ndata: {"evaluation":{"currentPatience":100}}\n\n'])}/>);fireEvent.click(screen.getByRole("button",{name:"Ler stream"}));await waitFor(()=>expect(screen.getByLabelText("terminal").textContent).toBe("error"));expect(screen.getByLabelText("eventos").textContent).not.toContain("final:");});
+it("rejects a structurally invalid final event",async()=>{render(<StreamHarness response={streamedResponse(['event: final\ndata: {"evaluation":{"feedback":"incompleto"}}\n\n'])}/>);fireEvent.click(screen.getByRole("button",{name:"Ler stream"}));await waitFor(()=>expect(screen.getByLabelText("terminal").textContent).toBe("error"));expect(screen.getByLabelText("eventos").textContent).not.toContain("final:");});

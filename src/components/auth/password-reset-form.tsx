@@ -13,8 +13,8 @@ import { AUTH_ROUTES, PASSWORD_MIN_LENGTH } from "@/constants/auth";
 import { useAuthSubmission } from "@/hooks/use-auth-submission";
 import type { AuthActionState } from "@/types/auth";
 
-export function PasswordResetForm() {
-  const [state, action, pending] = useActionState<AuthActionState, FormData>(previewPasswordResetAction, {});
+export function PasswordResetForm({ submitAction = previewPasswordResetAction }: { submitAction?: (state: AuthActionState, formData: FormData) => Promise<AuthActionState> }) {
+  const [state, action, pending] = useActionState<AuthActionState, FormData>(submitAction, {});
   const { formRef, onSubmit } = useAuthSubmission(state, pending);
   return <section className="auth-experience auth-form-enter">
     <h1 className="auth-title">Crie sua nova senha.</h1>

@@ -2,19 +2,36 @@
 
 ## Referência do projeto
 
-O contexto funcional, acadêmico e de produto está consolidado em
-`docs/briefing.md`. Este arquivo define os padrões de organização e as
-responsabilidades arquiteturais do código.
+A apresentação do produto, o setup e as decisões de banco estão em
+`README.md`; pendências de produto estão em `docs/backlog.md`. Este arquivo
+define os padrões de organização e as responsabilidades arquiteturais do
+código.
 
-A referência visual atual está em `docs/design.md`; tokens, componentes e
-adaptações do produto estão em `docs/design-system.md`. O nome do produto é
-**cernify**. Aelixa é somente a referência visual, não a marca.
+Tokens, componentes e adaptações visuais do produto estão em
+`docs/design-system.md`. O nome do produto é **cernify**. Aelixa é somente a
+referência visual, não a marca.
+
+## Avisos e feedback visual
+
+- Usar o `Alert` compartilhado de `src/components/ui/alert.tsx` para avisos.
+- Em avisos semânticos, aplicar a cor do estado somente ao ícone e à borda:
+  `success` para acerto e `destructive` para erro ou resposta a revisar.
+- Títulos e descrições devem manter cores neutras, inclusive em erros. Não
+  aplicar a cor semântica ao texto inteiro nem sobrescrevê-la nos consumidores.
+- Os avisos de resultado devem entrar com uma animação breve de opacidade e
+  deslocamento, respeitando `prefers-reduced-motion`. Esse padrão deve ficar
+  centralizado no próprio `Alert`.
 
 ## Runtime e dependências
 
 - Usar Node.js `24.18.1`, definido em `.nvmrc`, com npm `11.16.0`.
 - Executar `nvm use` antes de instalar dependências ou validar o projeto.
 - Manter versões exatas em `package.json` e preservar o `package-lock.json`.
+- Componentes de registries do shadcn, como `@magicui` e `@react-bits`, podem
+  instalar dependências com ranges próprios e rebaixar versões já fixadas.
+  Depois de todo `shadcn add`, revisar o diff de `package.json` e
+  `package-lock.json`, restaurar versões exatas e manter a versão atual da
+  dependência, ajustando o componente quando ele depender de uma linha antiga.
 - Atualizar dependências como uma matriz compatível, validando tipos, lint,
   testes unitários, build, árvore de peers e `npm audit`.
 - Manter `@types/node` na linha 24 para corresponder ao runtime.
@@ -26,9 +43,6 @@ adaptações do produto estão em `docs/design-system.md`. O nome do produto é
   Next.js não resolver versões transitivas seguras desses pacotes.
 - Preservar o override de `katex` enquanto Streamdown e Mermaid não resolverem
   uma versão transitiva segura desse pacote.
-- Preservar o alias fixado de `braces` e o override `$braces` enquanto não
-  houver correção oficial para CVE-2026-93687. A substituição deve continuar
-  passando pelos testes de segurança e compatibilidade em `tests/unit/`.
 - Não usar Node.js 20 neste projeto.
 
 ## Estrutura de pastas
@@ -101,7 +115,7 @@ layout.
 ### Layout privado
 
 `src/app/(private)/layout.tsx` é responsável pelo shell autenticado da
-aplicação, como dashboard, configurações e experiência do SDR. Esse limite
+aplicação, como dashboard, contexto da empresa, vendedores, perfil e simulador. Esse limite
 deve validar a sessão antes de renderizar conteúdo privado e aplicar a
 navegação compartilhada da área autenticada.
 
@@ -207,8 +221,10 @@ projeto e não devem ser copiados ou versionados.
 ## Gates de qualidade do Fallow
 
 O Fallow CLI está instalado como dependência de desenvolvimento na versão
-`2.102.0`. Não existe configuração Fallow local neste projeto; portanto, os
-gates abaixo refletem os defaults zero-config dessa versão.
+`3.35.0`. Não existe configuração Fallow local neste projeto. Os gates abaixo
+foram levantados a partir dos defaults zero-config da versão `2.102.0` e ainda
+precisam ser revisados para a linha 3, que também reporta regras de CSS,
+supressões adicionadas e dependências de desenvolvimento usadas em produção.
 
 Esses gates são critérios permanentes de implementação e revisão. Não é
 necessário executar o Fallow a cada tarefa: devemos escrever o código mirando
@@ -427,7 +443,7 @@ Como regra de desenvolvimento, toda mudança deve:
 
 ## Boas práticas obrigatórias de Next.js
 
-O projeto usa Next.js `16.3.8` com App Router. Toda implementação deve seguir
+O projeto usa Next.js `16.4.3` com App Router. Toda implementação deve seguir
 estes gates arquiteturais:
 
 ### Server e Client Components
@@ -506,7 +522,7 @@ estes gates arquiteturais:
 
 <!-- BEGIN:nextjs-agent-rules -->
 
-# This is NOT the Next.js you know
+## This is NOT the Next.js you know
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` (resolved from this file's directory; in monorepos the `next` package may not be visible from the repo root) before writing any code. Heed deprecation notices.
 

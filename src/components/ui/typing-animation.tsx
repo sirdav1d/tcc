@@ -93,7 +93,8 @@ function TypingAnimationContent({
   const [currentCharIndex, setCurrentCharIndex] = useState(0)
   const [phase, setPhase] = useState<"typing" | "pause" | "deleting">("typing")
   const elementRef = useRef<HTMLElement | null>(null)
-  const isInView = useInView(elementRef as RefObject<Element>, {
+  const inactiveRef = useRef<HTMLElement | null>(null)
+  const isInView = useInView((startOnView ? elementRef : inactiveRef) as RefObject<Element>, {
     amount: 0.3,
     once: true,
   })

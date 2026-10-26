@@ -1,7 +1,8 @@
 import { evaluateSdrInput } from "@/helpers/game/pedagogy";
 import { normalizeSimulationFeedback } from "@/helpers/ai/simulation-feedback";
-import { buildSimulationPersonaContext } from "@/helpers/game/personas";
+import { buildLeadIdentity, buildSimulationPersonaContext } from "@/helpers/game/personas";
 import { getLiveAiModels, hasLiveAiCredentials } from "@/lib/ai/model";
+import { generateLevelOneReply } from "@/lib/ai/level-one";
 import { generateSimulationAttempt } from "@/lib/ai/simulation-attempt";
 import { AiUsageError } from "@/lib/ai/usage-error";
 import type { CurrentActor } from "@/types/auth";
@@ -11,6 +12,9 @@ import type { SimulationEvaluation, SimulationInput } from "@/types/domain";
 type SimulationStreamOptions = {
   preadmitted?: AiTurnAdmission;
   admitFallback?: (model: string) => Promise<AiTurnAdmission>;
+  admitReply?: (model: string) => Promise<AiTurnAdmission>;
+  // Facts revealed up to and including this turn; the Level 1 reply may only state these.
+  revealedFactIds?: string[];
   deterministicEvaluation?: SimulationEvaluation;
   actor?: CurrentActor;
   onPartial?: (partial: { leadReplyText?: string }) => void | Promise<void>;
@@ -23,26 +27,44 @@ export async function simulateLeadResponse(
   options: SimulationStreamOptions = {}
 ): Promise<SimulationEvaluation> {
   throwIfAborted(options.abortSignal);
+  assertOpenAiPhase(input);
+  const deterministic = options.deterministicEvaluation ?? evaluateSdrInput(input);
+  const personaContext = options.personaContext ?? defaultPersonaContext(input);
+  if (input.levelId === 1 && !deterministic.promptInjectionDetected) {
+    return simulateLevelOneResponse(input, deterministic, personaContext, options);
+  }
+  if (usesDeterministicEngine(input, deterministic)) {
+    return deterministicFallback(deterministic);
+  }
+  return simulateWithLiveModels(input, deterministic, personaContext, options);
+}
+
+function assertOpenAiPhase(input: SimulationInput) {
   if (input.phase === "briefing" || input.phase === "warmup") {
     throw new Error("Esta fase utiliza atividades guiadas, sem IA aberta.");
   }
-  const deterministic = options.deterministicEvaluation ?? evaluateSdrInput(input);
+}
+
+function usesDeterministicEngine(input: SimulationInput, deterministic: SimulationEvaluation) {
+  return deterministic.promptInjectionDetected || input.levelId === 0 || !shouldUseLiveAi();
+}
+
+function defaultPersonaContext(input: SimulationInput) {
+  return buildSimulationPersonaContext({
+    seed: input.sessionId,
+    levelId: input.levelId,
+    phase: input.phase,
+    lead: buildLeadIdentity({ seed: input.sessionId, levelId: input.levelId }),
+  });
+}
+
+async function simulateWithLiveModels(
+  input: SimulationInput,
+  deterministic: SimulationEvaluation,
+  personaContext: SimulationPersonaContext,
+  options: SimulationStreamOptions
+): Promise<SimulationEvaluation> {
   const failedModels: string[] = [];
-  const personaContext =
-    options.personaContext ??
-    buildSimulationPersonaContext({
-      tenantId: input.tenant.id,
-      userId: input.user.id,
-      sessionId: input.sessionId,
-      levelId: input.levelId,
-      phase: input.phase,
-      journey: input.journey,
-    });
-
-  if (deterministic.promptInjectionDetected || input.levelId === 0 || !shouldUseLiveAi()) {
-    return deterministicFallback(deterministic);
-  }
-
   for (const [index, candidate] of getLiveAiModels().entries()) {
     try {
       const preadmitted = index === 0 ? options.preadmitted : await options.admitFallback?.(candidate.name);
@@ -71,6 +93,33 @@ export async function simulateLeadResponse(
     aiFallbackReason: "live-ai-provider-or-schema-error",
     aiFailureModels: failedModels,
   });
+}
+
+// Level 1 has no deterministic fallback: without live AI or after every model fails, the turn rejects.
+async function simulateLevelOneResponse(
+  input: SimulationInput,
+  deterministic: SimulationEvaluation,
+  personaContext: SimulationPersonaContext,
+  options: SimulationStreamOptions
+): Promise<SimulationEvaluation> {
+  if (!shouldUseLiveAi() || !options.admitReply) throw new Error("Level one requires live AI");
+  const reply = await generateLevelOneReply(input, {
+    actor: options.actor, personaContext, revealedFactIds: options.revealedFactIds ?? [], admitReply: options.admitReply,
+    abortSignal: options.abortSignal, onPartial: options.onPartial,
+  });
+  return {
+    ...deterministic,
+    intents: input.intents,
+    modelUsed: reply.model,
+    leadReplyText: reply.leadReplyText,
+    promptTokens: reply.usage.promptTokens,
+    completionTokens: reply.usage.completionTokens,
+    totalTokens: reply.usage.promptTokens + reply.usage.completionTokens,
+    estimatedCostUsd: reply.usage.estimatedCostUsd ?? undefined,
+    ttfbMs: reply.usage.ttfbMs,
+    modelLatencyMs: reply.usage.durationMs,
+    usageAccounted: true,
+  };
 }
 
 function recordProviderFailure(error: unknown, signal: AbortSignal | undefined, failures: string[], model: string) {

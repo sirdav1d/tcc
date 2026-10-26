@@ -38,6 +38,7 @@ describe.skipIf(!enabled)("live model comparison (opt-in; consumes provider quot
   it.each(cases)("round $round / $label / $provider", async ({ round, scenario, provider }) => {
     expect(providers[provider].key, `${provider} key must be configured`).toBeTruthy();
     expect(providers[provider].model, `${provider} model must be explicit`).toBeTruthy();
+    vi.stubEnv("NVIDIA_API_KEY", "");
     vi.stubEnv("GROQ_API_KEY", provider === "groq" ? providers.groq.key! : "");
     vi.stubEnv("OPENROUTER_API_KEY", provider === "openrouter" ? providers.openrouter.key! : "");
     vi.stubEnv("AI_LIVE_MODE", "true");
@@ -69,8 +70,6 @@ describe.skipIf(!enabled)("live model comparison (opt-in; consumes provider quot
       expect(result.leadReplyText.length).toBeGreaterThan(0);
       expect(result.feedback.length).toBeGreaterThan(0);
       expect(result).toMatchObject({
-        patienceDelta: deterministic.patienceDelta,
-        currentPatience: deterministic.currentPatience,
         techniqueIdentified: deterministic.techniqueIdentified,
         gameOver: deterministic.gameOver,
         levelCompleted: deterministic.levelCompleted,

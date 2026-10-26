@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { icpCriteriaSchema } from "@/lib/validation/tenant-config";
 import {
   TENANT_CONFIG_MAX_CONVERSATION_LENGTH, TENANT_CONFIG_MAX_MESSAGES,
   TENANT_CONFIG_MAX_MESSAGE_LENGTH, TENANT_CONFIG_SUMMARY_FIELDS,
@@ -14,6 +15,7 @@ export const tenantConfigDraftSchema = z.strictObject({
   commonObjections: contextList.describe("Motivos para o cliente adiar ou desistir da compra, como preço acima do orçamento. Uma resposta sobre o que dificulta a compra preenche este campo, nunca productPainPoints."),
   averageTicket: z.number().finite().min(0).max(9_999_999_999.99).multipleOf(0.01).nullable(),
   decisionCriteria: contextList.describe("Aspectos que o cliente compara ou leva em conta para escolher o produto ou fornecedor, não os problemas resolvidos pelo produto."),
+  icpCriteria: icpCriteriaSchema.nullable().describe("Critérios estruturados do cliente ideal: segments (B2B para empresas, B2C para consumidores finais, ambos se atende os dois), size (porte mínimo mensurável com rótulo da unidade, como pessoas em vendas, e valor inteiro mínimo; null se o porte não importa) e redFlags (até 3 sinais que desqualificam o lead). Preencher só com o que o usuário afirmou."),
 });
 
 const deferredFieldsSchema = z.array(tenantConfigDraftSchema.keyof()).max(TENANT_CONFIG_SUMMARY_FIELDS.length)

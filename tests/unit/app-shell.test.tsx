@@ -17,7 +17,7 @@ describe("AppShell", () => {
     expect(screen.getByRole("link", { name: "Página inicial" }).getAttribute("href")).toBe("/");
     const destinations = within(screen.getByRole("navigation")).getAllByRole("link");
     expect(destinations.map((link) => link.getAttribute("href")).sort()).toEqual([
-      COMPANY_CONTEXT_PATH, "/dashboard", "/perfil", "/sdr",
+      COMPANY_CONTEXT_PATH, "/dashboard", "/perfil", "/simulador",
     ]);
     expect(destinations.find((link) => link.getAttribute("aria-current") === "page")?.getAttribute("href")).toBe("/dashboard");
     expect(screen.getByRole("button", { name: "Sair" })).toHaveProperty("type", "submit");
@@ -26,7 +26,7 @@ describe("AppShell", () => {
 
   it("updates only the current destination across private routes", () => {
     const { rerender } = render(<AppShell><main>Private content</main></AppShell>);
-    for (const pathname of ["/dashboard", COMPANY_CONTEXT_PATH, "/sdr", "/perfil"]) {
+    for (const pathname of ["/dashboard", COMPANY_CONTEXT_PATH, "/simulador", "/perfil"]) {
       usePathname.mockReturnValue(pathname);
       rerender(<AppShell><main>Private content</main></AppShell>);
       const current = within(screen.getByRole("navigation")).getAllByRole("link")

@@ -1,8 +1,4 @@
-import {
-  BOSS_PASSIVE_PATIENCE_INTERVAL_MS,
-  BOSS_PASSIVE_PATIENCE_LOSS,
-  MAX_SIMULATION_CLOCK_SNAPSHOT_AGE_MS,
-} from "@/constants/game";
+import { MAX_SIMULATION_CLOCK_SNAPSHOT_AGE_MS } from "@/constants/game";
 
 export function calculateInitialSnapshotAge(
   serverNow: string,
@@ -16,10 +12,8 @@ export function calculateInitialSnapshotAge(
   );
 }
 
-export function calculatePassiveLoss(activeElapsedMs: number): number {
-  if (!Number.isFinite(activeElapsedMs) || activeElapsedMs <= 0) return 0;
-  return (
-    Math.floor(activeElapsedMs / BOSS_PASSIVE_PATIENCE_INTERVAL_MS) *
-    BOSS_PASSIVE_PATIENCE_LOSS
-  );
+export function calculateRemainingMs(limitMs: number, activeElapsedMs: number): number {
+  const spentMs =
+    Number.isFinite(activeElapsedMs) && activeElapsedMs > 0 ? activeElapsedMs : 0;
+  return Math.max(0, limitMs - spentMs);
 }

@@ -11,23 +11,29 @@ afterEach(() => {
 });
 
 describe("page auth guards", () => {
+  it("returns the authenticated actor for the shared private layout", async () => {
+    const actor = buildAdminActor();
+    const setup = await mockPageGuard(actor);
+    await expect(setup.requirePrivateSession()).resolves.toBe(actor);
+    expect(setup.getCurrentActor).toHaveBeenCalledOnce();
+  });
+
   it("returns an authorized page actor", async () => {
     const actor = buildAdminActor();
     const setup = await mockPageGuard(actor);
 
     await expect(setup.requirePageActor("admin", "/dashboard")).resolves.toBe(actor);
-    expect(setup.getCurrentActor).toHaveBeenCalledWith("admin");
     expect(setup.assertActorRole).toHaveBeenCalledWith(actor, "admin");
   });
 
   it.each([
-    ["authentication", "AuthenticationRequiredError", "/auth?next=%2Fsdr"],
-    ["authorization", "AuthorizationError", "/sdr?error=forbidden"],
-    ["configuration", "AuthConfigurationError", "/auth?error=configuration&next=%2Fsdr"],
+    ["authentication", "AuthenticationRequiredError", "/auth?next=%2Fsimulador"],
+    ["authorization", "AuthorizationError", "/simulador?error=forbidden"],
+    ["configuration", "AuthConfigurationError", "/auth?error=configuration&next=%2Fsimulador"],
   ] as const)("redirects page requests after %s failures", async (_, errorName, target) => {
     const setup = await mockPageGuardError(errorName);
 
-    await expect(setup.requirePageActor("admin", "/sdr")).rejects.toBe(redirectSignal);
+    await expect(setup.requirePageActor("admin", "/simulador")).rejects.toBe(redirectSignal);
     expect(setup.redirect).toHaveBeenCalledWith(target);
   });
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { SIMULATOR_PATH } from "@/constants/simulation";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { BarChart3, Building2, Gamepad2, UserRound } from "lucide-react";
@@ -8,7 +9,7 @@ import { cn } from "@/lib/utils";
 
 const navItems = [
   { href: "/dashboard", label: "Performance", icon: BarChart3 },
-  { href: "/sdr", label: "Simulador", icon: Gamepad2 },
+  { href: SIMULATOR_PATH, label: "Simulador", icon: Gamepad2 },
   { href: COMPANY_CONTEXT_PATH, label: COMPANY_CONTEXT_LABEL, icon: Building2 },
   { href: "/perfil", label: "Perfil", icon: UserRound },
 ];

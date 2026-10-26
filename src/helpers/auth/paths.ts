@@ -1,3 +1,4 @@
+import { SIMULATOR_PATH } from "@/constants/simulation";
 import { AUTH_DEFAULT_DESTINATIONS } from "@/constants/auth";
 import type { UserRole } from "@/types/domain";
 
@@ -24,9 +25,9 @@ export function resolveAuthDestination(next: unknown, role: UserRole): string {
   const fallback = AUTH_DEFAULT_DESTINATIONS[role];
   const candidate = sanitizeNextPath(next, fallback);
   const pathname = decodeURIComponent(new URL(candidate, "https://tcc.invalid").pathname);
-  const sharedPaths = ["/sdr", "/perfil"];
+  const sharedPaths = [SIMULATOR_PATH, "/perfil"];
   const allowedPaths = role === "admin"
-    ? [...sharedPaths, "/dashboard", "/contexto-da-empresa"]
+    ? [...sharedPaths, "/dashboard", "/contexto-da-empresa", "/vendedores"]
     : sharedPaths;
   const allowed = allowedPaths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
   return allowed ? candidate : fallback;
