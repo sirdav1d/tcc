@@ -23,6 +23,8 @@ describe("profile actions", () => {
     const { updateProfileAvatarAction } = await import("@/actions/profile");
     expect((await updateProfileAvatarAction({ avatarId: "ana-martins" })).ok).toBe(true);
     expect(mocks.updateUser).toHaveBeenCalledWith({ data: { avatar_id: "ana-martins" } });
+    // The session is reissued so the new avatar reaches the JWT that pages read through getClaims.
+    expect(mocks.refreshSession).toHaveBeenCalled();
     expect(mocks.update).not.toHaveBeenCalled();
     expect(mocks.revalidatePath).toHaveBeenCalledWith("/", "layout");
   });
@@ -184,13 +186,14 @@ function mockProfileActions(input: {
   const revalidatePath = vi.fn();
   const updatePersonalAiTokenLimit = vi.fn().mockResolvedValue(undefined);
   const updateUser = vi.fn().mockResolvedValue({ data: { user: {} }, error: input.authError ?? null });
+  const refreshSession = vi.fn().mockResolvedValue({ data: {}, error: null });
   const maybeSingle = vi.fn().mockResolvedValue({ data: input.updatedRow === undefined ? { id: actor.user.id } : input.updatedRow, error: null });
   const select = vi.fn(() => ({ maybeSingle }));
   const eq = vi.fn();
   eq.mockReturnValueOnce({ eq }).mockReturnValueOnce({ select });
   const update = vi.fn(() => ({ eq }));
   const from = vi.fn(() => ({ update }));
-  const createServerSupabaseClient = vi.fn().mockResolvedValue({ auth: { updateUser }, from });
+  const createServerSupabaseClient = vi.fn().mockResolvedValue({ auth: { updateUser, refreshSession }, from });
 
   vi.doMock("@/lib/auth/action-guard", () => ({
     requireActionActor,
@@ -203,5 +206,5 @@ function mockProfileActions(input: {
   vi.doMock("@/lib/supabase/ai-usage-report", () => ({ updatePersonalAiTokenLimit }));
   vi.doMock("next/cache", () => ({ revalidatePath }));
 
-  return { requireActionActor, revalidatePath, updatePersonalAiTokenLimit, updateUser, update, eq, createServerSupabaseClient };
+  return { requireActionActor, revalidatePath, updatePersonalAiTokenLimit, updateUser, refreshSession, update, eq, createServerSupabaseClient };
 }

@@ -227,7 +227,7 @@ function mockSupabaseClient(input: {
   const user = { id: "user-1", email: "sdr@example.com", app_metadata: { role: "admin" } };
   const auth = {
     signInWithPassword: vi.fn().mockResolvedValue({ data: { user: input.missing === "user" ? null : user, session: input.missing === "session" ? null : { user } }, error: input.signInError ?? null }),
-    getUser: vi.fn().mockResolvedValue({ data: { user }, error: null }),
+    getClaims: vi.fn().mockResolvedValue({ data: { claims: { sub: user.id, email: user.email, app_metadata: user.app_metadata } }, error: null }),
     signUp: vi.fn().mockResolvedValue({ error: null }),
     signOut: vi.fn().mockResolvedValue({ error: null }),
   };

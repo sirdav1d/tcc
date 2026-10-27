@@ -222,6 +222,8 @@
   .section-title { font-family: var(--font-heading); font-size: clamp(1.875rem, 3.5vw, 3rem); font-weight: 600; line-height: 1.1; text-wrap: balance; }
   .hero-title { font-family: var(--font-heading); font-size: clamp(2rem, 4.5vw, 3.75rem); font-weight: 600; line-height: 1.1; text-wrap: balance; }
   .motion-enter { animation: content-enter var(--motion-base) var(--ease-standard) both; }
+  .brand-loader-enter { animation: brand-backdrop-in var(--motion-fast) var(--ease-standard) both; }
+  .brand-loader-rest { display: none; }
   .private-page-transition { animation: private-page-enter 180ms var(--ease-standard) both; }
   .motion-panel { animation: panel-enter var(--motion-slow) var(--ease-standard) both; }
   .brief-highlight { border-radius: 3px; padding-inline: 2px; color: var(--foreground); background-color: transparent; background-image: linear-gradient(var(--accent), var(--accent)); background-repeat: no-repeat; box-decoration-break: clone; animation: brief-highlight 600ms var(--ease-standard) calc(200ms + var(--brief-highlight-order, 0) * 120ms) both; }
@@ -316,6 +318,10 @@
     translate: none;
     filter: none;
   }
+
+  /* The travelling dot is SMIL, which ignores the rules above; show it at rest instead. */
+  .brand-loader-travel { display: none; }
+  .brand-loader-rest { display: inline; }
 }
 
 @media (max-width: 639px) {

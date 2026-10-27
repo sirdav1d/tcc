@@ -22,11 +22,17 @@ export function createServerSupabaseClientMock<T>(input: {
 
   return {
     auth: {
-      getUser: vi.fn().mockResolvedValue({
-        data: { user: input.user },
+      getClaims: vi.fn().mockResolvedValue({
+        data: input.user ? { claims: toClaims(input.user) } : null,
         error: input.userError ?? null,
       }),
     },
     from: vi.fn(() => profileQuery),
   };
+}
+
+// The JWT carries the auth user's id as `sub`, next to its email and metadata.
+function toClaims(user: unknown) {
+  const { id, ...rest } = user as { id: string };
+  return { sub: id, ...rest };
 }

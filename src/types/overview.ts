@@ -1,9 +1,10 @@
-import type { AnalyticsSnapshot } from "@/types/domain";
+import type { GameLevelId } from "@/types/domain";
 
 export type OverviewSellerSource = {
   id: string;
   full_name: string | null;
   email: string;
+  avatar_id?: unknown;
   user_journey: Array<{ current_level: number }>;
 };
 
@@ -38,11 +39,9 @@ export type OverviewSnapshot = {
   averageActiveMsToComplete: number | null;
   weeklyTraining: OverviewWeek[];
   sellers: OverviewSeller[];
-  gaps: AnalyticsSnapshot["gaps"];
+  journeyProgress: Array<{ level: GameLevelId; sellers: number }>;
 };
 
 export type OverviewAssessmentSource = {
   session_id: string;
-  ordinal: number;
-  evaluation: { failureCodes: string[]; gameOver: boolean } | null;
 };

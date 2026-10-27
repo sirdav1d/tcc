@@ -3,7 +3,6 @@
 import { useRef } from "react";
 import { MoreHorizontal, Pencil, Trash2, UserRound } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -24,7 +23,7 @@ export function SellersTable({ sellers, onAction }: { sellers: Seller[]; onActio
     </TableRow></TableHeader>
     <TableBody>{sellers.map((seller) => <TableRow key={seller.id} className="h-18">
       <TableCell><div className="flex items-center gap-3"><SellerAvatar seller={seller} /><div className="flex flex-col gap-1"><span className="whitespace-nowrap">{seller.name}</span><span className="text-xs text-muted-foreground">{seller.email}</span></div></div></TableCell>
-      <TableCell><div className="flex items-center gap-3 whitespace-nowrap"><Badge variant="stage">N{seller.currentLevel}</Badge><span className="text-xs text-muted-foreground">{sellerStage(seller.currentLevel)}</span></div></TableCell>
+      <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{sellerStage(seller.currentLevel)}</TableCell>
       <TableCell className="text-center tabular-nums">{seller.attempts}</TableCell><TableCell className="text-center tabular-nums">{seller.averageMessages ?? "—"}</TableCell><TableCell className="text-center tabular-nums">{sellerPercent(seller.winRate)}</TableCell><TableCell className="whitespace-nowrap text-xs text-muted-foreground">{sellerLastTraining(seller.lastTrainingAt)}</TableCell>
       <TableCell><SellerMenu seller={seller} onAction={onAction} /></TableCell>
     </TableRow>)}</TableBody>

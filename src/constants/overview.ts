@@ -3,12 +3,6 @@ export const OVERVIEW_QUERY_PAGE_SIZE = 500;
 export const OVERVIEW_WEEK_DAYS = 7;
 export const OVERVIEW_SESSION_BATCH_SIZE = 100;
 
-export const OVERVIEW_DEMO_GAPS = [
-  { label: "Investigar a dor", value: 32 },
-  { label: "Tratar objeções", value: 24 },
-  { label: "Validar autoridade", value: 18 },
-];
-
 export const OVERVIEW_DEMO_SELLERS = [
   { name: "Ana Martins", slug: "ana-martins", level: 4, attempts: 28, wins: 23, messages: 6, activeMs: 200000 },
   { name: "Lucas Oliveira", slug: "lucas-oliveira", level: 3, attempts: 24, wins: 18, messages: 7, activeMs: 230000 },

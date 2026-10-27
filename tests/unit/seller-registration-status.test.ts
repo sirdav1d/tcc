@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({ client: vi.fn(), rows: vi.fn() }));
 vi.mock("@/lib/supabase/clients", () => ({ createServerSupabaseClient: mocks.client }));
 
 function query() {
-  const q = { select: vi.fn(() => q), eq: vi.fn(() => q), order: vi.fn(() => q), range: vi.fn(() => q), returns: mocks.rows };
+  const q = { select: vi.fn(() => q), eq: vi.fn(() => q), order: vi.fn(() => q), range: vi.fn(() => q), overrideTypes: mocks.rows };
   return q;
 }
 

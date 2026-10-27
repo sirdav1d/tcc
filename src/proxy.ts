@@ -56,8 +56,9 @@ async function authenticatedSupabaseResponse(request: NextRequest) {
     },
   });
 
-  const { data, error } = await supabase.auth.getUser();
-  if (mustRedirectToAuth(isProtectedPath, error, data.user)) {
+  // Optimistic check: getClaims verifies the JWT locally and refreshes an expired session; pages re-validate it.
+  const { data, error } = await supabase.auth.getClaims();
+  if (mustRedirectToAuth(isProtectedPath, error, data?.claims)) {
     return redirectToAuth(request);
   }
 

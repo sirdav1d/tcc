@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { OverviewSellers } from "@/components/admin/overview-sellers";
+import { SELLER_SCORE_BAND_LABELS } from "@/constants/sellers";
 import { selectOption } from "./support/select";
 
 const sellers = Array.from({ length: 8 }, (_, index) => ({
@@ -44,6 +45,23 @@ describe("overview seller interactions", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ver desempenho de Vendedor 0" }));
     expect(screen.getByRole("dialog", { name: "Vendedor 0" })).toBeTruthy();
     expect(within(screen.getByRole("dialog")).getByRole("status")).toBeTruthy();
-    expect(within(screen.getByRole("dialog")).queryByText("Treinos avaliados", { selector: "dt" })).toBeNull();
+    expect(screen.getByRole("dialog").querySelector("dl")).toBeNull();
+  });
+
+  it("rates a seller with enough attempts on an accessible 0–100 score with its band", () => {
+    render(<OverviewSellers sellers={sellers} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ver desempenho de Vendedor 7" }));
+    const meter = within(screen.getByRole("dialog")).getByRole("meter");
+    expect(meter.getAttribute("aria-valuenow")).toBe("70");
+    expect(meter.getAttribute("aria-valuemax")).toBe("100");
+    expect(meter.getAttribute("aria-valuetext")).toContain(SELLER_SCORE_BAND_LABELS.consistent);
+  });
+
+  it("withholds the score while the seller has too few attempts", () => {
+    render(<OverviewSellers sellers={sellers} />);
+    fireEvent.click(screen.getByRole("button", { name: "Próxima" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ver desempenho de Vendedor 1" }));
+    expect(within(screen.getByRole("dialog")).queryByRole("meter")).toBeNull();
+    expect(screen.getByRole("dialog").querySelector("dl")).not.toBeNull();
   });
 });

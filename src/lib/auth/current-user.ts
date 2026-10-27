@@ -1,5 +1,5 @@
 import type { CurrentActor } from "@/types/auth";
-import type { User } from "@supabase/supabase-js";
+import type { JwtPayload } from "@supabase/supabase-js";
 import { cache } from "react";
 import { demoTenant, demoUsers } from "@/constants/demo";
 import { getProfileAvatar } from "@/helpers/profile-avatar";
@@ -61,13 +61,15 @@ function getDemoActor(role: AppUser["role"]): CurrentActor {
 
 const getAuthenticatedActor = cache(async (): Promise<CurrentActor> => {
   const supabase = await createServerSupabaseClient();
-  const { data, error } = await supabase.auth.getUser();
+  // getClaims verifies the JWT locally against the project's asymmetric signing key; tenant and role still come from the database.
+  const { data, error } = await supabase.auth.getClaims();
+  const claims = data?.claims;
 
-  if (error || !data.user) {
+  if (error || !claims) {
     throw new AuthenticationRequiredError();
   }
 
-  const profile = await getProfileFromDatabase(data.user);
+  const profile = await getProfileFromDatabase(claims.sub);
   if (!profile) {
     throw new ProfileProvisioningError();
   }
@@ -79,16 +81,16 @@ const getAuthenticatedActor = cache(async (): Promise<CurrentActor> => {
   }
 
   return {
-    user: buildAppUser(profile, data.user, tenantId, userRole),
+    user: buildAppUser(profile, claims, tenantId, userRole),
     tenant: buildTenant(profile, tenantId),
-    supabaseUserId: data.user.id,
+    supabaseUserId: claims.sub,
     demoMode: false,
   };
 });
 
 function buildAppUser(
   profile: Partial<NonNullable<Awaited<ReturnType<typeof getProfileFromDatabase>>>>,
-  user: User,
+  user: JwtPayload,
   tenantId: string,
   role: UserRole
 ): AppUser {
@@ -96,7 +98,7 @@ function buildAppUser(
   const defaultName = user.email?.split("@")[0] ?? (role === "admin" ? "Gestor" : "SDR");
 
   return {
-    id: user.id,
+    id: user.sub,
     tenantId,
     role,
     email,
@@ -150,14 +152,14 @@ type ProfileRow = {
     | null;
 };
 
-async function getProfileFromDatabase(user: User) {
+async function getProfileFromDatabase(userId: string) {
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase
     .from("users")
     .select(
       "id, tenant_id, role, email, full_name, tenants(name)"
     )
-    .eq("id", user.id)
+    .eq("id", userId)
     .maybeSingle<ProfileRow>();
 
   if (error) {

@@ -33,7 +33,7 @@ const readContacts = cache(async (actor: CurrentActor) => {
   const contacts: Contact[] = [];
   for (let offset = 0; ; offset += SELLER_QUERY_PAGE_SIZE) {
     // Select the public profile so this read also works before the additive removal migration is deployed.
-    const { data, error } = await client.from("users").select("*").eq("tenant_id", actor.tenant.id).eq("role", "sdr").order("id").range(offset, offset + SELLER_QUERY_PAGE_SIZE - 1).returns<Contact[]>();
+    const { data, error } = await client.from("users").select("*").eq("tenant_id", actor.tenant.id).eq("role", "sdr").order("id").range(offset, offset + SELLER_QUERY_PAGE_SIZE - 1).overrideTypes<Contact[], { merge: false }>();
     if (error || !data) throw new Error("Não foi possível carregar os vendedores.");
     contacts.push(...data);
     if (data.length < SELLER_QUERY_PAGE_SIZE) return contacts;

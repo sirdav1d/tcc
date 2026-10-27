@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AnalyticsCharts } from "@/components/admin/analytics-charts";
 import { ChartContainer, ChartTooltipContent } from "@/components/ui/chart";
+import { sellerStage } from "@/helpers/sellers";
 
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -11,7 +12,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 describe("analytics chart interaction", () => {
   it("formats numeric tooltip values for the application locale", async () => {
-    render(<AnalyticsCharts weeks={[{ label: "01–07 jun", wins: 1234, losses: 0 }]} gaps={[]} />);
+    render(<AnalyticsCharts weeks={[{ label: "01–07 jun", wins: 1234, losses: 0 }]} journey={[]} />);
     const chart = screen.getByRole("application");
     fireEvent.focus(chart); fireEvent.keyDown(chart, { key: "ArrowRight" });
     await waitFor(() => expect(screen.getAllByRole("status").some(status => status.textContent?.includes("1.234"))).toBe(true));
@@ -27,27 +28,32 @@ describe("analytics chart interaction", () => {
     expect(screen.queryByLabelText("Valor formatado")).toBeNull();
   });
 
-  it("keeps weekly values and assessment denominators available without a graphical chart", () => {
+  it("keeps weekly values and each level's share of the team available without a graphical chart", () => {
     render(<AnalyticsCharts weeks={[{ label: "01–07 jun", wins: 14, losses: 10 }]}
-      gaps={[{ code: "n5.handoff-complete", label: "Handoff", value: 50, numerator: 1, denominator: 2 }]} />);
+      journey={[{ level: 0, sellers: 1 }, { level: 1, sellers: 3 }]} />);
     const table = screen.getByRole("table");
     expect(within(table).getByRole("cell", { name: "14" })).toBeTruthy();
     expect(within(table).getByRole("cell", { name: "10" })).toBeTruthy();
-    const progress = screen.getByRole("progressbar", { name: "Handoff" });
-    expect(progress.getAttribute("aria-valuenow")).toBe("50");
-    expect(progress.getAttribute("aria-valuetext")).toContain("1 de 2");
+    const progress = screen.getByRole("progressbar", { name: sellerStage(1) });
+    expect(progress.getAttribute("aria-valuenow")).toBe("75");
+    expect(progress.getAttribute("aria-valuetext")).toContain("3 de 4");
   });
 
   it("shows an empty state for absent evidence instead of an empty interactive chart", () => {
-    render(<AnalyticsCharts weeks={[]} gaps={[]} />);
+    render(<AnalyticsCharts weeks={[]} journey={[]} />);
     expect(screen.queryAllByRole("application")).toHaveLength(0);
     expect(screen.queryAllByRole("progressbar")).toHaveLength(0);
     expect(screen.getAllByRole("region")).toHaveLength(2);
   });
 
-  it("preserves measured zero gaps and excludes criteria with no assessed attempts", () => {
-    render(<AnalyticsCharts weeks={[]} gaps={[{ label: "Sem falhas", value: 0, numerator: 0, denominator: 2 }, { label: "Sem amostra", value: 0, numerator: 0, denominator: 0 }]} />);
-    expect(screen.getByRole("progressbar", { name: "Sem falhas" }).getAttribute("aria-valuenow")).toBe("0");
-    expect(screen.queryByRole("progressbar", { name: "Sem amostra" })).toBeNull();
+  it("leaves the foundations level out while measuring the other levels against the whole team", () => {
+    render(<AnalyticsCharts weeks={[]} journey={[{ level: 0, sellers: 1 }, { level: 1, sellers: 3 }]} />);
+    expect(screen.queryByRole("progressbar", { name: sellerStage(0) })).toBeNull();
+    expect(screen.getByRole("progressbar", { name: sellerStage(1) }).getAttribute("aria-valuetext")).toContain("3 de 4");
+  });
+
+  it("keeps journey levels without sellers visible at zero", () => {
+    render(<AnalyticsCharts weeks={[]} journey={[{ level: 0, sellers: 2 }, { level: 1, sellers: 0 }]} />);
+    expect(screen.getByRole("progressbar", { name: sellerStage(1) }).getAttribute("aria-valuenow")).toBe("0");
   });
 });

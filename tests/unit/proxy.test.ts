@@ -128,9 +128,9 @@ function configurePublicSupabase({ user, onGetUser }: ClientSetup) {
   });
   mocks.createServerClient.mockImplementation((_url, _key, options: SupabaseClientOptions) => ({
     auth: {
-      getUser: vi.fn(async () => {
+      getClaims: vi.fn(async () => {
         onGetUser?.(options);
-        return { data: { user }, error: null };
+        return { data: user ? { claims: { sub: (user as { id: string }).id } } : null, error: null };
       }),
     },
   }));

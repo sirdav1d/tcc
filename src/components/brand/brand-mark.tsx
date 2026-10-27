@@ -1,4 +1,4 @@
-import { BRAND_CONTENT } from "@/constants/brand";
+import { BRAND_CONTENT, BRAND_SYMBOL_STROKES } from "@/constants/brand";
 import { cn } from "@/lib/utils";
 
 export function BrandMark({ compact = false, size = "default" }: { compact?: boolean; size?: "default" | "lg" }) {
@@ -13,8 +13,7 @@ export function BrandMark({ compact = false, size = "default" }: { compact?: boo
       xmlns="http://www.w3.org/2000/svg"
     >
       <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="8">
-        <path d="M8 40V28C8 19.16 15.16 12 24 12S40 19.16 40 28V35" />
-        <path d="M24 29V36C24 44.84 31.16 52 40 52S56 44.84 56 36V24" />
+        {BRAND_SYMBOL_STROKES.map((stroke) => <path d={stroke} key={stroke} />)}
       </g>
       <circle className="fill-primary" cx="56" cy="24" r="4" />
       {!compact && (

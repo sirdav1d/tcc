@@ -1,9 +1,10 @@
 import { OVERVIEW_WEEK_DAYS } from "@/constants/overview";
 import { ANALYTICS_CALENDAR_DAY_MS } from "@/constants/analytics";
 import { addCalendarDays, calendarDate } from "@/helpers/analytics/calendar";
-import { buildOverviewGaps } from "@/helpers/analytics/overview-gaps";
+import { LEVEL_IDS } from "@/constants/levels";
+import { getProfileAvatar } from "@/helpers/profile-avatar";
 import type { AnalyticsDateRange } from "@/types/analytics";
-import type { OverviewAssessmentSource, OverviewSellerSource, OverviewSessionSource, OverviewSnapshot, OverviewWeek } from "@/types/overview";
+import type { OverviewAssessmentSource, OverviewSeller, OverviewSellerSource, OverviewSessionSource, OverviewSnapshot, OverviewWeek } from "@/types/overview";
 
 export function buildOverview(sellers: OverviewSellerSource[], sessions: OverviewSessionSource[], range: AnalyticsDateRange, assessments: OverviewAssessmentSource[] = []): OverviewSnapshot {
   const roster = new Set(sellers.map((seller) => seller.id));
@@ -12,12 +13,13 @@ export function buildOverview(sellers: OverviewSellerSource[], sessions: Overvie
   const won = evaluated.filter(isWon);
   const turnCounts = countTurns(assessments);
   const averages = completionAverages(won, turnCounts);
+  const summaries = sellers.map((seller) => sellerSummary(seller, bySeller.get(seller.id) ?? [], turnCounts));
   return {
     evaluatedAttempts: evaluated.length, wins: won.length, winRate: percentage(won.length, evaluated.length),
     averageMessagesToComplete: averages.messages, averageActiveMsToComplete: averages.activeMs,
     weeklyTraining: weeklyTraining(evaluated, range),
-    gaps: buildOverviewGaps(evaluated, assessments),
-    sellers: sellers.map((seller) => sellerSummary(seller, bySeller.get(seller.id) ?? [], turnCounts)),
+    journeyProgress: journeyProgress(summaries),
+    sellers: summaries,
   };
 }
 
@@ -39,7 +41,13 @@ function sellerSummary(seller: OverviewSellerSource, sessions: OverviewSessionSo
     averageMessages: averages.messages, averageActiveMs: averages.activeMs,
     winRate: percentage(won.length, sessions.length),
     lastTrainingAt: latest,
+    avatar: getProfileAvatar(seller.avatar_id)?.src,
   };
+}
+
+function journeyProgress(sellers: OverviewSeller[]) {
+  const byLevel = Map.groupBy(sellers, (seller) => seller.currentLevel);
+  return LEVEL_IDS.map((level) => ({ level, sellers: byLevel.get(level)?.length ?? 0 }));
 }
 
 function percentage(value: number, count: number) { return count ? Math.round(value * 100 / count) : null; }
