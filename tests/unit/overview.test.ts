@@ -98,12 +98,4 @@ describe("manager overview", () => {
     expect(result.sellers[0].avatar).toBe(getProfileAvatar("ana-martins")!.src);
     expect(result.sellers[1].avatar).toBeUndefined();
   });
-
-  it("counts every seller at their current journey level, placing sellers without a journey at the first level", () => {
-    const team = [...sellers, { id: "bia", full_name: "Bia", email: "bia@test.dev", user_journey: [{ current_level: 3 }] }];
-    expect(buildOverview(team, [], range).journeyProgress).toEqual([
-      { level: 0, sellers: 1 }, { level: 1, sellers: 0 }, { level: 2, sellers: 0 },
-      { level: 3, sellers: 2 }, { level: 4, sellers: 0 }, { level: 5, sellers: 0 },
-    ]);
-  });
 });

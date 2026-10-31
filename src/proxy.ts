@@ -1,8 +1,7 @@
 import { SIMULATOR_PATH } from "@/constants/simulation";
-import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import {
-  getSupabasePublicConfig,
+  createProxySupabaseClient,
   hasSupabasePublicEnv,
   isLocalSupabaseDemoAllowed,
 } from "@/lib/supabase/clients";
@@ -18,74 +17,27 @@ function matchesPathPrefix(pathname: string, prefixes: string[]) {
 }
 
 export async function proxy(request: NextRequest) {
+  const isProtectedPath = matchesPathPrefix(request.nextUrl.pathname, protectedPrefixes);
   if (!hasSupabasePublicEnv()) {
-    return missingSupabaseResponse(request);
+    return missingSupabaseResponse(request, isProtectedPath);
   }
 
-  return authenticatedSupabaseResponse(request);
-}
-
-async function authenticatedSupabaseResponse(request: NextRequest) {
-  const isProtectedPath = matchesPathPrefix(
-    request.nextUrl.pathname,
-    protectedPrefixes
-  );
-  const { url, publishableKey } = getSupabasePublicConfig();
-  let response = NextResponse.next({ request });
-
-  const supabase = createServerClient(url, publishableKey, {
-    cookies: {
-      getAll() {
-        return request.cookies.getAll();
-      },
-      setAll(cookiesToSet, headers) {
-        cookiesToSet.forEach(({ name, value }) => {
-          request.cookies.set(name, value);
-        });
-
-        response = NextResponse.next({ request });
-
-        cookiesToSet.forEach(({ name, value, options }) => {
-          response.cookies.set(name, value, options);
-        });
-
-        Object.entries(headers).forEach(([key, value]) => {
-          response.headers.set(key, value);
-        });
-      },
-    },
-  });
-
+  const { supabase, getResponse } = createProxySupabaseClient(request);
   // Optimistic check: getClaims verifies the JWT locally and refreshes an expired session; pages re-validate it.
   const { data, error } = await supabase.auth.getClaims();
-  if (mustRedirectToAuth(isProtectedPath, error, data?.claims)) {
+  if (isProtectedPath && (error || !data?.claims)) {
     return redirectToAuth(request);
   }
 
-  return response;
+  return getResponse();
 }
 
-function missingSupabaseResponse(request: NextRequest) {
-  const isProtectedPath = matchesPathPrefix(
-    request.nextUrl.pathname,
-    protectedPrefixes
-  );
-
+function missingSupabaseResponse(request: NextRequest, isProtectedPath: boolean) {
   if (!isProtectedPath || isLocalSupabaseDemoAllowed()) {
     return NextResponse.next({ request });
   }
 
   return redirectToAuth(request, "configuration");
-}
-
-function mustRedirectToAuth(
-  isProtectedPath: boolean,
-  error: unknown,
-  user: unknown
-) {
-  if (!isProtectedPath) return false;
-  if (error) return true;
-  return !user;
 }
 
 function redirectToAuth(request: NextRequest, error?: string) {

@@ -1,8 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
 import { PasswordResetForm } from "@/components/auth/password-reset-form";
 import type { AuthActionState } from "@/types/auth";
 const action = vi.hoisted(() => vi.fn());
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), dismiss: vi.fn() } }));
 vi.mock("@/actions/password-recovery", () => ({ previewPasswordResetAction: action }));
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 describe("password reset preview form", () => {
@@ -37,7 +39,7 @@ describe("password reset preview form", () => {
     expect(action).toHaveBeenCalledTimes(1);
     expect((screen.getByRole("button", { name: /Salvando/ }) as HTMLButtonElement).disabled).toBe(true);
     await act(async () => resolve({ error: "unavailable" }));
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("alert")));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("unavailable", expect.anything()));
     expect((screen.getByRole("button", { name: /Salvar nova senha/ }) as HTMLButtonElement).disabled).toBe(false);
     expect(password.value).toBe("password123");
     expect(confirmation.value).toBe("password123");

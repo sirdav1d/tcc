@@ -3,7 +3,7 @@ import { ptBR } from "date-fns/locale/pt-BR";
 import { SELLERS_PAGE_SIZE, SELLER_SCORE_BAND_MINIMUMS, SELLER_SCORE_MESSAGES, SELLER_SCORE_MIN_ATTEMPTS, SELLER_SCORE_TIME_MS, SELLER_SCORE_WEIGHTS } from "@/constants/sellers";
 import { ANALYTICS_TIME_ZONE } from "@/constants/analytics";
 import { LEVELS } from "@/constants/levels";
-import type { Seller, SellerActionResult, SellerDialogState, SellerQuery, SellerScore, SellerScoreBand } from "@/types/sellers";
+import type { Seller, SellerActionResult, SellerDialogState, SellerQuery, SellerScore, SellerScoreBand, TeamScore, TeamScoreBand } from "@/types/sellers";
 import type { OverviewSeller } from "@/types/overview";
 import type { GameLevelId } from "@/types/domain";
 
@@ -61,6 +61,20 @@ export function sellerScore(seller: Pick<OverviewSeller, "attempts" | "winRate" 
     + SELLER_SCORE_WEIGHTS.messages * targetScore(seller.averageMessages, SELLER_SCORE_MESSAGES)
     + SELLER_SCORE_WEIGHTS.time * targetScore(seller.averageActiveMs, SELLER_SCORE_TIME_MS));
   return { score, band: scoreBand(score) };
+}
+
+// The team overall averages the scores the manager sees per seller, so sellers below the minimum sample stay out of it.
+export function teamScore(sellers: Pick<OverviewSeller, "attempts" | "winRate" | "averageMessages" | "averageActiveMs">[]): TeamScore {
+  const bands: Record<TeamScoreBand, number> = { consistent: 0, developing: 0, support: 0, "small-sample": 0 };
+  let total = 0;
+  for (const seller of sellers) {
+    const rating = sellerScore(seller);
+    bands[rating?.band ?? "small-sample"] += 1;
+    total += rating?.score ?? 0;
+  }
+  const scoredSellers = sellers.length - bands["small-sample"];
+  const score = scoredSellers ? Math.round(total / scoredSellers) : null;
+  return { rating: score === null ? null : { score, band: scoreBand(score) }, scoredSellers, totalSellers: sellers.length, bands };
 }
 
 // Without wins there is no average to complete, so that part of the score is zero.

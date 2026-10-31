@@ -1,5 +1,3 @@
-import type { GameLevelId } from "@/types/domain";
-
 export type OverviewSellerSource = {
   id: string;
   full_name: string | null;
@@ -39,7 +37,6 @@ export type OverviewSnapshot = {
   averageActiveMsToComplete: number | null;
   weeklyTraining: OverviewWeek[];
   sellers: OverviewSeller[];
-  journeyProgress: Array<{ level: GameLevelId; sellers: number }>;
 };
 
 export type OverviewAssessmentSource = {

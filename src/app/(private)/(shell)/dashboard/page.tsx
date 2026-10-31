@@ -9,6 +9,7 @@ import { PageHeading } from "@/components/layout/page-heading";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { AnalyticsRangeError, parseAnalyticsDateRange } from "@/helpers/analytics/filters";
+import { teamScore } from "@/helpers/sellers";
 import { requirePageActor } from "@/lib/auth/page-guard";
 import { getOverviewForActor } from "@/lib/supabase/overview-store";
 import { getManagerSetupForActor } from "@/lib/supabase/manager-setup-store";
@@ -29,7 +30,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       <PageHeading title="Visão geral" titleAccessory={<><OverviewHelp>Os resultados da equipe aparecem após os primeiros treinos.</OverviewHelp>{actor.demoMode && <Badge variant="secondary">Modo demo</Badge>}</>} actions={!needsSetup && <OverviewFilters range={range} />} />
       {needsSetup ? <OverviewEmpty contextConfigured={setup.contextConfigured} range={range} /> : data && <>
         <OverviewMetrics overview={data.overview} activeSdrs={actor.demoMode ? data.overview.sellers.filter((seller) => seller.attempts > 0).length : data.analytics.activeSdrs} />
-        <AnalyticsCharts weeks={data.overview.weeklyTraining} journey={data.overview.journeyProgress} />
+        <AnalyticsCharts weeks={data.overview.weeklyTraining} team={teamScore(data.overview.sellers)} />
         <OverviewSellers key={range.query} sellers={data.overview.sellers} />
       </>}
     </main>

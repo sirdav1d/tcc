@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sellerCompactDuration, sellerDuration, sellerPage, sellerScore } from "@/helpers/sellers";
+import { sellerCompactDuration, sellerDuration, sellerPage, sellerScore, teamScore } from "@/helpers/sellers";
 import { sellerInputSchema, sellerUpdateSchema } from "@/lib/validation/sellers";
 
 const sellers = Array.from({ length: 8 }, (_, index) => ({ id: String(index), name: index ? `Pessoa ${index}` : "João Santos", email: `pessoa${index}@example.test`, currentLevel: index % 2, attempts: index, averageMessages: null, averageActiveMs: null, winRate: null, lastTrainingAt: null }));
@@ -75,5 +75,26 @@ describe("seller score", () => {
 
   it("withholds the score below the minimum sample of attempts", () => {
     expect(sellerScore({ ...performance, attempts: 4 })).toBeNull();
+  });
+});
+
+describe("team score", () => {
+  const scored = (winRate: number) => ({ attempts: 6, winRate, averageMessages: 6, averageActiveMs: 240000 });
+
+  it("averages only the sellers that already have a score and bands the result like a seller", () => {
+    const team = teamScore([scored(50), scored(0), { attempts: 2, winRate: 100, averageMessages: 4, averageActiveMs: 60000 }]);
+    expect(team.rating).toEqual({ score: 55, band: "developing" });
+    expect(team).toMatchObject({ scoredSellers: 2, totalSellers: 3 });
+  });
+
+  it("counts sellers per band, keeping small samples and untrained sellers apart from the scored ones", () => {
+    const team = teamScore([scored(100), scored(50), scored(0), { attempts: 0, winRate: null, averageMessages: null, averageActiveMs: null }]);
+    expect(team.bands).toEqual({ consistent: 2, developing: 1, support: 0, "small-sample": 1 });
+  });
+
+  it("has no rating while no seller reached the minimum sample", () => {
+    const team = teamScore([{ attempts: 4, winRate: 100, averageMessages: 4, averageActiveMs: 60000 }]);
+    expect(team.rating).toBeNull();
+    expect(team).toMatchObject({ scoredSellers: 0, totalSellers: 1, bands: { "small-sample": 1 } });
   });
 });

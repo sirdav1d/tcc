@@ -12,3 +12,4 @@ export const SELLER_SCORE_MESSAGES = { target: 6, limit: 12 } as const;
 export const SELLER_SCORE_TIME_MS = { target: 240_000, limit: 480_000 } as const;
 export const SELLER_SCORE_BAND_MINIMUMS = { consistent: 70, developing: 40 } as const;
 export const SELLER_SCORE_BAND_LABELS = { consistent: "Consistente", developing: "Em evolução", support: "Precisa de apoio" } as const;
+export const SELLER_SCORE_SMALL_SAMPLE_LABEL = "Amostra pequena";

@@ -2,14 +2,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   createServerClient: vi.fn(),
-  getSupabasePublicConfig: vi.fn(),
   hasSupabasePublicEnv: vi.fn(),
   isLocalSupabaseDemoAllowed: vi.fn(),
 }));
 
 vi.mock("@supabase/ssr", () => ({ createServerClient: mocks.createServerClient }));
-vi.mock("@/lib/supabase/clients", () => ({
-  getSupabasePublicConfig: mocks.getSupabasePublicConfig,
+// The real proxy client keeps the cookie propagation under test; only the SDK is mocked.
+vi.mock("@/lib/supabase/clients", async (importOriginal) => ({
+  createProxySupabaseClient: (await importOriginal<typeof import("@/lib/supabase/clients")>()).createProxySupabaseClient,
   hasSupabasePublicEnv: mocks.hasSupabasePublicEnv,
   isLocalSupabaseDemoAllowed: mocks.isLocalSupabaseDemoAllowed,
 }));
@@ -25,6 +25,7 @@ import { proxy } from "@/proxy";
 describe("proxy authentication boundary", () => {
   afterEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it.each([
@@ -122,10 +123,8 @@ type SupabaseClientOptions = {
 
 function configurePublicSupabase({ user, onGetUser }: ClientSetup) {
   mocks.hasSupabasePublicEnv.mockReturnValue(true);
-  mocks.getSupabasePublicConfig.mockReturnValue({
-    url: "https://project.supabase.co",
-    publishableKey: "publishable-key",
-  });
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.supabase.co");
+  vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "publishable-key");
   mocks.createServerClient.mockImplementation((_url, _key, options: SupabaseClientOptions) => ({
     auth: {
       getClaims: vi.fn(async () => {

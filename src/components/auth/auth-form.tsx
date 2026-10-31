@@ -51,14 +51,14 @@ function AuthExperience({ mode, nextPath, onModeChange, initialError }: { mode: 
   }
   if (state.status === "confirmation-required" || state.status === "recovery-requested") {
     const signinHref = `${AUTH_ROUTES.signin}?${new URLSearchParams({ next: nextPath })}`;
-    return <AuthStatus status={state.status} error={state.error} preview={state.preview} actions={<>
+    return <AuthStatus status={state.status} preview={state.preview} actions={<>
       <Button asChild><Link href={signinHref}>Voltar para entrar<ArrowRight data-icon="inline-end" /></Link></Button>
       {mode === "recovery" && <>
         <form ref={formRef} action={action} onSubmit={submit}>
           <input type="hidden" name="email" value={email} />
-          <Button type="submit" variant="ghost" className="w-full" disabled={pending}>{pending ? "Continuando…" : "Reenviar link"}</Button>
+          <Button type="submit" variant="outline" className="w-full" disabled={pending}>{pending ? "Continuando…" : "Reenviar link"}</Button>
         </form>
-        <Button asChild variant="ghost"><Link href={`${AUTH_ROUTES.resetPassword}?preview=1`}>Definir nova senha</Link></Button>
+        {state.preview && <Button asChild variant="outline"><Link href={`${AUTH_ROUTES.resetPassword}?preview=1`}>Definir nova senha</Link></Button>}
       </>}
     </>} />;
   }

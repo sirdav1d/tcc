@@ -21,6 +21,17 @@ referência visual, não a marca.
 - Os avisos de resultado devem entrar com uma animação breve de opacidade e
   deslocamento, respeitando `prefers-reduced-motion`. Esse padrão deve ficar
   centralizado no próprio `Alert`.
+- Erros gerais de envio de formulário, sem campo específico, usam toast do
+  Sonner (`toast.error`) em vez de `Alert` inline. Erros de campo continuam no
+  `FieldError` associado ao input.
+- Nos toasts, a cor semântica fica somente no ícone. Superfície, borda, título
+  e descrição usam as cores neutras padrão. Esse padrão fica centralizado no
+  `Toaster` de `src/components/ui/sonner.tsx`, montado uma única vez em
+  `src/providers/app-providers.tsx`, antes das páginas, para receber toasts
+  disparados na montagem.
+- Mensagens de provedores externos, como o Supabase Auth, não devem chegar
+  cruas à interface. Mapear os códigos conhecidos para mensagens em português
+  e usar um fallback genérico.
 
 ## Runtime e dependências
 

@@ -9,3 +9,5 @@ export type SellerDialogState = { type: "create" } | { type: "view" | "edit" | "
 export type SellerActionResult = { ok: true; mode: "persisted" | "demo"; seller?: { id: string; name: string; email?: string } } | { ok: false; error: string; fieldErrors?: Partial<Record<keyof SellerInput, string>> };
 export type SellerScoreBand = "consistent" | "developing" | "support";
 export type SellerScore = { score: number; band: SellerScoreBand };
+export type TeamScoreBand = SellerScoreBand | "small-sample";
+export type TeamScore = { rating: SellerScore | null; scoredSellers: number; totalSellers: number; bands: Record<TeamScoreBand, number> };
