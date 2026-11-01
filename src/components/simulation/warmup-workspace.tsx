@@ -230,7 +230,7 @@ function WarmupQuestionFields({
                 id={`${id}-${option.id}`}
                 value={option.id}
                 aria-invalid={invalid}
-                className="mt-[4px]"
+                className="mt-1"
               />
               <span className="text-[13px] leading-5 font-normal">
                 {option.label}
