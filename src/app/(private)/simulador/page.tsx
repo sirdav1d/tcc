@@ -29,7 +29,15 @@ export default async function SimulatorPage() {
         canTestAllLevels={actor.user.role === "admin"}
         initialJourney={journey}
         initialAttempt={activeAttempt}
-        companyContext={{ market: tenantConfig.market, icpCriteria: tenantConfig.icpCriteria, canConfigure: actor.user.role === "admin" }}
+        companyContext={{
+          market: tenantConfig.market,
+          icpCriteria: tenantConfig.icpCriteria,
+          canConfigure: actor.user.role === "admin",
+          productPainPoints: tenantConfig.productPainPoints,
+          commonObjections: tenantConfig.commonObjections,
+          averageTicket: tenantConfig.averageTicket,
+          decisionCriteria: tenantConfig.decisionCriteria,
+        }}
       />
     </main>
   );

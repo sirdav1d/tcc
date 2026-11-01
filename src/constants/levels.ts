@@ -5,6 +5,8 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     id: 0,
     title: "Nível 0: Fundamentos",
     focus: "Sandbox didático sem punição",
+    purpose:
+      "Fundamentos prepara a base de DiSC, BANT e CRM usada em todos os módulos da arena.",
     objective:
       "Ensinar CRM, personas DiSC e framework comercial antes de expor o SDR à IA aberta.",
     briefing: null,
@@ -21,17 +23,11 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     id: 1,
     title: "Nível 1: A Qualificação",
     focus: "Identificar ICP e desqualificar red flags",
+    purpose:
+      "Qualificar cedo evita que você e o closer gastem tempo com quem nunca vai comprar. É a primeira habilidade da jornada: diagnóstico, negociação e fechamento só valem a pena com um lead que está no seu ICP (Perfil de cliente ideal).",
     objective:
       "Treinar perguntas iniciais que confirmam aderência ao ICP sem desperdiçar ciclos com leads inviáveis.",
     briefing: {
-      scenario:
-        "Você é SDR e está no primeiro contato com um possível cliente. Antes de apresentar a solução, confirme se ele faz parte do ICP da sua empresa.",
-      example: {
-        seller:
-          "Quero entender a realidade de vocês: hoje vocês atendem empresas, consumidores finais ou os dois?",
-        lead:
-          "Atendemos os dois, mas a maior parte das vendas vem de empresas.",
-      },
       expectedBehavior:
         "Faça perguntas objetivas de triagem, confirme os critérios do ICP e desqualifique com respeito se encontrar uma red flag.",
       concepts: [
@@ -59,17 +55,11 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     id: 2,
     title: "Nível 2: O Diagnóstico",
     focus: "Transformar necessidade latente em dor explícita",
+    purpose:
+      "Lead qualificado ainda não é lead com dor clara. Aqui você sai do sintoma e chega à causa, à consequência e ao impacto, que são a base para qualquer proposta fazer sentido.",
     objective:
       "Conduzir investigação consultiva com perguntas de impacto, causa e consequência.",
     briefing: {
-      scenario:
-        "O lead afirma apenas que o onboarding comercial demora muito. Sua tarefa é sair do sintoma e descobrir causa, consequência e impacto mensurável.",
-      example: {
-        seller:
-          "Quando o onboarding atrasa, o que muda na meta do time e quanto tempo o gestor perde acompanhando cada novo SDR?",
-        lead:
-          "A rampagem passa de três meses e os gestores deixam de acompanhar oportunidades para corrigir o básico.",
-      },
       expectedBehavior:
         "Aprofunde respostas vagas com perguntas de segunda camada e conecte o problema a um impacto operacional, financeiro ou de receita.",
     },
@@ -92,17 +82,11 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     id: 3,
     title: "Nível 3: A Negociação",
     focus: "Acolher, isolar e contornar objeções",
+    purpose:
+      "Objeções aparecem em toda venda. Este módulo treina acolher a preocupação, descobrir a causa real e responder sem desconto automático nem confronto.",
     objective:
       "Tratar objeções sem confronto, isolando a causa real antes de apresentar resposta.",
     briefing: {
-      scenario:
-        "Depois de ouvir a proposta, o lead diz que treinamento não é prioridade agora. Você precisa entender a objeção real antes de responder.",
-      example: {
-        seller:
-          "Entendo. Quando você diz que não é prioridade, pesa mais o orçamento, o momento do time ou a dúvida sobre o resultado?",
-        lead:
-          "O maior receio é mobilizar os gestores e terminar com mais uma iniciativa que ninguém usa.",
-      },
       expectedBehavior:
         "Acolha sem confrontar, isole a causa da objeção e só então responda ao critério que o lead confirmou.",
     },
@@ -125,17 +109,11 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     id: 4,
     title: "Nível 4: A Oportunidade",
     focus: "Qualificação avançada não linear com CRM em tempo real",
+    purpose:
+      "Uma oportunidade só avança quando se sabe quem decide, quanto pode investir, qual a necessidade e quando. Você investiga esses pontos e registra no CRM o que o lead confirmou.",
     objective:
       "Executar conversa e registro estruturado em paralelo, validando autoridade, dor, timing e próximo passo.",
     briefing: {
-      scenario:
-        "O lead demonstra interesse, mas ainda não está claro quem decide, qual dor tem prioridade e quando a empresa pretende agir. A conversa e o CRM devem evoluir juntos.",
-      example: {
-        seller:
-          "Além de você, quem participa da decisão e qual prazo vocês têm para reduzir o tempo de rampagem?",
-        lead:
-          "Eu influencio a escolha, mas a aprovação final é da diretoria comercial; queremos resolver antes da próxima contratação, em 60 dias.",
-      },
       expectedBehavior:
         "Valide autoridade, dor, timing e próximo passo, registrando no CRM somente informações realmente confirmadas pelo lead.",
     },
@@ -158,17 +136,11 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     id: 5,
     title: "Nível 5: O Fechamento",
     focus: "Urgência temporal e passagem de bastão para closer",
+    purpose:
+      "O trabalho do SDR termina numa reunião bem marcada e num handoff útil. Aqui você confirma valor e urgência, garante o decisor e entrega ao closer um caso pronto.",
     objective:
       "Criar próximo passo claro, com critério de sucesso, agenda e contexto para closer.",
     briefing: {
-      scenario:
-        "Os critérios principais já foram discutidos. Agora você precisa confirmar valor, remover ambiguidades e combinar uma passagem de bastão útil para o closer.",
-      example: {
-        seller:
-          "Se alinharmos com a diretoria como reduzir a rampagem antes da próxima contratação, faz sentido agendarmos uma conversa com o closer na quinta-feira?",
-        lead:
-          "Sim. Inclua a diretoria e envie antes um resumo com impacto esperado, prazo e responsáveis.",
-      },
       expectedBehavior:
         "Confirme o valor percebido, decisor, agenda, critério de sucesso e contexto que o closer precisa receber para continuar sem refazer a descoberta.",
     },
@@ -190,3 +162,5 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
 };
 
 export const LEVEL_IDS = Object.keys(LEVELS).map(Number) as GameLevelId[];
+// Fundamentos (nível 0) não conta como módulo da arena.
+export const ARENA_LEVEL_COUNT = LEVEL_IDS.length - 1;

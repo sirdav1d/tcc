@@ -9,7 +9,7 @@ import { logisticsExample } from "./support/level-zero-examples";
 import { openSimulationActions, selectSimulationAction } from "./support/simulation-ui";
 import { advanceToLevelZeroCrmForm, solveLevelZeroPractice } from "./support/level-zero-ui";
 
-const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false };
+const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false, productPainPoints: [], commonObjections: [], averageTicket: 0, decisionCriteria: [] };
 
 vi.mock("@/actions/onboarding", () => ({ prepareLevelZeroExamplesAction: vi.fn(async () => ({ ok: true, example: logisticsExample })) }));
 

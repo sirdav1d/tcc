@@ -60,16 +60,14 @@ export type BossFightDefinition = {
 };
 
 export type LevelBriefing = {
-  scenario: string;
-  example: {
-    seller: string;
-    lead: string;
-  };
   expectedBehavior: string;
   concepts?: Array<{ term: string; definition: string }>;
 };
 
-export type CompanyContextSummary = {
+// One criterion of a level, or one item of company context, as the seller reads it in the briefing.
+export type LevelCriterionRow = { id: string; label: string; value: string | string[] };
+
+export type CompanyContextSummary = Pick<TenantConfig, "productPainPoints" | "commonObjections" | "averageTicket" | "decisionCriteria"> & {
   market: string;
   icpCriteria: IcpCriteria | null;
   canConfigure: boolean;
@@ -79,6 +77,7 @@ export type LevelDefinition = {
   id: GameLevelId;
   title: string;
   focus: string;
+  purpose: string;
   objective: string;
   briefing: LevelBriefing | null;
   warmup: string[];

@@ -87,7 +87,7 @@ describe("SDR page level zero shell", () => {
     const element = await SimulatorPage();
     expect(mocks.getTenantConfig).toHaveBeenCalled();
     const workspace = (element.props.children as { props: { companyContext: unknown } });
-    expect(workspace.props.companyContext).toEqual({ market: demoTenantConfig.market, icpCriteria: demoTenantConfig.icpCriteria, canConfigure });
+    expect(workspace.props.companyContext).toEqual({ market: demoTenantConfig.market, icpCriteria: demoTenantConfig.icpCriteria, canConfigure, productPainPoints: demoTenantConfig.productPainPoints, commonObjections: demoTenantConfig.commonObjections, averageTicket: demoTenantConfig.averageTicket, decisionCriteria: demoTenantConfig.decisionCriteria });
   });
   it("renders the arena shell from level one onward", async () => {
     await renderSimulatorPage({

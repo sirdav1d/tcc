@@ -2,6 +2,29 @@ import type { LevelRubric } from "@/types/pedagogy";
 import type { GameLevelId } from "@/types/domain";
 
 export const PEDAGOGY_RULE_VERSION = "pedagogy-v2" as const;
+
+// What the seller does to meet each criterion of levels 2 to 5, shown next to its label in the briefing.
+export const PEDAGOGY_CRITERION_HINTS: Readonly<Record<string, string>> = {
+  "cause-investigated": "Pergunte o que provoca o problema, não só como ele aparece.",
+  "consequence-investigated": "Descubra o que acontece na operação quando o problema se repete.",
+  "impact-measured": "Peça um número: tempo, dinheiro ou volume perdido.",
+  "impact-confirmed": "Resuma o que ouviu e confirme com o lead antes de seguir.",
+  acknowledged: "Mostre que entendeu a preocupação antes de responder.",
+  "cause-isolated": "Pergunte o que está por trás da objeção antes de oferecer saída.",
+  "response-aligned": "Responda ao critério que o lead confirmou, sem desconto automático.",
+  "budget-checked": "Confirme se existe verba e em qual faixa.",
+  "authority-checked": "Descubra quem decide e quem influencia, sem presumir pelo cargo.",
+  "need-checked": "Confirme qual dor é prioridade agora.",
+  "timing-checked": "Pergunte quando a empresa pretende agir e por quê.",
+  "risk-checked": "Pergunte o que pode travar a decisão.",
+  "crm-consistent": "Registre no CRM só o que o lead confirmou, com as pendências.",
+  "value-confirmed": "Confirme com o lead o ganho que a solução traz para ele.",
+  "urgency-grounded": "Ancore a urgência num motivo real que o lead citou.",
+  "decision-maker-confirmed": "Garanta que o decisor estará na próxima reunião.",
+  "meeting-window-requested": "Proponha horários concretos para a reunião.",
+  "meeting-agreed": "Feche data e horário confirmados pelo lead.",
+  "handoff-complete": "Registre para o closer o que foi combinado, os riscos e o próximo passo.",
+};
 export const PEDAGOGY_RUBRICS: Record<GameLevelId, LevelRubric> = {
   0: { technique: "superficial", criteria: [], guidance: "Conclua as atividades guiadas de fundamentos." },
   1: { technique: "triagem", criteria: ["segment-confirmed", "size-confirmed", "redflags-checked", "fit-decision"], guidance: "Confirme os critérios do ICP da sua empresa e comunique a decisão com cortesia." },
