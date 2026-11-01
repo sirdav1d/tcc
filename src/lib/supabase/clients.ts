@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { NextResponse, type NextRequest } from "next/server";
 
 export function getSupabasePublicConfig() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -50,4 +51,27 @@ export async function createServerSupabaseClient() {
       },
     },
   });
+}
+
+export function createProxySupabaseClient(request: NextRequest) {
+  const { url, publishableKey } = getSupabasePublicConfig();
+  let response = NextResponse.next({ request });
+
+  const supabase = createServerClient(url, publishableKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet, headers) {
+        // Refreshed cookies go to the request (for this render) and to the response (for the browser).
+        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+        response = NextResponse.next({ request });
+        cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options));
+        Object.entries(headers).forEach(([key, value]) => response.headers.set(key, value));
+      },
+    },
+  });
+
+  // setAll replaces the response, so callers must read it after the auth call.
+  return { supabase, getResponse: () => response };
 }

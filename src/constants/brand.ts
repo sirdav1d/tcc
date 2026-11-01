@@ -32,3 +32,9 @@ export const BRAND_CONTENT = {
     },
   ],
 } as const;
+
+// The symbol's two strokes, drawn left to right; the brand dot rests at the end of the second one.
+export const BRAND_SYMBOL_STROKES = [
+  "M8 40V28C8 19.16 15.16 12 24 12S40 19.16 40 28V35",
+  "M24 29V36C24 44.84 31.16 52 40 52S56 44.84 56 36V24",
+] as const;

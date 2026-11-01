@@ -3,7 +3,6 @@
 import { ArrowRight } from "lucide-react";
 import { useState, type SubmitEventHandler, type RefObject } from "react";
 import { PasswordField } from "@/components/auth/password-field";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -110,11 +109,6 @@ export function AuthFields({
           />
         )}
       </FieldGroup>
-      {state.error && (
-        <Alert variant="destructive" tabIndex={-1} data-auth-error>
-          <AlertDescription>{state.error}</AlertDescription>
-        </Alert>
-      )}
       <Button disabled={pending} type="submit">
         {label}
         {pending ? (

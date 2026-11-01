@@ -47,6 +47,21 @@ describe("legacy PKCE callback", () => {
     expect(exchange).toHaveBeenCalledWith("one-time-code");
     expect(response.headers.get("location")).toBe(`https://app.example.com${target}`);
   });
+
+  it.each([undefined, "exchange", "throw"] as const)("lands recovery links on the reset page (failure=%s)", async (missing) => {
+    const exchange = mockClient({ missing });
+    const { GET } = await import("@/app/(public)/auth/callback/route");
+    const response = await GET(request("/auth/callback?code=recovery-code&flow=recovery&next=/simulador"));
+    expect(exchange).toHaveBeenCalledWith("recovery-code");
+    expect(response.headers.get("location")).toBe("https://app.example.com/auth/reset-password");
+  });
+
+  it("sends recovery callbacks without a code to the reset page", async () => {
+    const { GET } = await import("@/app/(public)/auth/callback/route");
+    const response = await GET(request("/auth/callback?flow=recovery"));
+    expect(response.headers.get("location")).toBe("https://app.example.com/auth/reset-password");
+    expect(mocks.createServerSupabaseClient).not.toHaveBeenCalled();
+  });
 });
 
 function request(path: string) { return { url: new URL(path, "https://app.example.com").toString() } as never; }

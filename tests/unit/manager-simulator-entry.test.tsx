@@ -8,7 +8,7 @@ import { logisticsExample } from "./support/level-zero-examples";
 import { buildAttempt } from "./support/attempt";
 import type { GameLevelId, UserJourney } from "@/types/domain";
 
-const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false };
+const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false, productPainPoints: [], commonObjections: [], averageTicket: 0, decisionCriteria: [] };
 
 const { phase, crm } = vi.hoisted(() => ({ phase: vi.fn(), crm: vi.fn() }));
 vi.mock("@/actions/game", () => ({ setPhaseAction: phase, completeLevelZeroAction: vi.fn() }));

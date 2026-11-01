@@ -1,4 +1,5 @@
 import { SALES_FRAMEWORK } from "@/constants/sales-framework";
+import type { IcpSegment } from "@/types/domain";
 import type { TenantConfigDraft, TenantConfigPayload } from "@/types/tenant-config";
 
 export const COMPANY_CONTEXT_PATH = "/contexto-da-empresa";
@@ -6,6 +7,8 @@ export const COMPANY_CONTEXT_LABEL = "Contexto da empresa";
 export const COMPANY_CONTEXT_SAVE_LABEL = "Salvar contexto";
 export const COMPANY_CONTEXT_EDIT_LABEL = "Editar contexto da empresa";
 export const COMPANY_CONTEXT_DELETE_LABEL = "Excluir tudo";
+
+export const ICP_SEGMENT_LABELS: Record<IcpSegment, string> = { B2B: "Empresas (B2B)", B2C: "Consumidores finais (B2C)" };
 
 export const TENANT_CONFIG_MAX_MESSAGE_LENGTH = 4000;
 export const TENANT_CONFIG_MAX_MESSAGES = 41;

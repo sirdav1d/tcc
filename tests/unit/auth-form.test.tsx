@@ -1,11 +1,13 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup } from "@testing-library/react";
+import { toast } from "sonner";
 import { AuthForm } from "@/components/auth/auth-form";
 import { AuthModeTabs } from "@/components/auth/auth-mode-tabs";
 import type { AuthActionState } from "@/types/auth";
 
 const actions = vi.hoisted(() => ({ signin: vi.fn(), signup: vi.fn(), recovery: vi.fn() }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), dismiss: vi.fn() } }));
 vi.mock("@/actions/auth", () => ({ signInAction: actions.signin, signUpAction: actions.signup }));
 vi.mock("@/actions/password-recovery", () => ({ requestPasswordResetAction: actions.recovery }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -103,10 +105,18 @@ describe("authentication submissions", () => {
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Criar conta" }), { button: 0, ctrlKey: false });
     expect(screen.queryByText("invalid-input")).toBeNull();
   });
-  it("focuses a general error when no field is invalid", async () => {
-    actions.signin.mockResolvedValue({ error: "service-unavailable" });
+  it("announces a general error once as a toast and dismisses it on the next submission", async () => {
+    actions.signin.mockImplementation(async () => ({ error: "service-unavailable" }));
     render(<AuthForm nextPath="/simulador" />); submit();
-    await waitFor(() => expect(screen.getByRole("alert")).toBe(document.activeElement));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("service-unavailable", expect.anything()));
+    expect(screen.queryByRole("alert")).toBeNull();
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Criar conta" }), { button: 0, ctrlKey: false });
+    fireEvent.mouseDown(screen.getByRole("tab", { name: "Entrar" }), { button: 0, ctrlKey: false });
+    await screen.findByLabelText("Senha");
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    submit();
+    expect(toast.dismiss).toHaveBeenCalledWith(vi.mocked(toast.error).mock.calls[0][1]?.id);
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2));
   });
   it("shows signup confirmation without retaining password or exposing identity in the URL", async () => {
     actions.signup.mockResolvedValue({ status: "confirmation-required", preview: true });
@@ -131,6 +141,12 @@ describe("authentication submissions", () => {
     fireEvent.submit(screen.getByRole("button", { name: "Reenviar link" }).closest("form")!);
     await waitFor(() => expect(actions.recovery).toHaveBeenCalledTimes(2));
     expect(actions.recovery.mock.calls[1][1].get("email")).toBe("person@example.com");
+  });
+  it("keeps the real recovery on the e-mail link without the preview shortcut", async () => {
+    actions.recovery.mockResolvedValue({ status: "recovery-requested" });
+    render(<AuthForm nextPath="/simulador" initialMode="recovery" />); fillEmail(); submit();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Reenviar link" })).toBeTruthy());
+    expect(screen.queryByRole("link", { name: /Definir nova senha/ })).toBeNull();
   });
 });
 
@@ -177,7 +193,7 @@ it("retains rejected login inputs and clears their state on mode change and navi
   actions.signin.mockResolvedValue({ error: "rejected-login" });
   const { rerender } = render(<AuthForm nextPath="/simulador" />); fillEmail();
   fireEvent.change(screen.getByLabelText("Senha"), { target: { value: "  old-password  " } }); submit();
-  await waitFor(() => expect(screen.getByRole("alert")).toBe(document.activeElement));
+  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("rejected-login", expect.anything()));
   expect((screen.getByLabelText("E-mail") as HTMLInputElement).value).toBe("person@example.com");
   expect((screen.getByLabelText("Senha") as HTMLInputElement).value).toBe("  old-password  ");
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Criar conta" }), { button: 0, ctrlKey: false });

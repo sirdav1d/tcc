@@ -14,7 +14,7 @@ import { SimulationScrollContent } from "@/components/simulation/simulation-scro
 import { WarmupWorkspace } from "@/components/simulation/warmup-workspace";
 import { LEVELS } from "@/constants/levels";
 import { COMPANY_CONTEXT_EDIT_LABEL, COMPANY_CONTEXT_PATH } from "@/constants/tenant-config";
-import { buildLevelOneBriefing } from "@/helpers/game/level-one-briefing";
+import { buildLevelCompanyContext, buildLevelCriteria } from "@/helpers/game/level-criteria";
 import { useJourneyTransition } from "@/hooks/use-journey-transition";
 import { useStartSimulationAttempt } from "@/hooks/use-start-simulation-attempt";
 import type { CompanyContextSummary, GamePhase, LevelDefinition, UserJourney } from "@/types/domain";
@@ -37,8 +37,8 @@ export function SimulationPreparation({ journey, onStarted, onJourneyChanged, ca
   const allowed: GamePhase[] = canTestAllLevels ? ["briefing", "warmup", "simulation", "boss"] : transition.allowed;
   return <div className="flex min-w-0 flex-1 flex-col gap-6">
     <SimulationStageTabs phase={journey.phase} allowed={allowed} disabled={pending} onChange={transition.change} />
-    {journey.phase === "briefing" && level.briefing && <SimulationBriefing level={level} briefing={level.id === 1 ? buildLevelOneBriefing(level.briefing, companyContext) : level.briefing} objective={level.objective} pending={pending} onAdvance={() => transition.change("warmup")} backAction={backAction} />}
-    {journey.phase === "warmup" && <WarmupWorkspace key={journey.currentLevel} journey={journey} onJourneyChanged={onJourneyChanged} disabled={pending} onAdvance={() => transition.change("simulation")} backAction={backAction} />}
+    {journey.phase === "briefing" && level.briefing && <SimulationBriefing level={level} criteria={buildLevelCriteria(level.id, companyContext)} companyContext={buildLevelCompanyContext(level.id, companyContext)} notice={!isCompanyContextReady(level, companyContext) && <IcpGateAlert canConfigure={companyContext.canConfigure} />} pending={pending} onAdvance={() => transition.change("warmup")} backAction={backAction} />}
+    {journey.phase === "warmup" && <WarmupWorkspace key={journey.currentLevel} journey={journey} onJourneyChanged={onJourneyChanged} disabled={pending} onAdvance={() => transition.change("simulation")} backAction={backAction} allowPractice={canTestAllLevels} />}
     {starter.ready && <ArenaPreflight level={level} journey={journey} pending={pending} canTestAllLevels={canTestAllLevels} companyContext={companyContext} onStart={starter.start} onReview={onReviewFoundations} backAction={backAction} />}
     {(transition.error || starter.error) && <Alert variant="destructive"><AlertDescription>{transition.error || starter.error}</AlertDescription></Alert>}
   </div>;

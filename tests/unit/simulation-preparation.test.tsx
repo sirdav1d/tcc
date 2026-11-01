@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SimulationPreparation } from "@/components/simulation/simulation-preparation";
 import { SimulationStageTabs } from "@/components/simulation/simulation-stage-tabs";
@@ -17,7 +17,8 @@ beforeEach(() => {
   Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() });
 });
 afterEach(() => Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView"));
-const callbacks = () => ({ onStarted: vi.fn(), onJourneyChanged: vi.fn(), onReviewFoundations: vi.fn(), canTestAllLevels: false, companyContext: { market: "SaaS B2B", icpCriteria: { segments: ["B2B"] as Array<"B2B" | "B2C">, size: null, redFlags: [] }, canConfigure: false } });
+const companyData = { productPainPoints: ["Onboarding lento"], commonObjections: ["Preço"], averageTicket: 1500, decisionCriteria: ["Garantia"] };
+const callbacks = () => ({ onStarted: vi.fn(), onJourneyChanged: vi.fn(), onReviewFoundations: vi.fn(), canTestAllLevels: false, companyContext: { market: "SaaS B2B", icpCriteria: { segments: ["B2B"] as Array<"B2B" | "B2C">, size: null, redFlags: [] }, canConfigure: false, ...companyData } });
 
 it.each([1, 2, 3, 4, 5] as const)("keeps level %i preparation outside the arena and advances using its persisted version", async (level) => {
   const journey = buildJourney({ currentLevel: level, phase: "briefing", version: 3 });
@@ -125,7 +126,7 @@ it("uses allowed stages as navigation while respecting pending work", () => {
   expect(change).not.toHaveBeenCalled();
 });
 
-const withoutCriteria = (canConfigure: boolean) => ({ market: "SaaS B2B", icpCriteria: null, canConfigure });
+const withoutCriteria = (canConfigure: boolean) => ({ market: "SaaS B2B", icpCriteria: null, canConfigure, ...companyData });
 
 it.each([[false, 0], [true, 1]])("blocks level one without ICP criteria and links to the context only for managers (canConfigure: %s)", (canConfigure, links) => {
   const journey = buildJourney({ currentLevel: 1, phase: "simulation" });
@@ -139,11 +140,42 @@ it("does not gate other levels on ICP criteria", () => {
   expect(screen.getByRole("button", { name: "Iniciar simulação" })).toHaveProperty("disabled", false);
 });
 
-it("enables level one when criteria exist and exposes its concepts as a definition list", () => {
+it("introduces level one with its ICP criteria and keeps the concepts collapsed", () => {
   const props = callbacks();
-  const { container, rerender } = render(<SimulationPreparation journey={buildJourney({ currentLevel: 1, phase: "briefing" })} {...props} />);
-  expect(container.querySelectorAll("dl dt")).toHaveLength(3);
-  expect(container.querySelectorAll("dl dd")).toHaveLength(3);
+  const { rerender } = render(<SimulationPreparation journey={buildJourney({ currentLevel: 1, phase: "briefing" })} {...props} />);
+  const briefing = screen.getByRole("region", { name: "Briefing do nível" });
+  const criteria = within(briefing).getByRole("group", { name: "Critérios do nível" });
+  expect(within(criteria).getAllByRole("term")).toHaveLength(4);
+  expect(within(briefing).queryByRole("note")).toBeNull();
+  expect(within(briefing).queryByLabelText("Exemplo ilustrativo de conversa")).toBeNull();
+  const concepts = within(briefing).getByRole("button", { name: /Relembrar conceitos/ });
+  expect(concepts.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(concepts);
+  expect(concepts.getAttribute("aria-expanded")).toBe("true");
   rerender(<SimulationPreparation journey={buildJourney({ currentLevel: 1, phase: "simulation" })} {...props} />);
   expect(screen.getByRole("button", { name: "Iniciar simulação" })).toHaveProperty("disabled", false);
+});
+
+it("describes every level two criterion, shows the company's pains and omits the concepts block", () => {
+  render(<SimulationPreparation journey={buildJourney({ currentLevel: 2, phase: "briefing" })} {...callbacks()} />);
+  const briefing = screen.getByRole("region", { name: "Briefing do nível" });
+  const criteria = within(briefing).getByRole("group", { name: "Critérios do nível" });
+  expect(within(criteria).getAllByRole("definition")).toHaveLength(4);
+  const context = within(briefing).getByRole("group", { name: "Contexto da empresa" });
+  expect(within(context).getAllByRole("term")).toHaveLength(1);
+  expect(within(briefing).queryByRole("button", { name: /Relembrar conceitos/ })).toBeNull();
+});
+
+it("keeps the company context out of the level one briefing, which already shows the ICP", () => {
+  render(<SimulationPreparation journey={buildJourney({ currentLevel: 1, phase: "briefing" })} {...callbacks()} />);
+  expect(within(screen.getByRole("region", { name: "Briefing do nível" })).queryByRole("group", { name: "Contexto da empresa" })).toBeNull();
+});
+
+it("explains in the level one briefing why the level is blocked while the ICP is missing", () => {
+  const props = { ...callbacks(), companyContext: { market: "SaaS B2B", icpCriteria: null, canConfigure: false, ...companyData } };
+  render(<SimulationPreparation journey={buildJourney({ currentLevel: 1, phase: "briefing" })} {...props} />);
+  const briefing = screen.getByRole("region", { name: "Briefing do nível" });
+  expect(within(briefing).getByRole("alert")).toBeTruthy();
+  const criteria = within(briefing).getByRole("group", { name: "Critérios do nível" });
+  expect(within(criteria).getAllByRole("definition")).toHaveLength(4);
 });

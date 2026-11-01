@@ -1,9 +1,10 @@
 import { formatDuration, intervalToDuration } from "date-fns";
 import { ptBR } from "date-fns/locale/pt-BR";
-import { SELLERS_PAGE_SIZE } from "@/constants/sellers";
+import { SELLERS_PAGE_SIZE, SELLER_SCORE_BAND_MINIMUMS, SELLER_SCORE_MESSAGES, SELLER_SCORE_MIN_ATTEMPTS, SELLER_SCORE_TIME_MS, SELLER_SCORE_WEIGHTS } from "@/constants/sellers";
 import { ANALYTICS_TIME_ZONE } from "@/constants/analytics";
 import { LEVELS } from "@/constants/levels";
-import type { Seller, SellerActionResult, SellerDialogState, SellerQuery } from "@/types/sellers";
+import type { Seller, SellerActionResult, SellerDialogState, SellerQuery, SellerScore, SellerScoreBand, TeamScore, TeamScoreBand } from "@/types/sellers";
+import type { OverviewSeller } from "@/types/overview";
 import type { GameLevelId } from "@/types/domain";
 
 const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR").trim();
@@ -44,4 +45,45 @@ export function sellerDuration(ms: number | null) {
 export function sellerLastTraining(value: string | null) {
   if (!value) return "Ainda não treinou";
   return new Intl.DateTimeFormat("pt-BR", { timeZone: ANALYTICS_TIME_ZONE, day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(value)).replaceAll(" de ", " ").replaceAll(".", "");
+}
+
+export function sellerCompactDuration(ms: number | null) {
+  if (ms === null) return "—";
+  const totalSeconds = Math.floor(ms / 1000);
+  const minutes = Math.floor(totalSeconds / 60), seconds = totalSeconds % 60;
+  if (!minutes) return `${seconds}s`;
+  return seconds ? `${minutes}min ${seconds}s` : `${minutes}min`;
+}
+
+export function sellerScore(seller: Pick<OverviewSeller, "attempts" | "winRate" | "averageMessages" | "averageActiveMs">): SellerScore | null {
+  if (seller.attempts < SELLER_SCORE_MIN_ATTEMPTS) return null;
+  const score = Math.round(SELLER_SCORE_WEIGHTS.wins * (seller.winRate ?? 0)
+    + SELLER_SCORE_WEIGHTS.messages * targetScore(seller.averageMessages, SELLER_SCORE_MESSAGES)
+    + SELLER_SCORE_WEIGHTS.time * targetScore(seller.averageActiveMs, SELLER_SCORE_TIME_MS));
+  return { score, band: scoreBand(score) };
+}
+
+// The team overall averages the scores the manager sees per seller, so sellers below the minimum sample stay out of it.
+export function teamScore(sellers: Pick<OverviewSeller, "attempts" | "winRate" | "averageMessages" | "averageActiveMs">[]): TeamScore {
+  const bands: Record<TeamScoreBand, number> = { consistent: 0, developing: 0, support: 0, "small-sample": 0 };
+  let total = 0;
+  for (const seller of sellers) {
+    const rating = sellerScore(seller);
+    bands[rating?.band ?? "small-sample"] += 1;
+    total += rating?.score ?? 0;
+  }
+  const scoredSellers = sellers.length - bands["small-sample"];
+  const score = scoredSellers ? Math.round(total / scoredSellers) : null;
+  return { rating: score === null ? null : { score, band: scoreBand(score) }, scoredSellers, totalSellers: sellers.length, bands };
+}
+
+// Without wins there is no average to complete, so that part of the score is zero.
+function targetScore(value: number | null, { target, limit }: { target: number; limit: number }) {
+  if (value === null) return 0;
+  return Math.min(100, Math.max(0, (limit - value) * 100 / (limit - target)));
+}
+
+function scoreBand(score: number): SellerScoreBand {
+  if (score >= SELLER_SCORE_BAND_MINIMUMS.consistent) return "consistent";
+  return score >= SELLER_SCORE_BAND_MINIMUMS.developing ? "developing" : "support";
 }

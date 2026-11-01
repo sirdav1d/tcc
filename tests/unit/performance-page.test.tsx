@@ -18,7 +18,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 beforeEach(() => {
   vi.clearAllMocks();
   hasSellers.mockResolvedValue(true);
-  overview.mockResolvedValue({ evaluatedAttempts: 0, wins: 0, winRate: null, averageMessagesToComplete: null, averageActiveMsToComplete: null, weeklyTraining: [], sellers: [], gaps: [] });
+  overview.mockResolvedValue({ evaluatedAttempts: 0, wins: 0, winRate: null, averageMessagesToComplete: null, averageActiveMsToComplete: null, weeklyTraining: [], sellers: [] });
 });
 
 describe("performance page", () => {
@@ -36,11 +36,11 @@ describe("performance page", () => {
   });
 
   it("shows the average messages to complete as the team indicator, or a dash without won attempts", async () => {
-    overview.mockResolvedValueOnce({ evaluatedAttempts: 9, wins: 6, winRate: 67, averageMessagesToComplete: 7, averageActiveMsToComplete: 300000, weeklyTraining: [], sellers: [], gaps: [] });
+    overview.mockResolvedValueOnce({ evaluatedAttempts: 9, wins: 6, winRate: 67, averageMessagesToComplete: 7, averageActiveMsToComplete: 300000, weeklyTraining: [], sellers: [] });
     const { unmount } = render(await DashboardPage({ searchParams: Promise.resolve({}) }));
     expect(within(screen.getByRole("region", { name: "Indicadores da equipe" })).getByText("7")).toBeTruthy();
     unmount();
-    overview.mockResolvedValueOnce({ evaluatedAttempts: 3, wins: 0, winRate: 0, averageMessagesToComplete: null, averageActiveMsToComplete: null, weeklyTraining: [], sellers: [], gaps: [] });
+    overview.mockResolvedValueOnce({ evaluatedAttempts: 3, wins: 0, winRate: 0, averageMessagesToComplete: null, averageActiveMsToComplete: null, weeklyTraining: [], sellers: [] });
     render(await DashboardPage({ searchParams: Promise.resolve({}) }));
     expect(within(screen.getByRole("region", { name: "Indicadores da equipe" })).getAllByText("—")).toHaveLength(1);
   });
@@ -97,7 +97,7 @@ describe("performance page", () => {
     const { getAnalyticsForActor } = await import("@/lib/supabase/store");
     const { emptyAnalytics } = await import("./support/analytics");
     vi.mocked(getAnalyticsForActor).mockResolvedValueOnce(emptyAnalytics);
-    overview.mockResolvedValueOnce({ evaluatedAttempts: 0, wins: 0, winRate: null, averageMessagesToComplete: null, averageActiveMsToComplete: null, weeklyTraining: [], gaps: [], sellers: [{ id: "seller-existing", name: "Vendedora", currentLevel: 1, attempts: 0, averageMessages: null, averageActiveMs: null, winRate: null, lastTrainingAt: null }] });
+    overview.mockResolvedValueOnce({ evaluatedAttempts: 0, wins: 0, winRate: null, averageMessagesToComplete: null, averageActiveMsToComplete: null, weeklyTraining: [], sellers: [{ id: "seller-existing", name: "Vendedora", currentLevel: 1, attempts: 0, averageMessages: null, averageActiveMs: null, winRate: null, lastTrainingAt: null }] });
     render(await DashboardPage({ searchParams: Promise.resolve({ from: "2026-06-01", to: "2026-06-28" }) }));
     expect(screen.getByRole("button", { name: /Selecionar período/ })).toBeTruthy();
     expect(screen.getByRole("link", { name: /CSV/ })).toBeTruthy();

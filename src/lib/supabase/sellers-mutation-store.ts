@@ -1,4 +1,5 @@
 import "server-only";
+import { getApplicationOrigin } from "@/lib/app-origin";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin-client";
 import { assertActorRole } from "@/lib/auth/current-user";
 import type { CurrentActor } from "@/types/auth";
@@ -69,8 +70,7 @@ async function provisionSeller(client: Client, actor: CurrentActor, input: Selle
 }
 
 function applicationOrigin() {
-  const configured = process.env.NEXT_PUBLIC_APP_URL;
-  if (configured) return new URL(configured).origin;
-  if (process.env.NODE_ENV !== "production") return "http://localhost:3000";
-  throw new SellerMutationError("O endereço da aplicação precisa ser configurado para enviar convites.");
+  const origin = getApplicationOrigin();
+  if (!origin) throw new SellerMutationError("O endereço da aplicação precisa ser configurado para enviar convites.");
+  return origin;
 }

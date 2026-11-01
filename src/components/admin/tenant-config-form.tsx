@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { CompanyContextDeleteDialog } from "@/components/admin/company-context-delete-dialog";
 import { CompanyContextSavedDialog } from "@/components/admin/company-context-saved-dialog";
+import { BrandMark } from "@/components/brand/brand-mark";
 import {
   Conversation,
   ConversationContent,
@@ -29,11 +30,11 @@ import {
 } from "@/components/ai-elements/prompt-input";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardFooter,
   CardHeader,
   CardTitle,
@@ -45,7 +46,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { Message, MessageContent } from "@/components/ui/message";
+import { Message, MessageAvatar, MessageContent } from "@/components/ui/message";
 import { Separator } from "@/components/ui/separator";
 import {
   COMPANY_CONTEXT_DELETE_LABEL,
@@ -54,11 +55,13 @@ import {
   TENANT_CONFIG_MAX_MESSAGE_LENGTH,
   TENANT_CONFIG_SUMMARY_FIELDS,
 } from "@/constants/tenant-config";
+import { sellerInitials } from "@/helpers/sellers";
 import { formatTenantConfigValue } from "@/helpers/tenant-config/brief";
 import { useTenantConfigForm } from "@/hooks/use-tenant-config-form";
 import { cn } from "@/lib/utils";
 import type {
   TenantConfigDraft,
+  TenantConfigManager,
   TenantConfigMessage,
 } from "@/types/tenant-config";
 
@@ -72,8 +75,10 @@ const MessageResponse = dynamic(() =>
 
 export function TenantConfigForm({
   initialDraft,
+  manager,
 }: {
   initialDraft: TenantConfigDraft;
+  manager?: TenantConfigManager;
 }) {
   const model = useTenantConfigForm(initialDraft);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -83,7 +88,7 @@ export function TenantConfigForm({
     : "O que sua empresa vende?";
   return (
     <div className="grid min-h-0 gap-6 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)] xl:grid-cols-[minmax(0,1fr)_400px]">
-      <ConfigConversation model={model} welcome={welcome} inputRef={inputRef} />
+      <ConfigConversation model={model} welcome={welcome} inputRef={inputRef} manager={manager} />
       <ConfigSummary model={model} deleteRef={deleteRef} />
       <CompanyContextDeleteDialog
         open={model.deleteConfirmationOpen}
@@ -93,7 +98,9 @@ export function TenantConfigForm({
         onConfirm={model.clear}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          (model.hasContext ? deleteRef : inputRef).current?.focus({ preventScroll: true });
+          (model.hasContext ? deleteRef : inputRef).current?.focus({
+            preventScroll: true,
+          });
         }}
       />
       <CompanyContextSavedDialog
@@ -105,7 +112,13 @@ export function TenantConfigForm({
   );
 }
 
-function ConfigSummary({ model, deleteRef }: { model: ConfigModel; deleteRef: RefObject<HTMLButtonElement | null> }) {
+function ConfigSummary({
+  model,
+  deleteRef,
+}: {
+  model: ConfigModel;
+  deleteRef: RefObject<HTMLButtonElement | null>;
+}) {
   const [expanded, setExpanded] = useState(false);
   const summaryId = useId();
   return (
@@ -135,9 +148,6 @@ function ConfigSummary({ model, deleteRef }: { model: ConfigModel; deleteRef: Re
             />
           </Button>
         </CardTitle>
-        <CardDescription>
-          O assistente organiza aqui o contexto da sua empresa.
-        </CardDescription>
       </CardHeader>
       <div
         className={cn(
@@ -231,10 +241,12 @@ function ConfigConversation({
   model,
   welcome,
   inputRef,
+  manager,
 }: {
   model: ConfigModel;
   welcome: string;
   inputRef: AnswerRef;
+  manager?: TenantConfigManager;
 }) {
   const hasConversation = model.messages.length > 0 || model.isSending;
   const showIntroduction = !model.briefing && !hasConversation;
@@ -276,16 +288,20 @@ function ConfigConversation({
                 <ConfigMessage role="assistant" content={welcome} />
               ) : null}
               {model.messages.map((message, index) => (
-                <ConfigMessage {...message} key={index} />
+                <ConfigMessage {...message} manager={manager} key={index} />
               ))}
               {model.isSending ? (
-                <p
-                  role="status"
-                  className="flex items-center gap-2 text-sm text-muted-foreground"
-                >
-                  <LoaderCircle aria-hidden className="size-4 animate-spin" />
-                  Atualizando o resumo...
-                </p>
+                <Message role="status">
+                  <ConfigAvatar role="assistant" />
+                  <MessageContent>
+                    <Bubble size="lg" variant="secondary">
+                      <BubbleContent className="flex items-center gap-2 text-muted-foreground">
+                        <LoaderCircle aria-hidden className="size-4 animate-spin" />
+                       Pensando...
+                      </BubbleContent>
+                    </Bubble>
+                  </MessageContent>
+                </Message>
               ) : null}
             </ConversationContent>
             <ConversationScrollButton aria-label="Ver mensagens mais recentes" />
@@ -317,7 +333,8 @@ function ConfigBriefing({ paragraphs }: { paragraphs: string[] }) {
         ))}
       </div>
       <p className="text-sm text-muted-foreground p-6 bg-muted rounded-2xl">
-        Este contexto orienta os treinos da sua equipe. Pode ajustar quando quiser.
+        Este contexto orienta os treinos da sua equipe. Pode ajustar quando
+        quiser.
       </p>
     </section>
   );
@@ -348,23 +365,52 @@ function ConfigIntroduction({ welcome }: { welcome: string }) {
   );
 }
 
-function ConfigMessage({ role, content }: TenantConfigMessage) {
+function ConfigMessage({
+  role,
+  content,
+  manager,
+}: TenantConfigMessage & { manager?: TenantConfigManager }) {
+  const fromManager = role === "user";
   return (
-    <Message align={role === "user" ? "end" : "start"}>
+    <Message align={fromManager ? "end" : "start"}>
+      <ConfigAvatar role={role} manager={manager} />
       <MessageContent>
-        <Bubble variant={role === "user" ? "default" : "ghost"}>
-          <BubbleContent
-            className={cn(role === "user" && "whitespace-pre-wrap")}
-          >
-            {role === "assistant" ? (
-              <MessageResponse>{content}</MessageResponse>
-            ) : (
-              content
-            )}
+        <Bubble
+          size="lg"
+          variant={fromManager ? "default" : "secondary"}
+          align={fromManager ? "end" : "start"}
+        >
+          <BubbleContent className={cn(fromManager && "whitespace-pre-wrap")}>
+            {fromManager ? content : <MessageResponse>{content}</MessageResponse>}
           </BubbleContent>
         </Bubble>
       </MessageContent>
     </Message>
+  );
+}
+
+// Decorative: the bubble alignment already tells who is speaking.
+function ConfigAvatar({
+  role,
+  manager,
+}: {
+  role: TenantConfigMessage["role"];
+  manager?: TenantConfigManager;
+}) {
+  if (role === "assistant") {
+    return (
+      <MessageAvatar aria-hidden className="size-8 text-foreground">
+        <BrandMark compact />
+      </MessageAvatar>
+    );
+  }
+  return (
+    <MessageAvatar aria-hidden>
+      <Avatar>
+        {manager?.avatarSrc ? <AvatarImage src={manager.avatarSrc} alt="" /> : null}
+        <AvatarFallback>{manager ? sellerInitials(manager.name) : null}</AvatarFallback>
+      </Avatar>
+    </MessageAvatar>
   );
 }
 
@@ -393,7 +439,11 @@ function ConfigComposer({
           variant={model.feedback.isError ? "destructive" : "success"}
           role={model.feedback.isError ? "alert" : "status"}
         >
-          {model.feedback.isError ? <CircleAlert aria-hidden="true" /> : <CheckCircle2 aria-hidden="true" />}
+          {model.feedback.isError ? (
+            <CircleAlert aria-hidden="true" />
+          ) : (
+            <CheckCircle2 aria-hidden="true" />
+          )}
           <AlertDescription>{model.feedback.message}</AlertDescription>
         </Alert>
       ) : null}
@@ -406,7 +456,11 @@ function ConfigComposer({
             disabled={model.isPending}
             maxLength={TENANT_CONFIG_MAX_MESSAGE_LENGTH}
             onChange={(event) => model.setInput(event.target.value)}
-            placeholder={model.briefing ? "Descreva o que deseja alterar no contexto..." : "Escreva sua resposta..."}
+            placeholder={
+              model.briefing
+                ? "Descreva o que deseja alterar no contexto..."
+                : "Escreva sua resposta..."
+            }
             value={model.input}
           />
         </PromptInputBody>

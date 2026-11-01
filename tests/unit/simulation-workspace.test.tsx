@@ -8,7 +8,7 @@ import { buildAttempt, buildTurnResult } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
 import { openSimulationActions, selectSimulationAction } from "./support/simulation-ui";
 
-const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false };
+const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false, productPainPoints: [], commonObjections: [], averageTicket: 0, decisionCriteria: [] };
 const mocks=vi.hoisted(()=>({crm:vi.fn(),start:vi.fn(),restart:vi.fn(),sync:vi.fn(),phase:vi.fn()}));
 vi.mock("next/navigation",()=>({useRouter:()=>({refresh:vi.fn()})}));
 vi.mock("@/actions/crm",()=>({recordCrmFieldAction:mocks.crm}));

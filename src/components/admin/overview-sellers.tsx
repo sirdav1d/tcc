@@ -3,17 +3,16 @@
 import { useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { OVERVIEW_SELLERS_PAGE_SIZE } from "@/constants/overview";
 import { SellerPagination } from "@/components/admin/seller-pagination";
-import { SellerPerformanceEmpty } from "@/components/admin/seller-performance-empty";
-import { sellerInitials as initials, sellerLastTraining as lastTraining, sellerDuration as duration, sellerPercent as percent, sellerStage as stage } from "@/helpers/sellers";
+import { SellerOverviewDetails } from "@/components/admin/seller-overview-details";
+import { sellerInitials as initials, sellerLastTraining as lastTraining, sellerPercent as percent, sellerStage as stage } from "@/helpers/sellers";
 import type { OverviewSeller } from "@/types/overview";
 
 const ordering = {
@@ -52,14 +51,13 @@ export function OverviewSellers({ sellers }: { sellers: OverviewSeller[] }) {
 function SellerRow({ seller }: { seller: OverviewSeller }) {
   return <TableRow>
     <TableCell><div className="flex items-center gap-3"><Avatar size="lg"><AvatarImage src={seller.avatar} alt="" /><AvatarFallback>{initials(seller.name)}</AvatarFallback></Avatar><span className="whitespace-nowrap">{seller.name}</span></div></TableCell>
-    <TableCell><div className="flex items-center gap-3 whitespace-nowrap"><Badge variant="secondary">N{seller.currentLevel}</Badge><span className="text-muted-foreground">{stage(seller.currentLevel)}</span></div></TableCell>
+    <TableCell className="whitespace-nowrap text-muted-foreground">{stage(seller.currentLevel)}</TableCell>
     <TableCell className="text-center tabular-nums">{seller.attempts}</TableCell>
     <TableCell className="text-center tabular-nums">{seller.averageMessages ?? "—"}</TableCell>
     <TableCell className="text-center tabular-nums">{percent(seller.winRate)}</TableCell>
     <TableCell className="whitespace-nowrap text-xs text-muted-foreground">{lastTraining(seller.lastTrainingAt)}</TableCell>
-    <TableCell><Dialog><DialogTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Ver desempenho de ${seller.name}`}><ChevronRight /></Button></DialogTrigger><DialogContent>
-      <DialogHeader><DialogTitle>{seller.name}</DialogTitle><DialogDescription>Nível {seller.currentLevel} · {stage(seller.currentLevel)}. Resultados no período selecionado.</DialogDescription></DialogHeader>
-      {seller.attempts === 0 ? <SellerPerformanceEmpty /> : <dl className="grid grid-cols-2 gap-6"><div><dt className="text-sm text-muted-foreground">Treinos avaliados</dt><dd className="font-heading text-2xl font-semibold">{seller.attempts}</dd></div><div><dt className="text-sm text-muted-foreground">Mensagens até concluir</dt><dd className="font-heading text-2xl font-semibold">{seller.averageMessages ?? "—"}</dd></div><div><dt className="text-sm text-muted-foreground">Tempo até concluir</dt><dd className="font-heading text-2xl font-semibold">{duration(seller.averageActiveMs)}</dd></div><div><dt className="text-sm text-muted-foreground">Vitórias</dt><dd className="font-heading text-2xl font-semibold">{percent(seller.winRate)}</dd></div><div><dt className="text-sm text-muted-foreground">Último treino</dt><dd>{lastTraining(seller.lastTrainingAt)}</dd></div></dl>}
+    <TableCell><Dialog><DialogTrigger asChild><Button variant="ghost" size="icon-sm" aria-label={`Ver desempenho de ${seller.name}`}><ChevronRight /></Button></DialogTrigger><DialogContent aria-describedby={undefined} className="gap-6 p-6 sm:max-w-md">
+      <SellerOverviewDetails seller={seller} />
     </DialogContent></Dialog></TableCell>
   </TableRow>;
 }

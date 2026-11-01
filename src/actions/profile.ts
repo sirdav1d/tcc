@@ -28,6 +28,8 @@ export async function updateProfileAvatarAction(input: unknown): Promise<Profile
       const client = await createServerSupabaseClient();
       const { data, error } = await client.auth.updateUser({ data: { avatar_id: parsed.data.avatarId } });
       if (error || !data.user) return { ok: false, error: "Não foi possível salvar seu avatar." };
+      // Pages read the avatar from the JWT claims, so reissue the session to carry the new metadata.
+      await client.auth.refreshSession();
     }
     revalidatePath("/", "layout");
     return { ok: true };

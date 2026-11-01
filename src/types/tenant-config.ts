@@ -14,6 +14,7 @@ export type TenantConfigDraft = {
 };
 
 export type TenantConfigMessage = { role: "user" | "assistant"; content: string };
+export type TenantConfigManager = { name: string; avatarSrc?: string };
 
 export type TenantConfigTurnResult =
   | { ok: true; draft: TenantConfigDraft; deferredFields: Array<keyof TenantConfigDraft>; reply: string }

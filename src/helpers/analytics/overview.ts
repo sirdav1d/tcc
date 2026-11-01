@@ -1,7 +1,7 @@
 import { OVERVIEW_WEEK_DAYS } from "@/constants/overview";
 import { ANALYTICS_CALENDAR_DAY_MS } from "@/constants/analytics";
 import { addCalendarDays, calendarDate } from "@/helpers/analytics/calendar";
-import { buildOverviewGaps } from "@/helpers/analytics/overview-gaps";
+import { getProfileAvatar } from "@/helpers/profile-avatar";
 import type { AnalyticsDateRange } from "@/types/analytics";
 import type { OverviewAssessmentSource, OverviewSellerSource, OverviewSessionSource, OverviewSnapshot, OverviewWeek } from "@/types/overview";
 
@@ -12,12 +12,12 @@ export function buildOverview(sellers: OverviewSellerSource[], sessions: Overvie
   const won = evaluated.filter(isWon);
   const turnCounts = countTurns(assessments);
   const averages = completionAverages(won, turnCounts);
+  const summaries = sellers.map((seller) => sellerSummary(seller, bySeller.get(seller.id) ?? [], turnCounts));
   return {
     evaluatedAttempts: evaluated.length, wins: won.length, winRate: percentage(won.length, evaluated.length),
     averageMessagesToComplete: averages.messages, averageActiveMsToComplete: averages.activeMs,
     weeklyTraining: weeklyTraining(evaluated, range),
-    gaps: buildOverviewGaps(evaluated, assessments),
-    sellers: sellers.map((seller) => sellerSummary(seller, bySeller.get(seller.id) ?? [], turnCounts)),
+    sellers: summaries,
   };
 }
 
@@ -39,6 +39,7 @@ function sellerSummary(seller: OverviewSellerSource, sessions: OverviewSessionSo
     averageMessages: averages.messages, averageActiveMs: averages.activeMs,
     winRate: percentage(won.length, sessions.length),
     lastTrainingAt: latest,
+    avatar: getProfileAvatar(seller.avatar_id)?.src,
   };
 }
 

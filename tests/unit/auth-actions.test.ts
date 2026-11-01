@@ -106,6 +106,20 @@ describe("authentication actions", () => {
       password: "valid-password",
     });
     expect(result).toMatchObject({ error: expect.any(String) });
+    expect(result.error).not.toBe("provider unavailable");
+    expect(mocks.redirect).not.toHaveBeenCalled();
+  });
+
+  it("maps a known provider code to its own message instead of the provider text", async () => {
+    mockSupabaseClient({ signInError: { message: "Invalid login credentials", code: "invalid_credentials" } });
+    const { signInAction } = await import("@/actions/auth");
+    const known = await signInAction({}, formDataFrom({ email: "sdr@example.com", password: "wrong-password" }));
+    mockSupabaseClient({ signInError: { message: "Invalid login credentials", code: "unexpected_code" } });
+    const unknown = await signInAction({}, formDataFrom({ email: "sdr@example.com", password: "wrong-password" }));
+
+    expect(known.error).toEqual(expect.any(String));
+    expect(known.error).not.toBe("Invalid login credentials");
+    expect(known.error).not.toBe(unknown.error);
     expect(mocks.redirect).not.toHaveBeenCalled();
   });
 
@@ -220,14 +234,14 @@ function formDataFrom(fields: Record<string, string>) {
 function mockSupabaseClient(input: {
   hasPublicEnv?: boolean;
   localDemoAllowed?: boolean;
-  signInError?: { message: string } | null;
+  signInError?: { message: string; code?: string } | null;
   role?: "admin" | "sdr";
   missing?: "profile" | "session" | "user";
 } = {}) {
   const user = { id: "user-1", email: "sdr@example.com", app_metadata: { role: "admin" } };
   const auth = {
     signInWithPassword: vi.fn().mockResolvedValue({ data: { user: input.missing === "user" ? null : user, session: input.missing === "session" ? null : { user } }, error: input.signInError ?? null }),
-    getUser: vi.fn().mockResolvedValue({ data: { user }, error: null }),
+    getClaims: vi.fn().mockResolvedValue({ data: { claims: { sub: user.id, email: user.email, app_metadata: user.app_metadata } }, error: null }),
     signUp: vi.fn().mockResolvedValue({ error: null }),
     signOut: vi.fn().mockResolvedValue({ error: null }),
   };

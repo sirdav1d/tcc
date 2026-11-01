@@ -12,7 +12,7 @@ import { selectSimulationAction } from "./support/simulation-ui";
 import type { ReactNode } from "react";
 import type { GameLevelId } from "@/types/domain";
 
-const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false };
+const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false, productPainPoints: [], commonObjections: [], averageTicket: 0, decisionCriteria: [] };
 
 const { phase } = vi.hoisted(() => ({ phase: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/simulador", useRouter: () => ({ refresh: vi.fn() }) }));

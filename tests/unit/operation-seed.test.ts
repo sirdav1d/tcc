@@ -217,7 +217,6 @@ describe("operation seed", () => {
     const range = { from: "2026-07-01T00:00:00Z", toExclusive: "2026-10-23T00:00:00Z", fromDate: "2026-07-01", toDateInclusive: "2026-10-22", label: "demo", query: "" };
     const overview = buildOverview(sellers, seed.sessions, range, seed.turns);
     expect(overview.evaluatedAttempts).toBe(seed.sessions.filter((session) => session.status !== "abandoned").length);
-    expect(overview.gaps.some((gap) => (gap.numerator ?? 0) > 0)).toBe(true);
     expect(overview.averageMessagesToComplete).toBeGreaterThanOrEqual(5);
     expect(overview.averageMessagesToComplete).toBeLessThanOrEqual(9);
     expect(overview.averageActiveMsToComplete).toBeGreaterThanOrEqual(180_000);

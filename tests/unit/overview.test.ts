@@ -3,15 +3,14 @@ import { OVERVIEW_DEMO_SELLERS } from "@/constants/overview";
 import { buildOverview } from "@/helpers/analytics/overview";
 import { createDemoOverview } from "@/helpers/analytics/overview-demo";
 import { parseAnalyticsDateRange } from "@/helpers/analytics/filters";
+import { getProfileAvatar } from "@/helpers/profile-avatar";
 
 const range = parseAnalyticsDateRange({ from: "2026-06-01", to: "2026-06-14" });
 const sellers = [
   { id: "ana", full_name: "Ana Martins", email: "ana@test.dev", user_journey: [{ current_level: 3 }] },
   { id: "lucas", full_name: null, email: "lucas@test.dev", user_journey: [] },
 ];
-const turns = (sessionId: string, count: number) => Array.from({ length: count }, (_, index) => ({ session_id: sessionId, ordinal: index + 1, evaluation: null }));
-const turn = (sessionId: string, ordinal: number, failureCodes: string[], gameOver = false) => ({ session_id: sessionId, ordinal, evaluation: { gameOver, failureCodes } });
-const gapOf = (result: ReturnType<typeof buildOverview>, code: string) => result.gaps.find((gap) => gap.code === code);
+const turns = (sessionId: string, count: number) => Array.from({ length: count }, () => ({ session_id: sessionId }));
 const session = (overrides = {}) => ({
   id: "attempt-1", user_id: "ana", level_id: 2, status: "completed", active_elapsed_ms: 200000,
   completed_at: "2026-06-02T12:00:00Z", ...overrides,
@@ -93,53 +92,10 @@ describe("manager overview", () => {
     expect(result.sellers[1]).toMatchObject({ name: "lucas", currentLevel: 0, attempts: 0, averageMessages: null, averageActiveMs: null, winRate: null, lastTrainingAt: null });
   });
 
-  it("counts a violated criterion once per attempt, on any turn, and excludes admin evidence", () => {
-    const result = buildOverview(sellers, [session(), session({ id: "lost", status: "game_over" }), session({ id: "admin", user_id: "admin" })], range, [
-      turn("attempt-1", 1, ["violated:automatic-discount"]),
-      turn("lost", 1, ["violated:automatic-discount"]), turn("lost", 2, ["violated:automatic-discount"]), turn("lost", 3, []),
-      turn("admin", 1, ["violated:automatic-discount"]),
-    ]);
-    expect(gapOf(result, "automatic-discount")).toMatchObject({ numerator: 2, denominator: 2, value: 100 });
-  });
-
-  it("counts the criteria still missing in the last turn of a time-expired attempt", () => {
-    const result = buildOverview(sellers, [session({ id: "expired", status: "game_over" })], range, [
-      turn("expired", 1, ["missing:n2.cause-investigated", "missing:n2.impact-measured"]),
-      turn("expired", 2, ["missing:n2.impact-measured"]),
-    ]);
-    expect(gapOf(result, "n2.impact-measured")).toMatchObject({ numerator: 1, denominator: 1, value: 100 });
-  });
-
-  it("does not count a criterion missing early but observed by the last turn", () => {
-    const result = buildOverview(sellers, [session({ id: "expired", status: "game_over" })], range, [
-      turn("expired", 1, ["missing:n2.cause-investigated", "missing:n2.impact-measured"]),
-      turn("expired", 2, ["missing:n2.impact-measured"]),
-    ]);
-    expect(gapOf(result, "n2.cause-investigated")).toMatchObject({ numerator: 0, denominator: 1, value: 0 });
-  });
-
-  it("finds the last turn by ordinal whatever the order the rows arrive in", () => {
-    const result = buildOverview(sellers, [session({ id: "expired", status: "game_over" })], range, [
-      turn("expired", 3, ["missing:n2.impact-measured"]),
-      turn("expired", 1, ["missing:n2.cause-investigated"]),
-      turn("expired", 2, ["missing:n2.cause-investigated"]),
-    ]);
-    expect(gapOf(result, "n2.impact-measured")?.numerator).toBe(1);
-    expect(gapOf(result, "n2.cause-investigated")?.numerator).toBe(0);
-  });
-
-  it("ignores missing criteria on won attempts but still counts them in the denominator", () => {
-    const result = buildOverview(sellers, [session(), session({ id: "expired", status: "game_over" })], range, [
-      turn("attempt-1", 1, ["missing:n2.cause-investigated"]), turn("attempt-1", 2, ["missing:n2.cause-investigated"]),
-      turn("expired", 1, ["missing:n2.cause-investigated"]),
-    ]);
-    expect(gapOf(result, "n2.cause-investigated")).toMatchObject({ numerator: 1, denominator: 2, value: 50 });
-  });
-
-  it("counts the unmet criteria of an attempt ended by prompt injection from its last turn", () => {
-    const result = buildOverview(sellers, [session({ id: "injected", status: "game_over" })], range, [
-      turn("injected", 1, []), turn("injected", 2, ["missing:n2.cause-investigated"], true),
-    ]);
-    expect(gapOf(result, "n2.cause-investigated")).toMatchObject({ numerator: 1, denominator: 1 });
+  it("shows the avatar each seller chose and leaves the others without one", () => {
+    const team = [{ ...sellers[0], avatar_id: "ana-martins" }, { ...sellers[1], avatar_id: "unknown" }];
+    const result = buildOverview(team, [], range);
+    expect(result.sellers[0].avatar).toBe(getProfileAvatar("ana-martins")!.src);
+    expect(result.sellers[1].avatar).toBeUndefined();
   });
 });
