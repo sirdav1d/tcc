@@ -454,7 +454,7 @@ Como regra de desenvolvimento, toda mudança deve:
 
 ## Boas práticas obrigatórias de Next.js
 
-O projeto usa Next.js `16.4.3` com App Router. Toda implementação deve seguir
+O projeto usa Next.js `16.5.1` com App Router. Toda implementação deve seguir
 estes gates arquiteturais:
 
 ### Server e Client Components
