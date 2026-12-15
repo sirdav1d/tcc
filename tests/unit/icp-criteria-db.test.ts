@@ -116,8 +116,11 @@ begin
   v_start := public.start_simulation_attempt('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003',
     gen_random_uuid(), (v_journey ->> 'version')::integer, 'simulation');
   v_session := (v_start #>> '{attempt,id}')::uuid;
+  perform public.commit_simulation_opening('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003', v_session,
+    '{"attemptSeed":"s","behaviorDirectives":[],"persona":{"name":"Carla Dias","role":"Gerente administrativa","disc":"S","mood":"curioso"}}',
+    '{"id":"exercise"}', '{"text":"Oi, vocês montam PC?","model":"fixture"}');
   v_reserved := public.reserve_simulation_turn('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003',
-    v_session, gen_random_uuid(), 0, 'Olá', 'fixture-model', 60000);
+    v_session, gen_random_uuid(), 1, 'Olá', 'fixture-model', 60000);
   begin
     perform public.admit_simulation_reply('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003',
       (v_reserved ->> 'turnId')::uuid, v_reply, 'fixture-model', 60000);
@@ -136,10 +139,10 @@ rollback;
 let directory = "";
 let started = false;
 
-function runScript(name: string, parts: string[]) {
+function runScript(name: string, parts: string[], database = "postgres") {
   const file = path.join(directory, name);
   writeFileSync(file, parts.join("\n"));
-  return execFileSync(path.join(binaries!, "psql"), ["-h", directory, "-d", "postgres", "-q", "-v", "ON_ERROR_STOP=1", "-f", file], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PGOPTIONS: "-c client_min_messages=warning" } });
+  return execFileSync(path.join(binaries!, "psql"), ["-h", directory, "-d", database, "-q", "-v", "ON_ERROR_STOP=1", "-f", file], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, PGOPTIONS: "-c client_min_messages=warning" } });
 }
 
 describe.skipIf(!available)("ICP criteria database contract", () => {
@@ -148,7 +151,7 @@ describe.skipIf(!available)("ICP criteria database contract", () => {
     execFileSync(path.join(binaries!, "initdb"), ["-D", path.join(directory, "data"), "-A", "trust", "--no-locale", "-E", "UTF8"], { stdio: "pipe" });
     execFileSync(path.join(binaries!, "pg_ctl"), ["-D", path.join(directory, "data"), "-l", path.join(directory, "postgres.log"), "-o", `-h '' -k ${directory}`, "-w", "start"], { stdio: "pipe" });
     started = true;
-    runScript("cluster.sql", ["create role anon;", "create role authenticated;", "create role service_role;"]);
+    runScript("cluster.sql", ["create role anon;", "create role authenticated;", "create role service_role;", "create database opening;"]);
   }, 20000);
   afterAll(() => {
     if (started) execFileSync(path.join(binaries!, "pg_ctl"), ["-D", path.join(directory, "data"), "-m", "immediate", "-w", "stop"], { stdio: "pipe" });
@@ -158,5 +161,11 @@ describe.skipIf(!available)("ICP criteria database contract", () => {
     const include = (file: string) => `\\i '${path.join(migrationsFolder, file)}'`;
     const output = runScript("icp.sql", [authBootstrap, ...migrations.map(include), fixture]);
     expect(output).toContain("icp-criteria-verified");
+  }, 60000);
+  it("lets the lead open level 1 before any turn and keeps the first opening", () => {
+    const include = (file: string) => `\\i '${path.join(migrationsFolder, file)}'`;
+    const opening = path.resolve("tests/unit/support/level-one-opening.sql");
+    const output = runScript("opening.sql", [authBootstrap, ...migrations.map(include), `\\i '${opening}'`], "opening");
+    expect(output).toContain("level-one-opening-verified");
   }, 60000);
 });

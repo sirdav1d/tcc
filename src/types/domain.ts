@@ -139,6 +139,7 @@ export type SimulationInput = {
   history?: SimulationHistoryMessage[];
   crmState?: Partial<CrmState>;
   intents?: import("./pedagogy").LevelOneIntents;
+  disclosedFactIds?: string[];
 };
 
 export type SimulationEvaluation = {
@@ -166,6 +167,7 @@ export type SimulationEvaluation = {
   aiFallbackReason?: "live-ai-provider-or-schema-error";
   aiFailureModels?: string[];
   intents?: import("./pedagogy").LevelOneIntents;
+  disclosedFactIds?: string[];
 };
 
 export type TelemetryRecord = {

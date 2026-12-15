@@ -13,7 +13,7 @@ const lead = { name: "Carolina Ribeiro", role: "Diretora financeira", disc: null
 
 function chatModel() {
   return { bossLocked: false, feedback: "Investigue a prioridade", input: "Qual é o impacto?", isBusy: false, isStreaming: false,
-    level: LEVELS[4], phase: "simulation" as const, remainingMs: null as number | null, lead: null as typeof lead | null,
+    level: LEVELS[4], phase: "simulation" as const, remainingMs: null as number | null, lead: null as typeof lead | null | { name: string; role: string | null; disc: null }, awaitingLead: false,
     messages: [{ id: "lead", role: "assistant" as const, content: "Precisamos de continuidade" }, { id: "sdr", role: "user" as const, content: "Quem aprova?" }],
     streamState: { status: "idle" as const }, onCancel: vi.fn(), onInputChange: vi.fn(), onSubmit: vi.fn(), onSynchronize: vi.fn(), onRestart: vi.fn(), onReview: vi.fn() };
 }
@@ -111,5 +111,30 @@ describe("simulator conversation surfaces", () => {
     fireEvent.change(pain, { target: { value: "Impacto confirmado" } });
     fireEvent.blur(pain);
     expect(model.onFieldChange).toHaveBeenCalledWith("pain", "Impacto confirmado");
+  });
+});
+
+describe("level 1 inbound conversation", () => {
+  const levelOne = () => ({ ...chatModel(), level: LEVELS[1], awaitingLead: false, lead });
+
+  it.each(["simulation", "boss"] as const)("names the lead without revealing the role (%s)", (phase) => {
+    render(<SimulationChat model={{ ...levelOne(), phase, remainingMs: phase === "boss" ? BOSS_DURATION_MS : null, lead: { ...lead, role: null } }} />);
+    const conversation = screen.getByLabelText("Conversa simulada");
+    expect(conversation.textContent).toContain(lead.name);
+    expect(conversation.textContent).not.toContain(lead.role);
+  });
+
+  it("keeps the composer disabled until the lead's opening arrives", () => {
+    const model = { ...levelOne(), awaitingLead: true, messages: [{ id: "streaming", role: "assistant" as const, content: "" }], isBusy: true, isStreaming: true, streamState: { status: "streaming" as const, message: "" } };
+    const { rerender } = render(<SimulationChat model={model} />);
+    expect(screen.getByLabelText("Mensagem ao lead")).toHaveProperty("disabled", true);
+    expect(screen.getByLabelText("Lead respondendo")).toBeTruthy();
+    rerender(<SimulationChat model={{ ...levelOne(), messages: [{ id: "o", role: "assistant", content: "Oi" }] }} />);
+    expect(screen.getByLabelText("Mensagem ao lead")).toHaveProperty("disabled", false);
+  });
+
+  it("labels the lead's messages with the lead's name", () => {
+    render(<SimulationChat model={levelOne()} />);
+    expect(screen.getByRole("log", { name: "Conversa com o lead" }).textContent).toContain(lead.name);
   });
 });

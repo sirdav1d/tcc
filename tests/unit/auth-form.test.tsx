@@ -105,6 +105,17 @@ describe("authentication submissions", () => {
     fireEvent.mouseDown(screen.getByRole("tab", { name: "Criar conta" }), { button: 0, ctrlKey: false });
     expect(screen.queryByText("invalid-input")).toBeNull();
   });
+  it("covers the form with a loading status while signing in and brings it back on rejection", async () => {
+    let resolve!: (value: AuthActionState) => void;
+    actions.signin.mockImplementation(() => new Promise<AuthActionState>((done) => { resolve = done; }));
+    render(<AuthForm nextPath="/simulador" />); fillEmail(); submit();
+    await screen.findByRole("status", { name: "Entrando" });
+    expect(screen.getByLabelText("E-mail").closest("[inert]")).not.toBeNull();
+    await act(async () => resolve({ error: "rejected-login" }));
+    expect(screen.queryByRole("status", { name: "Entrando" })).toBeNull();
+    expect(screen.getByLabelText("E-mail").closest("[inert]")).toBeNull();
+    expect((screen.getByLabelText("E-mail") as HTMLInputElement).value).toBe("person@example.com");
+  });
   it("announces a general error once as a toast and dismisses it on the next submission", async () => {
     actions.signin.mockImplementation(async () => ({ error: "service-unavailable" }));
     render(<AuthForm nextPath="/simulador" />); submit();

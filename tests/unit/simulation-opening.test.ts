@@ -1,0 +1,75 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { openSimulationConversation, type SimulationOpeningDependencies } from "@/actions/simulation-opening";
+import { demoTenantConfig } from "@/constants/demo";
+import { LEVEL_ONE_CONSUMER_ROLES } from "@/constants/personas";
+import { buildLeadIdentity } from "@/helpers/game/personas";
+import { buildLevelOneOpeningFallback } from "@/helpers/ai/level-one-prompts";
+import { AiUsageError } from "@/lib/ai/usage-error";
+import { SimulationStateConflict } from "@/lib/supabase/simulation-store";
+import { buildSdrActor } from "./support/actors";
+import { buildAttempt } from "./support/attempt";
+
+const actor = buildSdrActor();
+const sessionId = "11111111-1111-4111-8111-111111111111";
+const usage = { promptTokens: 1, completionTokens: 1, durationMs: 1, ttfbMs: 1, estimatedCostUsd: null };
+
+function build() {
+  const preparation = { kind: "pending" as const, attempt: buildAttempt({ levelId: 1 }), context: { scenarioSnapshot: { seed: "opening-seed", levelId: 1 as const, phase: "simulation" as const,
+    tenantConfig: { ...demoTenantConfig, productPainPoints: ["Editar vídeo"], icpCriteria: { segments: ["B2C" as const], size: null, redFlags: [] }, version: "v" }, persona: null } } };
+  const deps = { prepareSimulationOpening: vi.fn().mockResolvedValue(preparation), commitSimulationOpening: vi.fn().mockResolvedValue(buildAttempt({ levelId: 1, stateVersion: 1 })),
+    getPreviousSimulationLead: vi.fn().mockResolvedValue(null), generateLevelOneOpening: vi.fn().mockResolvedValue({ leadReplyText: "Oi!", model: "primary", usage }) };
+  return deps;
+}
+let deps: ReturnType<typeof build>;
+const run = (events = {}) => openSimulationConversation({ actor, sessionId }, events, deps as unknown as SimulationOpeningDependencies);
+
+describe("level one opening orchestration", () => {
+  beforeEach(() => { deps = build(); vi.spyOn(console, "error").mockImplementation(() => undefined); });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("draws a consumer lead for a B2C segment, streams the AI opening and commits all three", async () => {
+    const generate = deps.generateLevelOneOpening;
+    generate.mockImplementation(async (_input, options) => { await options.onPartial?.({ leadReplyText: "Oi!" }); return { leadReplyText: "Oi! Vocês montam PC?", model: "primary", usage }; });
+    const onLead = vi.fn(); const onPartial = vi.fn();
+    const result = await run({ onLead, onPartial });
+    const commit = deps.commitSimulationOpening.mock.calls[0][1];
+    expect(LEVEL_ONE_CONSUMER_ROLES.map((role) => role.title)).toContain(commit.persona.persona.role);
+    expect(commit.scenario.identity.contact.name).toBe(commit.persona.persona.name);
+    expect(commit.scenario.context.need).toBe("Editar vídeo");
+    expect(commit.opening).toEqual({ text: "Oi! Vocês montam PC?", model: "primary" });
+    expect(onLead).toHaveBeenCalledWith({ name: commit.persona.persona.name });
+    expect(onLead.mock.invocationCallOrder[0]).toBeLessThan(generate.mock.invocationCallOrder[0]);
+    expect(onPartial).toHaveBeenCalledWith({ leadReplyText: "Oi!" });
+    expect(result).toEqual({ attempt: await deps.commitSimulationOpening.mock.results[0].value, openingText: "Oi! Vocês montam PC?" });
+  });
+  it.each([new Error("Level one AI unavailable"), new AiUsageError("ai-operation-active"), new AiUsageError("ai-limit-reached")])("commits the template opening when generation fails with %s", async (error) => {
+    deps.generateLevelOneOpening.mockRejectedValue(error);
+    const result = await run();
+    const { opening, scenario } = deps.commitSimulationOpening.mock.calls[0][1];
+    expect(opening).toEqual({ text: buildLevelOneOpeningFallback(scenario), model: "template" });
+    expect(result.openingText).toBe(opening.text);
+  });
+  it("returns an existing opening without drawing, generating or committing", async () => {
+    deps.prepareSimulationOpening.mockResolvedValue({ kind: "opened", attempt: buildAttempt({ levelId: 1 }) });
+    expect(await run()).toEqual({ attempt: buildAttempt({ levelId: 1 }) });
+    expect(deps.generateLevelOneOpening).not.toHaveBeenCalled(); expect(deps.commitSimulationOpening).not.toHaveBeenCalled();
+  });
+  it("excludes the previous lead of the level", async () => {
+    const drawn = buildLeadIdentity({ seed: "opening-seed", levelId: 1, roles: LEVEL_ONE_CONSUMER_ROLES });
+    deps.getPreviousSimulationLead.mockResolvedValue({ name: drawn.name, disc: drawn.disc });
+    await run();
+    expect(deps.getPreviousSimulationLead).toHaveBeenCalledWith(actor, { levelId: 1, sessionId });
+    const { persona } = deps.commitSimulationOpening.mock.calls[0][1].persona;
+    expect(persona.disc).not.toBe(drawn.disc);
+    expect(persona.name.split(" ")[0]).not.toBe(drawn.name.split(" ")[0]);
+  });
+  it("returns the committed opening when another write won the race", async () => {
+    const message = { id: `${sessionId}:opening`, role: "assistant" as const, content: "Texto de outra aba" };
+    deps.commitSimulationOpening.mockResolvedValue(buildAttempt({ levelId: 1, stateVersion: 1, messages: [message] }));
+    expect((await run()).openingText).toBe("Texto de outra aba");
+  });
+  it("propagates a state conflict from the commit", async () => {
+    deps.commitSimulationOpening.mockRejectedValue(new SimulationStateConflict(null));
+    await expect(run()).rejects.toBeInstanceOf(SimulationStateConflict);
+  });
+});

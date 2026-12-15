@@ -39,8 +39,7 @@ export async function runGuardedAiAttempt<T>(options: AttemptOptions,
       await finishAttempt(context, usage);
     });
   } catch (error) {
-    const tokens = NoObjectGeneratedError.isInstance(error) ? error.usage : undefined;
-    const measured = measure(context.attemptId, options.model, tokens, started, null);
+    const measured = measure(context.attemptId, options.model, failedUsage(error, signal.aborted), started, null);
     await finishAttempt(context, measured);
     throw error;
   }
@@ -91,6 +90,14 @@ async function finishAttempt(context: Parameters<typeof settleAiAttempt>[0], usa
   }
   await markAiAttemptUncertain(context);
   throw new AiUsageError("ai-usage-pending");
+}
+
+// An interrupted call may still finish and is settled when it does; a call the provider failed by itself and
+// reported no usage for counts as zero, so it neither blocks the user's AI nor the next model.
+function failedUsage(error: unknown, interrupted: boolean): TokenUsage {
+  const reported = NoObjectGeneratedError.isInstance(error) ? error.usage : undefined;
+  if (interrupted || (validCount(reported?.inputTokens) && validCount(reported?.outputTokens))) return reported;
+  return { inputTokens: 0, outputTokens: 0 };
 }
 
 function measure(attemptId: string, model: string, tokens: TokenUsage, started: number, ttfbMs: number | null): AiAttemptUsage | null {

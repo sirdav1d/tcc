@@ -7,7 +7,7 @@ import type { ReservedSimulationTurn, SimulationTurnReservation, SimulationPerso
 import { simulationTurnResultSchema, simulationJourneySchema, attemptViewSchema } from "@/lib/validation/simulation";
 import type { CurrentActor } from "@/types/auth";
 import type { GameLevelId } from "@/types/domain";
-import type { AttemptView, CrmPatchRequest, RestartAttemptRequest, SimulationClockSyncResult, StartAttemptRequest } from "@/types/simulation";
+import type { AttemptView, CrmPatchRequest, RestartAttemptRequest, SimulationClockSyncResult, SimulationOpeningCommit, SimulationOpeningPreparation, StartAttemptRequest } from "@/types/simulation";
 
 export class SimulationStateConflict extends Error {
   readonly code = "state-conflict";
@@ -49,6 +49,14 @@ export async function syncSimulationClock(actor: CurrentActor, input: { sessionI
     attempt: parseAttempt(data.attempt),
     journey: simulationJourneySchema.parse(data.journey) as SimulationClockSyncResult["journey"],
   };
+}
+export async function prepareSimulationOpening(actor: CurrentActor, sessionId: string): Promise<SimulationOpeningPreparation> {
+  const data = await invoke(actor, "prepare_simulation_opening", { p_session_id: sessionId });
+  if (data.kind === "pending" && data.context?.scenarioSnapshot) return { kind: "pending", attempt: parseAttempt(data.attempt), context: data.context };
+  return { kind: "opened", attempt: mutationAttempt(data) };
+}
+export async function commitSimulationOpening(actor: CurrentActor, input: SimulationOpeningCommit): Promise<AttemptView> {
+  return mutationAttempt(await invoke(actor, "commit_simulation_opening", { p_session_id: input.sessionId, p_persona: input.persona, p_scenario: input.scenario, p_opening: input.opening }));
 }
 
 export async function reserveSimulationTurn(actor: CurrentActor, input: import("@/types/simulation").TurnRequest, model: string): Promise<SimulationTurnReservation> {

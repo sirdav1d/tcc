@@ -4,6 +4,7 @@ import { evaluateLevelEvidence } from "./evidence";
 import { createPedagogyScenario } from "./scenarios";
 import { buildLeadIdentity } from "./personas";
 import { PEDAGOGY_RUBRICS, PEDAGOGY_RULE_VERSION, PEDAGOGY_VIOLATION_FEEDBACK } from "@/constants/pedagogy";
+import { levelOneFeedback } from "@/helpers/game/level-one-feedback";
 import { RECOVERY_WINS_REQUIRED } from "@/constants/game";
 import type {
   GamePhase,
@@ -121,23 +122,25 @@ function buildEvidenceEvaluation(input: SimulationInput): SimulationEvaluation {
   return { ruleVersion: PEDAGOGY_RULE_VERSION, failureCodes: assessment.failureCodes,
     evidenceIds: assessment.evidence.filter((item) => item.kind === "observed").map((item) => item.id),
     leadReplyText: assessment.reply, techniqueIdentified: PEDAGOGY_RUBRICS[input.levelId].technique,
-    feedback: evidenceFeedback(input.levelId, assessment),
+    feedback: evidenceFeedback(input, assessment),
     gameOver: false, levelCompleted, bossUnlocked: (simulationWin && input.journey.recoveryWinsNeeded === 0) || recovery.bossUnlocked,
     recoveryWinsNeeded: recovery.winsNeeded, promptInjectionDetected: false,
     telemetryVerbs: outcomeVerbs(input, { gameOver: false, levelCompleted, simulationWin }) };
 }
 // A pedagogical violation gets immediate feedback instead of the level's generic guidance.
-function evidenceFeedback(levelId: GameLevelId, assessment: { completed: boolean; failureCodes: string[] }) {
+function evidenceFeedback(input: SimulationInput, assessment: { completed: boolean; failureCodes: string[]; evidence: import("@/types/pedagogy").AssessmentEvidence[] }) {
+  if (input.levelId === 1) return levelOneFeedback({ scenario: input.scenario, intents: input.intents,
+    evidence: assessment.evidence, failureCodes: assessment.failureCodes, completed: assessment.completed });
   if (assessment.completed) return "Os critérios deste exercício foram demonstrados.";
   const violations = assessment.failureCodes.filter((code) => code.startsWith("violated:"))
     .map((code) => PEDAGOGY_VIOLATION_FEEDBACK[code.slice("violated:".length)]).filter(Boolean);
-  return violations.join(" ") || PEDAGOGY_RUBRICS[levelId].guidance;
+  return violations.join(" ") || PEDAGOGY_RUBRICS[input.levelId].guidance;
 }
 function assessEvidence(input: SimulationInput) {
   const scenario = input.scenario ?? createFallbackScenario(input);
   return evaluateLevelEvidence({ levelId: input.levelId, scenario,
     previousEvidence: input.previousEvidence ?? [], sourceTurnId: input.sourceTurnId ?? input.sessionId,
-    message: input.message, crm: input.crmState, intents: input.intents });
+    message: input.message, crm: input.crmState, intents: input.intents, disclosedFactIds: input.disclosedFactIds });
 }
 // Mirrors the simulator fallback lead so a turn without a frozen scenario stays consistent.
 function createFallbackScenario(input: SimulationInput) {

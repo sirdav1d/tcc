@@ -131,7 +131,7 @@ describe("pedagogical engine", () => {
 
     expect(evaluation.failureCodes).toContain(`violated:${code}`);
     expect(evaluation.feedback).not.toBe(PEDAGOGY_RUBRICS[levelId].guidance);
-    expect(evaluation.feedback).toBe(PEDAGOGY_VIOLATION_FEEDBACK[code]);
+    if (levelId !== 1) expect(evaluation.feedback).toBe(PEDAGOGY_VIOLATION_FEEDBACK[code]);
   });
 
   it("wins only when the level criteria are completed", () => {

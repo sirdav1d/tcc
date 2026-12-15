@@ -81,6 +81,7 @@ export const restartSimulationAttemptSchema = startSimulationAttemptSchema.exten
   sessionId: z.string().uuid(), expectedStateVersion: z.number().int().nonnegative(),
 });
 export const syncSimulationClockSchema = z.object({ sessionId: z.string().uuid() }).strict();
+export const simulationOpeningPayloadSchema = syncSimulationClockSchema;
 export const crmPatchSchema = z.object({
   sessionId: z.string().uuid(), requestId: z.string().uuid(),
   expectedCrmVersion: z.number().int().nonnegative(), patch: crmStateSchema.strict(),
@@ -95,7 +96,7 @@ export const attemptViewSchema = z.object({
   serverNow: z.string().datetime({ offset: true }), activeElapsedMs: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER), clockPaused: z.boolean(),
   bossTimeLimitMs: z.number().int().positive(),
   terminationReason: z.enum(["time_expired", "prompt_injection"]).nullable(),
-  lead: z.object({ name: z.string(), role: z.string(), disc: z.enum(["D", "I", "S", "C"]).nullable() }).strict().nullable(),
+  lead: z.object({ name: z.string(), role: z.string().nullable(), disc: z.enum(["D", "I", "S", "C"]).nullable() }).strict().nullable(),
   observedCriteria: z.array(z.string()),
 }).strict();
 
@@ -119,6 +120,7 @@ export const simulationEvaluationSchema = z.object({
   promptTokens: z.number().int().nonnegative().optional(), completionTokens: z.number().int().nonnegative().optional(),
   totalTokens: z.number().int().nonnegative().optional(), estimatedCostUsd: z.number().nonnegative().optional(),
   aiFallbackReason: z.literal("live-ai-provider-or-schema-error").optional(), aiFailureModels: z.array(z.string()).optional(), intents: levelOneIntentsSchema.optional(),
+  disclosedFactIds: z.array(z.string().regex(/^(?:customer-segment|sales-team-size|red-flag:[0-2])$/)).max(5).optional(),
 }).strict().superRefine((value, context) => {
   if (value.ruleVersion !== "pedagogy-v2") return;
   for (const field of ["failureCodes", "evidenceIds"] as const) {

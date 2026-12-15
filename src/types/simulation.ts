@@ -7,8 +7,8 @@ export type AttemptView = {
   messages: Array<{ id: string; role: "user" | "assistant"; content: string }>;
   serverNow: string; activeElapsedMs: number; clockPaused: boolean;
   bossTimeLimitMs: number; terminationReason: "time_expired" | "prompt_injection" | null;
-  // `disc` stays null while the attempt is active; the server reveals it only at the end.
-  lead: { name: string; role: string; disc: DiSCProfile | null } | null;
+  // `disc` (and `role` in Level 1) stays null while the attempt is active; the server reveals it only at the end.
+  lead: { name: string; role: string | null; disc: DiSCProfile | null } | null;
   observedCriteria: string[];
 };
 export type SimulationClockSyncResult = {
@@ -45,6 +45,8 @@ export type SimulationScenarioSnapshot = {
   tenantConfig: Omit<import("./domain").TenantConfig, "tenantId" | "salesFramework" | "updatedAt"> & { version: string };
   persona: SimulationPersonaContext | null; facts: Record<string, unknown>; criteria: unknown[]; revealRules: unknown[];
 };
+export type SimulationOpeningPreparation = { kind: "pending"; attempt: AttemptView; context: { scenarioSnapshot: SimulationScenarioSnapshot } } | { kind: "opened"; attempt: AttemptView };
+export type SimulationOpeningCommit = { sessionId: string; persona: SimulationPersonaContext; scenario: import("./pedagogy").PedagogyScenario; opening: { text: string; model: string } };
 export type ReservedSimulationTurn = {
   kind: "reserved"; turnId: string; attemptId: string; model: string; ordinal: number;
   attempt: AttemptView; journey: UserJourney; crmSnapshot: Partial<CrmState>; crmVersion: number;

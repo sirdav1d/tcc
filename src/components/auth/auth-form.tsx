@@ -9,6 +9,7 @@ import { requestPasswordResetAction } from "@/actions/password-recovery";
 import { AuthFields } from "@/components/auth/auth-fields";
 import { AuthModeTabs } from "@/components/auth/auth-mode-tabs";
 import { AuthStatus } from "@/components/auth/auth-status";
+import { BrandLoader } from "@/components/brand/brand-loader";
 import { Button } from "@/components/ui/button";
 import { TabsContent } from "@/components/ui/tabs";
 import { TypingAnimation } from "@/components/ui/typing-animation";
@@ -62,18 +63,23 @@ function AuthExperience({ mode, nextPath, onModeChange, initialError }: { mode: 
       </>}
     </>} />;
   }
-  return <div className="auth-experience auth-mode-experience">
-    <h1 className="auth-title auth-mode-title" aria-label={titles[mode]}>
-      {reducedMotion ? titles[mode] : <span aria-hidden="true"><TypingAnimation className="leading-[inherit]" duration={18} startOnView={false} showCursor={false}>{titles[mode]}</TypingAnimation></span>}
-    </h1>
-    <AuthModeTabs mode={mode} onModeChange={onModeChange} disabled={pending}>
-      <AnimatePresence key={String(reducedMotion)} initial={false} mode="wait">
-        <AuthModePanel key={animationKey} mode={mode} reducedMotion={reducedMotion}>
-          <AuthFields key={mode} action={action} state={state} mode={mode} nextPath={nextPath} pending={pending} formRef={formRef} onSubmit={submit} />
-        </AuthModePanel>
-      </AnimatePresence>
-    </AuthModeTabs>
-  </div>;
+  // The sign-in redirect only lands after the session, the profile and the destination render, so the loader covers that wait.
+  const signingIn = signin[2];
+  return <>
+    <div className="auth-experience auth-mode-experience" inert={signingIn}>
+      <h1 className="auth-title auth-mode-title" aria-label={titles[mode]}>
+        {reducedMotion ? titles[mode] : <span aria-hidden="true"><TypingAnimation className="leading-[inherit]" duration={18} startOnView={false} showCursor={false}>{titles[mode]}</TypingAnimation></span>}
+      </h1>
+      <AuthModeTabs mode={mode} onModeChange={onModeChange} disabled={pending}>
+        <AnimatePresence key={String(reducedMotion)} initial={false} mode="wait">
+          <AuthModePanel key={animationKey} mode={mode} reducedMotion={reducedMotion}>
+            <AuthFields key={mode} action={action} state={state} mode={mode} nextPath={nextPath} pending={pending} formRef={formRef} onSubmit={submit} />
+          </AuthModePanel>
+        </AnimatePresence>
+      </AuthModeTabs>
+    </div>
+    {signingIn && <div className="brand-loader-enter fixed inset-0 z-50 grid place-items-center bg-background"><BrandLoader label="Entrando" /></div>}
+  </>;
 }
 
 function AuthModePanel({ mode, reducedMotion, children }: { mode: AuthMode; reducedMotion: boolean; children: ReactNode }) {

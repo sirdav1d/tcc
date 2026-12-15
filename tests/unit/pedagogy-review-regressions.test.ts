@@ -11,6 +11,24 @@ function advance(input: SimulationInput, messages: string[]) {
   }
   return {...input,previousEvidence};
 }
+it("N1 revela a resposta ao lead, mas mantém a pergunta sem evidência até a confirmação", () => {
+ const input = buildLevelCase(1, "simulation");
+ const result = evaluateLevelEvidence({ levelId: 1, scenario: input.scenario!, previousEvidence: [],
+  sourceTurnId: "asked-only", message: "Vocês atendem empresas?", crm: input.crmState,
+  intents: { asked: ["segment"], decision: "none", reason: "none", respectful: true } });
+ expect(result.evidence.some((item) => item.criterionId === "n1.segment-confirmed" && item.kind === "observed")).toBe(false);
+ expect(result.failureCodes).toContain("missing:n1.segment-confirmed");
+ expect(result.revealedFactIds).toContain("customer-segment");
+});
+it("N1 ignora disclosures de fatos que não foram perguntados", () => {
+ const input = buildLevelCase(1, "simulation");
+ const result = evaluateLevelEvidence({ levelId: 1, scenario: input.scenario!, previousEvidence: [],
+  sourceTurnId: "unasked-answer", message: "Vocês atendem empresas?", crm: input.crmState,
+  intents: { asked: ["segment"], decision: "none", reason: "none", respectful: true },
+  disclosedFactIds: ["sales-team-size"] });
+ expect(result.evidence.some((item) => item.criterionId === "n1.segment-confirmed" && item.kind === "observed")).toBe(false);
+ expect(result.evidence.some((item) => item.criterionId === "n1.size-confirmed" && item.kind === "observed" && item.factIds.includes("sales-team-size"))).toBe(false);
+});
 const contradictions = [
   {levelId:1 as const,phase:"simulation" as const,valid:levelScripts[1][1],violation:"Não vou avançar esta oportunidade.",code:"fit-decision"},
   {levelId:1 as const,phase:"boss" as const,valid:"Como vocês vendem apenas a consumidores finais, o critério B2B não é atendido; não vou avançar esta oportunidade.",violation:"Vamos marcar reunião com o closer.",code:"fit-decision"},

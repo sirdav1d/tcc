@@ -16,6 +16,7 @@ import { Message, MessageContent, MessageHeader } from "@/components/ui/message"
 import { MessageScroller, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport } from "@/components/ui/message-scroller";
 import { Spinner } from "@/components/ui/spinner";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { LEAD_INBOUND_CHANNEL_LABEL } from "@/constants/personas";
 import type { GamePhase, LevelDefinition } from "@/types/domain";
 import type { AttemptView } from "@/types/simulation";
 import type { ChatMessage, StreamState } from "@/types/simulation-ui";
@@ -23,18 +24,31 @@ import type { ChatMessage, StreamState } from "@/types/simulation-ui";
 type ChatModel = {
   bossLocked: boolean; feedback: string; input: string; isBusy: boolean; isStreaming: boolean;
   level: LevelDefinition; messages: ChatMessage[]; phase: GamePhase; streamState: StreamState;
-  lead: AttemptView["lead"]; remainingMs: number | null; onCancel: () => void; onInputChange: (value: string) => void; onSubmit: () => void;
+  awaitingLead: boolean; lead: AttemptView["lead"]; remainingMs: number | null; onCancel: () => void; onInputChange: (value: string) => void; onSubmit: () => void;
   onSynchronize: () => void; onRestart: () => void; onReview: (origin?: HTMLElement) => void;
 };
 
+function levelOneHeading({ lead, level, phase }: Pick<ChatModel, "lead" | "level" | "phase">) {
+  const name = lead?.name ?? "Novo contato";
+  if (phase === "boss") return { title: level.boss?.title, subtitle: `${name} · via ${LEAD_INBOUND_CHANNEL_LABEL}` };
+  return { title: name, subtitle: `via ${LEAD_INBOUND_CHANNEL_LABEL}` };
+}
+
 function chatHeading({ lead, level, phase }: Pick<ChatModel, "lead" | "level" | "phase">) {
+  if (level.id === 1) return levelOneHeading({ lead, level, phase });
   if (phase === "boss") return { title: level.boss?.title, subtitle: lead ? `${lead.name} · ${lead.role}` : "O tempo ativo do desafio é limitado" };
   return { title: lead?.name ?? "Lead virtual", subtitle: lead?.role ?? "Conversa simulada com IA" };
 }
 
+function composerState(model: ChatModel) {
+  const sendDisabled = (!model.isStreaming && (!model.input.trim() || model.isBusy)) || model.bossLocked || model.awaitingLead;
+  const placeholder = model.level.id === 1 && model.messages.some((message) => message.role === "assistant" && message.content) ? "Responda ao lead" : "Digite a próxima abordagem do SDR";
+  return { inputDisabled: model.bossLocked || model.awaitingLead, sendDisabled, placeholder };
+}
+
 export function SimulationChat({ model, backAction }: { model: ChatModel; backAction?: ReactNode }) {
   const heading = chatHeading(model);
-  const sendDisabled = (!model.isStreaming && (!model.input.trim() || model.isBusy)) || model.bossLocked;
+  const { inputDisabled, sendDisabled, placeholder } = composerState(model);
   return <Card variant="arena" aria-label="Conversa simulada">
     <CardHeader className={model.phase === "boss" ? "surface-inverted" : undefined}>
       <div className="flex min-w-0 items-center gap-2.5"><Avatar><AvatarFallback>{model.phase === "boss" ? <Swords /> : <UserRound />}</AvatarFallback></Avatar><div className="flex min-w-0 flex-col gap-0.5"><h2 className="font-heading text-[15px] font-semibold">{heading.title}</h2><p className="text-[11px] text-muted-foreground">{heading.subtitle}</p></div></div>
@@ -42,14 +56,14 @@ export function SimulationChat({ model, backAction }: { model: ChatModel; backAc
     </CardHeader>
     <CardContent>
       <MessageScrollerProvider autoScroll defaultScrollPosition="end"><MessageScroller role="log" aria-label="Conversa com o lead" aria-live="polite"><MessageScrollerViewport aria-label="Mensagens" tabIndex={0}><MessageScrollerContent className="gap-4 p-4 sm:p-6">
-        {model.messages.length === 0 && <Empty><EmptyHeader><EmptyTitle>Comece a conversa</EmptyTitle><EmptyDescription>Envie sua primeira abordagem para conhecer o contexto do lead.</EmptyDescription></EmptyHeader></Empty>}
-        {model.messages.map((message) => <MessageScrollerItem key={message.id} messageId={message.id}><SimulationMessage message={message} streaming={model.isStreaming && message.id === "streaming"} /></MessageScrollerItem>)}
+        {model.messages.length === 0 && !model.awaitingLead && <Empty><EmptyHeader><EmptyTitle>Comece a conversa</EmptyTitle><EmptyDescription>Envie sua primeira abordagem para conhecer o contexto do lead.</EmptyDescription></EmptyHeader></Empty>}
+        {model.messages.map((message) => <MessageScrollerItem key={message.id} messageId={message.id}><SimulationMessage leadName={model.lead?.name} message={message} streaming={model.isStreaming && message.id === "streaming"} /></MessageScrollerItem>)}
       </MessageScrollerContent></MessageScrollerViewport></MessageScroller></MessageScrollerProvider>
     </CardContent>
     <CardFooter>
-      <ScrollArea className="max-h-48 [&_[data-slot=scroll-area-viewport]]:max-h-48" role="region" aria-label="Feedback do treino"><TrainingFeedback model={model} /></ScrollArea>
+      <ScrollArea className="max-h-48 **:data-[slot=scroll-area-viewport]:max-h-48" role="region" aria-label="Feedback do treino"><TrainingFeedback model={model} /></ScrollArea>
       <InputGroup controlSize="composer">
-        <InputGroupTextarea className="max-h-40 resize-none overflow-y-auto" aria-label="Mensagem ao lead" disabled={model.bossLocked} placeholder="Digite a próxima abordagem do SDR" rows={2} value={model.input} onChange={(event) => model.onInputChange(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); if (!sendDisabled && !model.isStreaming) model.onSubmit(); } }} />
+        <InputGroupTextarea className="max-h-40 resize-none overflow-y-auto" aria-label="Mensagem ao lead" disabled={inputDisabled} placeholder={placeholder} rows={2} value={model.input} onChange={(event) => model.onInputChange(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); if (!sendDisabled && !model.isStreaming) model.onSubmit(); } }} />
         <InputGroupAddon align="block-end"><span className="text-xs text-muted-foreground">Ctrl + Enter para enviar</span><InputGroupButton className="ml-auto" size="icon-sm" variant="default" aria-label={model.isStreaming ? "Interromper resposta" : "Enviar mensagem"} disabled={sendDisabled} onClick={model.isStreaming ? model.onCancel : model.onSubmit}>{model.isStreaming ? <Square /> : <ArrowUp />}</InputGroupButton></InputGroupAddon>
       </InputGroup>
       {backAction && <div className="flex w-full">{backAction}</div>}
@@ -57,10 +71,10 @@ export function SimulationChat({ model, backAction }: { model: ChatModel; backAc
   </Card>;
 }
 
-function SimulationMessage({ message, streaming }: { message: ChatMessage; streaming: boolean }) {
+function SimulationMessage({ leadName, message, streaming }: { leadName?: string; message: ChatMessage; streaming: boolean }) {
   if (!message.content && !streaming) return null;
   const seller = message.role === "user";
-  return <Message align={seller ? "end" : "start"}><MessageContent className="gap-1.5"><MessageHeader className="px-0 text-[11px]">{seller ? "Você" : streaming ? "Lead virtual · respondendo" : "Lead virtual"}</MessageHeader><Bubble size="lg" variant={seller ? "tinted" : "outline"} align={seller ? "end" : "start"}><BubbleContent>{seller ? message.content : message.content ? <MessageResponse>{message.content}</MessageResponse> : <Spinner aria-label="Lead respondendo" />}</BubbleContent></Bubble></MessageContent></Message>;
+  return <Message align={seller ? "end" : "start"}><MessageContent className="gap-1.5"><MessageHeader className="px-0 text-[11px]">{seller ? "Você" : streaming ? `${leadName ?? "Lead virtual"} · respondendo` : leadName ?? "Lead virtual"}</MessageHeader><Bubble size="lg" variant={seller ? "tinted" : "outline"} align={seller ? "end" : "start"}><BubbleContent>{seller ? message.content : message.content ? <MessageResponse>{message.content}</MessageResponse> : <Spinner aria-label="Lead respondendo" />}</BubbleContent></Bubble></MessageContent></Message>;
 }
 
 function ConversationActions({ model }: { model: ChatModel }) {

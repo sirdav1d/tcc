@@ -107,9 +107,12 @@ async function simulateLevelOneResponse(
     actor: options.actor, personaContext, revealedFactIds: options.revealedFactIds ?? [], admitReply: options.admitReply,
     abortSignal: options.abortSignal, onPartial: options.onPartial,
   });
+  const disclosedFactIds = reply.disclosedFactIds;
+  const finalEvaluation = evaluateSdrInput({ ...input, disclosedFactIds });
   return {
-    ...deterministic,
+    ...finalEvaluation,
     intents: input.intents,
+    disclosedFactIds,
     modelUsed: reply.model,
     leadReplyText: reply.leadReplyText,
     promptTokens: reply.usage.promptTokens,

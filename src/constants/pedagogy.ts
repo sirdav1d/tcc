@@ -27,7 +27,7 @@ export const PEDAGOGY_CRITERION_HINTS: Readonly<Record<string, string>> = {
 };
 export const PEDAGOGY_RUBRICS: Record<GameLevelId, LevelRubric> = {
   0: { technique: "superficial", criteria: [], guidance: "Conclua as atividades guiadas de fundamentos." },
-  1: { technique: "triagem", criteria: ["segment-confirmed", "size-confirmed", "redflags-checked", "fit-decision"], guidance: "Confirme os critérios do ICP da sua empresa e comunique a decisão com cortesia." },
+  1: { technique: "triagem", criteria: ["segment-confirmed", "size-confirmed", "redflags-checked", "fit-decision"], guidance: "Confirme o perfil atendido e as condições de desqualificação configuradas antes de decidir." },
   2: { technique: "investigacao_de_dor", criteria: ["cause-investigated", "consequence-investigated", "impact-measured", "impact-confirmed"], guidance: "Investigue causa, consequência e medida do impacto antes de confirmar o entendimento." },
   3: { technique: "acolhimento_de_objecao", criteria: ["acknowledged", "cause-isolated", "response-aligned"], guidance: "Acolha a preocupação, isole a causa e responda ao critério confirmado." },
   4: { technique: "qualificacao_avancada", criteria: ["budget-checked", "authority-checked", "need-checked", "timing-checked", "risk-checked", "crm-consistent"], guidance: "Investigue BANT e riscos; registre fatos e pendências sem presumir autoridade pelo cargo." },

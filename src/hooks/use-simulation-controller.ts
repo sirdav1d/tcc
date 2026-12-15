@@ -1,8 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { restartSimulationAttemptAction, syncSimulationClockAction } from "@/actions/simulation";
-import { sendSimulationTurn } from "@/lib/simulation/http-client";
+import { requestSimulationOpening, sendSimulationTurn } from "@/lib/simulation/http-client";
+import { needsLeadOpening } from "@/helpers/game/scenarios";
 import { simulationTurnRejectionSchema } from "@/lib/validation/simulation";
 import { aiUsageErrorPayloadSchema } from "@/lib/validation/ai-usage";
 import { useSimulationSession } from "@/hooks/use-simulation-session";
@@ -23,6 +24,7 @@ export function useSimulationController(
   const crm = useCrmSync(initialAttempt);
   const submitting = useRef(false);
   const [pending, setPending] = useState(false);
+  const [opening, setOpening] = useState<{ sessionId: string; name: string } | null>(null);
   function hydrate(attempt: AttemptView | null) {
     if (!attempt) return;
     if (session.hydrate(attempt)) crm.hydrate(attempt);
@@ -36,7 +38,7 @@ export function useSimulationController(
   }
   const stream = useSimulationStream({
     onToken: (text) => session.updatePartial(text), onReplace: (text) => session.updatePartial(text, true),
-    onError: (message) => session.setFeedback(message), onConflict: rejectTurn,
+    onError: (message) => session.setFeedback(message), onConflict: rejectTurn, onLead: (name) => setOpening({ sessionId: session.attempt.id, name }), onOpened: hydrate,
     onFinal: (result) => { if (session.applyResult(result)) crm.hydrate(result.attempt); },
   });
   async function httpFailure(response: Response) {
@@ -46,6 +48,10 @@ export function useSimulationController(
     const quota = aiUsageErrorPayloadSchema.safeParse(data.aiUsage);
     stream.failStream(typeof data.error === "string" ? data.error : "Falha ao processar simulação.", "error", quota.success ? quota.data : undefined);
   }
+  async function consumeStream(response: Response) {
+    if (!response.ok) { await httpFailure(response); return; }
+    if (!await stream.readResponse(response)) stream.failStream("Resposta interrompida antes da confirmação.", "interrupted");
+  }
   async function submitMessage() {
     if (submitting.current || !session.input.trim() || session.attempt.status !== "active") return;
     submitting.current = true; setPending(true);
@@ -54,13 +60,31 @@ export function useSimulationController(
       await crm.flush(); controller.signal.throwIfAborted();
       const request = session.prepareRequest(); session.showPending(request);
       const response = await sendSimulationTurn(request, controller.signal);
-      if (!response.ok) { await httpFailure(response); return; }
-      if (!await stream.readResponse(response)) stream.failStream("Resposta interrompida antes da confirmação.", "interrupted");
+      await consumeStream(response);
     } catch {
       stream.failStream("Não foi possível confirmar o envio. Seu rascunho foi preservado.", "interrupted");
     } finally { stream.clearController(controller); submitting.current = false; setPending(false); }
   }
+  async function openConversation() {
+    if (submitting.current || !needsLeadOpening(session.attempt)) return;
+    submitting.current = true; setPending(true);
+    const controller = stream.start(); session.showOpening();
+    try {
+      const response = await requestSimulationOpening(session.attempt.id, controller.signal);
+      await consumeStream(response);
+    } catch {
+      stream.failStream("Não foi possível receber a mensagem do lead.", "interrupted"); session.hydrate(session.attempt);
+    } finally { stream.clearController(controller); submitting.current = false; setPending(false); }
+  }
+  // Deferred so the StrictMode double effect cancels the first timer instead of sending twice.
+  useEffect(() => {
+    if (!needsLeadOpening(session.attempt)) return;
+    const timer = setTimeout(() => void openConversation(), 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one opening per attempt id; openConversation reads the current attempt.
+  }, [session.attempt.id]);
   async function synchronize() {
+    if (needsLeadOpening(session.attempt)) return openConversation();
     if (submitting.current) return;
     submitting.current = true; setPending(true);
     try {
@@ -94,5 +118,5 @@ export function useSimulationController(
     } catch { session.setFeedback("Salve ou resolva o CRM antes de reiniciar."); }
     finally { submitting.current = false; setPending(false); }
   }
-  return { session, crm, stream, pending, submitMessage, synchronize, restart, prepareDeparture, receiveAuthority };
+  return { session, crm, stream, pending, lead: session.attempt.lead ?? (opening?.sessionId === session.attempt.id ? { name: opening.name, role: null, disc: null } : null), openConversation, submitMessage, synchronize, restart, prepareDeparture, receiveAuthority };
 }

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
 import { buildLeadIdentity, buildSimulationPersonaContext } from "@/helpers/game/personas";
 import { createPedagogyScenario } from "@/helpers/game/scenarios";
-import { buildLevelOneIntentPrompt, buildLevelOneReplyPrompt } from "@/helpers/ai/level-one-prompts";
+import { buildLevelOneIntentPrompt, buildLevelOneOpeningFallback, buildLevelOneOpeningPrompt, buildLevelOneReplyPrompt } from "@/helpers/ai/level-one-prompts";
 import { revealedIcpFacts } from "@/helpers/game/icp-evidence";
 import { createInitialJourney } from "@/helpers/game/pedagogy";
 import { buildAdminActor } from "./support/actors";
@@ -36,10 +36,10 @@ function buildInput(overrides: Partial<SimulationInput> = {}): SimulationInput {
 const personaContext = buildSimulationPersonaContext({ seed: "n1", levelId: 1, phase: "simulation", lead: buildLeadIdentity({ seed: "n1", levelId: 1 }) });
 const admission = (model: string) => ({ turnId: "turn", attemptId: crypto.randomUUID(), model });
 
-function streamed(partials: string[], final = partials.at(-1)) {
+function streamed(partials: string[], final = partials.at(-1), disclosures?: Array<{ factId: string; state: "confirmed" | "denied" | "unclear"; quote: string }>) {
   return {
     partialOutputStream: (async function* () { for (const leadReplyText of partials) yield { leadReplyText }; })(),
-    output: final ? Promise.resolve({ leadReplyText: final }) : Promise.reject(new Error("invalid")),
+    output: final ? Promise.resolve({ leadReplyText: final, ...(disclosures ? { disclosures } : {}) }) : Promise.reject(new Error("invalid")),
     totalUsage: Promise.resolve(usage),
   };
 }
@@ -85,11 +85,43 @@ describe("level one intent classification", () => {
 describe("level one lead reply", () => {
   it("states only revealed facts in the reply prompt", () => {
     const scenario = buildScenario();
-    const build = (revealed: string[]) => buildLevelOneReplyPrompt({ persona: personaContext, company: scenario.identity.company.name,
-      facts: revealedIcpFacts(scenario, revealed), history: [], message: "Oi", firstTurn: true });
+    const build = (revealed: string[]) => buildLevelOneReplyPrompt({ persona: personaContext, scenario,
+      facts: revealedIcpFacts(scenario, revealed), history: [], message: "Oi" });
     expect(build([]).prompt).not.toContain(String(HIDDEN_SIZE));
     expect(build(["sales-team-size"]).prompt).toContain(String(HIDDEN_SIZE));
-    expect(build([]).system).toContain(scenario.identity.company.name);
+  });
+
+  it("leaves the drawn need out of the reply, so the lead keeps the motive of its own opening", () => {
+    const scenario = buildScenario();
+    const reply = (segment: "B2B" | "B2C") => buildLevelOneReplyPrompt({ persona: personaContext,
+      scenario: { ...scenario, context: { ...scenario.context, need: "Editar vídeo" }, icp: { ...scenario.icp, segment } },
+      facts: { redFlags: [] }, history: [], message: "Oi" }).system;
+    expect(reply("B2B")).toContain(scenario.context.market);
+    expect(reply("B2B")).not.toContain("Editar vídeo");
+    expect(reply("B2B")).toContain(scenario.identity.company.name);
+    expect(reply("B2C")).not.toContain(scenario.identity.company.name);
+  });
+
+  it("gives the opening the persona and what the company offers, but never the hidden ICP facts", () => {
+    const scenario = { ...buildScenario(), context: { ...buildScenario().context, offering: "Editar vídeo; Rodar jogos" } };
+    const { system, prompt } = buildLevelOneOpeningPrompt({ persona: personaContext, scenario });
+    const sent = `${system}\n${prompt}`;
+    expect(sent).toContain(scenario.context.market);
+    expect(sent).toContain("Editar vídeo; Rodar jogos");
+    expect(sent).toContain(personaContext.persona.name);
+    expect(sent).toContain(personaContext.persona.role);
+    expect(sent).toContain(scenario.identity.company.name);
+    expect(sent).not.toContain(String(HIDDEN_SIZE));
+    expect(sent).not.toContain("Sem orçamento");
+  });
+
+  it("builds a template opening with or without a drawn need, never naming the company", () => {
+    const scenario = buildScenario();
+    const withNeed = buildLevelOneOpeningFallback({ ...scenario, context: { ...scenario.context, need: "Editar vídeo" } });
+    const withoutNeed = buildLevelOneOpeningFallback({ ...scenario, context: { market: scenario.context.market, offering: "" } });
+    expect(withNeed).toContain("Editar vídeo");
+    expect(withoutNeed.trim().length).toBeGreaterThan(0);
+    expect(`${withNeed}${withoutNeed}`).not.toContain(scenario.identity.company.name);
   });
 
   it("forwards each partial and admits every candidate before invoking it", async () => {
@@ -103,6 +135,29 @@ describe("level one lead reply", () => {
     expect(admitReply.mock.calls).toEqual([["primary"]]);
   });
 
+  it("accepts disclosures only when their fact was asked and the quoted text appears in the reply", async () => {
+    const leadReplyText = "Somos uma empresa B2B.";
+    stream.mockReturnValueOnce(streamed([leadReplyText], leadReplyText, [
+      { factId: "customer-segment", state: "confirmed", quote: "empresa B2B" },
+      { factId: "sales-team-size", state: "confirmed", quote: "empresa B2B" },
+    ]));
+    const { generateLevelOneReply } = await import("@/lib/ai/level-one");
+    const result = await generateLevelOneReply(buildInput({ intents }), { actor, personaContext,
+      revealedFactIds: ["customer-segment", "sales-team-size"], admitReply: async (model) => admission(model) });
+    expect(result.disclosedFactIds).toEqual(["customer-segment"]);
+  });
+
+  it("keeps the segment pending when the quote does not name the lead's segment", async () => {
+    const leadReplyText = "Isso mesmo, fazemos isso.";
+    stream.mockReturnValueOnce(streamed([leadReplyText], leadReplyText, [
+      { factId: "customer-segment", state: "confirmed", quote: "fazemos isso" },
+    ]));
+    const { generateLevelOneReply } = await import("@/lib/ai/level-one");
+    const result = await generateLevelOneReply(buildInput({ intents }), { actor, personaContext,
+      revealedFactIds: ["customer-segment"], admitReply: async (model) => admission(model) });
+    expect(result.disclosedFactIds).toEqual([]);
+  });
+
   it("moves to the next model with a new admission when the first fails", async () => {
     stream.mockReturnValueOnce(streamed([], undefined)).mockReturnValueOnce(streamed(["Certo."]));
     const admitReply = vi.fn(async (model: string) => admission(model));
@@ -110,6 +165,19 @@ describe("level one lead reply", () => {
     const result = await generateLevelOneReply(buildInput(), { actor, personaContext, revealedFactIds: [], admitReply });
     expect(result.model).toBe("fallback");
     expect(admitReply.mock.calls).toEqual([["primary"], ["fallback"]]);
+  });
+});
+
+describe("level one lead reply when the provider is overloaded", () => {
+  it("moves to the next model when the first fails without reporting usage", async () => {
+    stream.mockReturnValueOnce({
+      partialOutputStream: (async function* () { throw new Error("Service temporarily overloaded"); })(),
+      output: Promise.reject(new Error("No output generated")),
+      totalUsage: Promise.resolve({ inputTokens: undefined, outputTokens: undefined }),
+    }).mockReturnValueOnce(streamed(["Certo."]));
+    const { generateLevelOneReply } = await import("@/lib/ai/level-one");
+    const result = await generateLevelOneReply(buildInput(), { actor, personaContext, revealedFactIds: [], admitReply: async (model) => admission(model) });
+    expect(result).toMatchObject({ leadReplyText: "Certo.", model: "fallback" });
   });
 });
 
@@ -134,5 +202,41 @@ describe("level one simulator path", () => {
     const evaluation = await simulateLeadResponse(buildInput({ intents }), { actor, admitReply: async (model) => admission(model) });
     expect(evaluation).toMatchObject({ leadReplyText: "Somos B2B.", modelUsed: "primary", intents, promptTokens: 10, completionTokens: 5, usageAccounted: true });
     expect(evaluation.aiFallbackReason).toBeUndefined();
+  });
+
+  it("re-evaluates N1 evidence from the validated lead response", async () => {
+    const leadReplyText = "Somos uma empresa B2B.";
+    const askedSegment: LevelOneIntents = { asked: ["segment"], decision: "none", reason: "none", respectful: true };
+    stream.mockReturnValueOnce(streamed([leadReplyText], leadReplyText, [
+      { factId: "customer-segment", state: "confirmed", quote: "empresa B2B" },
+    ]));
+    const { simulateLeadResponse } = await import("@/lib/ai/simulator");
+    const evaluation = await simulateLeadResponse(buildInput({ intents: askedSegment, sourceTurnId: "reply-turn" }), {
+      actor, revealedFactIds: ["customer-segment"], admitReply: async (model) => admission(model),
+    });
+    expect(evaluation.disclosedFactIds).toEqual(["customer-segment"]);
+    expect(evaluation.failureCodes).not.toContain("missing:n1.segment-confirmed");
+    expect(evaluation.evidenceIds?.some((id) => id.includes("n1.segment-confirmed:observed"))).toBe(true);
+  });
+});
+
+describe("level one opening", () => {
+  const openingInput = () => ({ scenario: buildScenario(), personaContext });
+
+  it("streams the opening with its own admission and forwards partials", async () => {
+    stream.mockReturnValueOnce(streamed(["Oi!", "Oi! Vocês montam PC?"]));
+    const onPartial = vi.fn();
+    const { generateLevelOneOpening } = await import("@/lib/ai/level-one");
+    const result = await generateLevelOneOpening(openingInput(), { actor, onPartial });
+    expect(result).toMatchObject({ leadReplyText: "Oi! Vocês montam PC?", model: "primary" });
+    expect(onPartial).toHaveBeenLastCalledWith({ leadReplyText: "Oi! Vocês montam PC?" });
+  });
+
+  it("moves to the next model after a failure and rejects when all fail", async () => {
+    stream.mockReturnValueOnce(streamed([], undefined)).mockReturnValueOnce(streamed(["Oi!"]));
+    const { generateLevelOneOpening } = await import("@/lib/ai/level-one");
+    expect((await generateLevelOneOpening(openingInput(), { actor })).model).toBe("fallback");
+    stream.mockImplementation(() => streamed([], undefined));
+    await expect(generateLevelOneOpening(openingInput(), { actor })).rejects.toThrow();
   });
 });

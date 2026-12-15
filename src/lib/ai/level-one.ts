@@ -1,8 +1,8 @@
 import "server-only";
 import { generateText, Output } from "ai";
 import { z } from "zod";
-import { buildLevelOneIntentPrompt, buildLevelOneReplyPrompt } from "@/helpers/ai/level-one-prompts";
-import { revealedIcpFacts } from "@/helpers/game/icp-evidence";
+import { buildLevelOneIntentPrompt, buildLevelOneOpeningPrompt, buildLevelOneReplyPrompt } from "@/helpers/ai/level-one-prompts";
+import { requestedIcpFactIds, revealedIcpFacts, validatedDisclosureFactIds } from "@/helpers/game/icp-evidence";
 import { runGuardedAiAttempt } from "@/lib/ai/guarded-attempt";
 import { getAiMaxOutputTokens, getLiveAiModels } from "@/lib/ai/model";
 import { streamStructuredOutput } from "@/lib/ai/stream-structured-output";
@@ -11,10 +11,14 @@ import { levelOneIntentsSchema } from "@/lib/validation/simulation";
 import type { AiAttemptUsage } from "@/types/ai-usage";
 import type { CurrentActor } from "@/types/auth";
 import type { SimulationInput } from "@/types/domain";
-import type { LevelOneIntents, PedagogyScenario } from "@/types/pedagogy";
+import type { LevelOneDisclosure, LevelOneIntents, PedagogyScenario } from "@/types/pedagogy";
 import type { AiTurnAdmission, SimulationPersonaContext } from "@/types/simulation";
 
-const replySchema = z.object({ leadReplyText: z.string().trim().min(1).max(4_000) }).strict();
+const disclosureSchema = z.object({
+  factId: z.string().trim().min(1).max(40), state: z.enum(["confirmed", "denied", "unclear"]),
+  quote: z.string().trim().max(240).default(""),
+}).strict();
+const replySchema = z.object({ leadReplyText: z.string().trim().min(1).max(4_000), disclosures: z.array(disclosureSchema).max(5).default([]) }).strict();
 type Candidate = ReturnType<typeof getLiveAiModels>[number];
 type Admit = (model: string) => Promise<AiTurnAdmission>;
 type ClassifyOptions = { actor?: CurrentActor; preadmitted?: AiTurnAdmission; admitFallback: Admit; abortSignal?: AbortSignal };
@@ -34,6 +38,16 @@ async function firstModelThatSucceeds<T>(signal: AbortSignal | undefined, attemp
     }
   }
   throw new Error("Level one AI unavailable");
+}
+
+type LeadTextRequest = { actor?: CurrentActor; sessionId?: string; preadmitted?: AiTurnAdmission; abortSignal?: AbortSignal; system: string; prompt: string; onPartial?: ReplyOptions["onPartial"] };
+
+async function streamLeadText(candidate: Candidate, request: LeadTextRequest) {
+  const attempt = await runGuardedAiAttempt({ actor: request.actor, model: candidate.name, activity: "simulation",
+    sessionId: request.sessionId, abortSignal: request.abortSignal, preadmitted: request.preadmitted }, async (signal) => streamStructuredOutput({ candidate, system: request.system, prompt: request.prompt, schema: replySchema, signal, onPartial: request.onPartial }));
+  // The failure is raised only after the attempt was settled with the usage the provider reported.
+  if ("error" in attempt.value) throw attempt.value.error;
+  return { ...replySchema.parse(attempt.value.value), usage: attempt.usage, model: candidate.name };
 }
 
 function scenarioIcp(input: SimulationInput) {
@@ -58,19 +72,26 @@ export async function classifyLevelOneIntents(input: SimulationInput, options: C
   });
 }
 
-export async function generateLevelOneReply(input: SimulationInput, options: ReplyOptions): Promise<{ leadReplyText: string; usage: AiAttemptUsage; model: string; ttfbMs: number | null }> {
+export async function generateLevelOneReply(input: SimulationInput, options: ReplyOptions): Promise<{ leadReplyText: string; disclosures: LevelOneDisclosure[]; disclosedFactIds: string[]; usage: AiAttemptUsage; model: string; ttfbMs: number | null }> {
   const scenario = input.scenario as PedagogyScenario;
+  const scenarioWithIcp = { ...scenario, icp: scenarioIcp(input) };
   const { system, prompt } = buildLevelOneReplyPrompt({
-    persona: options.personaContext, company: scenario.identity.company.name,
-    facts: revealedIcpFacts({ ...scenario, icp: scenarioIcp(input) }, options.revealedFactIds),
-    history: input.confirmedHistory ?? [], message: input.message, firstTurn: !input.confirmedHistory?.length,
+    persona: options.personaContext, scenario: scenarioWithIcp,
+    facts: revealedIcpFacts(scenarioWithIcp, options.revealedFactIds),
+    history: input.confirmedHistory ?? [], message: input.message,
+    requestedFactIds: requestedIcpFactIds(scenarioWithIcp.icp, input.intents?.asked ?? []),
   });
   return firstModelThatSucceeds(options.abortSignal, async (candidate) => {
-    const preadmitted = await options.admitReply(candidate.name);
-    const attempt = await runGuardedAiAttempt({ actor: options.actor, model: candidate.name, activity: "simulation",
-      sessionId: input.sessionId, abortSignal: options.abortSignal, preadmitted }, async (signal) => streamStructuredOutput({ candidate, system, prompt, schema: replySchema, signal, onPartial: options.onPartial }));
-    // The failure is raised only after the attempt was settled with the usage the provider reported.
-    if ("error" in attempt.value) throw attempt.value.error;
-    return { leadReplyText: replySchema.parse(attempt.value.value).leadReplyText, usage: attempt.usage, model: candidate.name, ttfbMs: attempt.usage.ttfbMs };
+    const result = await streamLeadText(candidate, { actor: options.actor, sessionId: input.sessionId, preadmitted: await options.admitReply(candidate.name),
+      abortSignal: options.abortSignal, system, prompt, onPartial: options.onPartial });
+    const disclosedFactIds = input.intents ? validatedDisclosureFactIds({ scenario: scenarioWithIcp, intents: input.intents,
+      disclosures: result.disclosures, leadReplyText: result.leadReplyText }) : [];
+    return { ...result, disclosedFactIds, ttfbMs: result.usage.ttfbMs };
   });
+}
+
+// No session id: the admission RPC only accepts legacy sessions, so the opening is limited by the user's quota and single active operation.
+export async function generateLevelOneOpening(input: { scenario: PedagogyScenario; personaContext: SimulationPersonaContext }, options: { actor?: CurrentActor; onPartial?: ReplyOptions["onPartial"] }): Promise<{ leadReplyText: string; usage: AiAttemptUsage; model: string }> {
+  const { system, prompt } = buildLevelOneOpeningPrompt({ persona: input.personaContext, scenario: input.scenario });
+  return firstModelThatSucceeds(undefined, (candidate) => streamLeadText(candidate, { actor: options.actor, system, prompt, onPartial: options.onPartial }));
 }

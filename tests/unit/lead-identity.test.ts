@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { LEAD_COMPANY_NAMES, LEAD_FIRST_NAMES, LEAD_ROLES, LEAD_SURNAMES } from "@/constants/personas";
+import { DISC_DIRECTIVES, LEAD_COMPANY_NAMES, LEAD_FIRST_NAMES, LEAD_ROLES, LEAD_SURNAMES, LEVEL_ONE_BUYER_ROLES, LEVEL_ONE_CONSUMER_ROLES, LEVEL_ONE_DISC_DIRECTIVES, LEVEL_ONE_MOOD_DIRECTIVES, MOOD_DIRECTIVES } from "@/constants/personas";
 import { demoTenantConfig } from "@/constants/demo";
 import { buildLeadIdentity, buildSimulationPersonaContext } from "@/helpers/game/personas";
-import { createPedagogyScenario } from "@/helpers/game/scenarios";
-import type { DiSCProfile, GameLevelId } from "@/types/domain";
+import { createPedagogyScenario, drawIcpSegment, needsLeadOpening } from "@/helpers/game/scenarios";
+import type { DiSCProfile, GameLevelId, IcpCriteria } from "@/types/domain";
 
 const SEED_COUNT = 200;
 const ALL_DISC: DiSCProfile[] = ["D", "I", "S", "C"];
@@ -190,5 +190,63 @@ describe("Level 1 ICP scenario", () => {
     expect(build("s", "boss", criteria, 2).identity.company.name).toBe("Empresa do exercício");
     const without = build("s", "boss", null);
     expect(without.icp).toBeUndefined();
+  });
+});
+
+describe("Level 1 inbound lead", () => {
+  const consumer: IcpCriteria = { segments: ["B2C"], size: null, redFlags: [] };
+  const scenario = (seed: string, phase: "simulation" | "boss", icpCriteria: IcpCriteria, productPainPoints = ["Rodar jogos em alta resolução", "Editar vídeo"]) =>
+    createPedagogyScenario({ seed, levelId: 1, phase, tenantConfig: { ...demoTenantConfig, productPainPoints, icpCriteria },
+      createdAt: "2026-11-01T12:00:00Z", contact: { name: "Ana Souza", role: "Cliente" } });
+
+  it("draws roles only from the given list", () => {
+    for (const seed of seeds) {
+      expect(LEVEL_ONE_CONSUMER_ROLES.map((role) => role.title)).toContain(buildLeadIdentity({ seed, levelId: 1, roles: LEVEL_ONE_CONSUMER_ROLES }).role);
+      expect(LEVEL_ONE_BUYER_ROLES.map((role) => role.title)).toContain(buildLeadIdentity({ seed, levelId: 1, roles: LEVEL_ONE_BUYER_ROLES }).role);
+    }
+  });
+
+  it("keeps the default roles when no list is given", () => {
+    expect(buildLeadIdentity({ seed: "s", levelId: 2 })).toEqual(buildLeadIdentity({ seed: "s", levelId: 2, roles: undefined }));
+    expect(LEAD_ROLES.map((role) => role.title)).toContain(buildLeadIdentity({ seed: "s", levelId: 2 }).role);
+  });
+
+  it("draws the same segment as the scenario facts, including a failing segment in the challenge", () => {
+    const criteria = { segments: ["B2B" as const], size: { label: "pessoas", minimum: 10 }, redFlags: ["x y"] };
+    for (const seed of seeds) for (const phase of ["simulation", "boss"] as const) {
+      const tenantConfig = { ...demoTenantConfig, icpCriteria: criteria };
+      expect(drawIcpSegment({ seed, phase, tenantConfig })).toBe(scenario(seed, phase, criteria).icp!.segment);
+    }
+    expect(drawIcpSegment({ seed: "s", phase: "simulation", tenantConfig: { icpCriteria: null } })).toBeNull();
+  });
+
+  it("draws a deterministic need from the pain points only at Level 1", () => {
+    const first = scenario("need-1", "simulation", consumer);
+    expect(["Rodar jogos em alta resolução", "Editar vídeo"]).toContain(first.context.need);
+    expect(scenario("need-1", "simulation", consumer).context.need).toBe(first.context.need);
+    expect(scenario("need-1", "simulation", consumer, []).context.need).toBeUndefined();
+    expect(createPedagogyScenario({ seed: "need-1", levelId: 2, phase: "simulation", tenantConfig: demoTenantConfig,
+      createdAt: "2026-11-01T12:00:00Z", contact: { name: "Ana", role: "Head" } }).context.need).toBeUndefined();
+  });
+
+  it("asks for an opening only on an active Level 1 attempt without messages", () => {
+    const message = { id: "m", role: "assistant" as const, content: "Oi" };
+    expect(needsLeadOpening({ levelId: 1, status: "active", messages: [] })).toBe(true);
+    expect(needsLeadOpening({ levelId: 1, status: "active", messages: [message] })).toBe(false);
+    expect(needsLeadOpening({ levelId: 1, status: "completed", messages: [] })).toBe(false);
+    expect(needsLeadOpening({ levelId: 2, status: "active", messages: [] })).toBe(false);
+  });
+
+  it("speaks in a customer voice at Level 1 and keeps the sales directives on the other levels", () => {
+    for (const disc of ALL_DISC) for (const phase of ["simulation", "boss"] as const) {
+      const lead = { name: "Ana Souza", role: "Cliente", disc };
+      const levelOne = buildSimulationPersonaContext({ seed: `voice-${disc}`, levelId: 1, phase, lead });
+      expect(levelOne.behaviorDirectives).toContain(LEVEL_ONE_DISC_DIRECTIVES[disc]);
+      expect(levelOne.behaviorDirectives).toContain(LEVEL_ONE_MOOD_DIRECTIVES[levelOne.persona.mood]);
+      expect(levelOne.behaviorDirectives).not.toContain(DISC_DIRECTIVES[disc]);
+      const levelTwo = buildSimulationPersonaContext({ seed: `voice-${disc}`, levelId: 2, phase, lead });
+      expect(levelTwo.behaviorDirectives).toContain(DISC_DIRECTIVES[disc]);
+      expect(levelTwo.behaviorDirectives).toContain(MOOD_DIRECTIVES[levelTwo.persona.mood]);
+    }
   });
 });

@@ -15,6 +15,7 @@ import { LEVELS } from "@/constants/levels";
 import { useSimulationController } from "@/hooks/use-simulation-controller";
 import { useSimulationClock } from "@/hooks/use-simulation-clock";
 import { useJourneyTransition } from "@/hooks/use-journey-transition";
+import { needsLeadOpening } from "@/helpers/game/scenarios";
 import { getSimulationOutcome } from "@/helpers/simulation/outcome";
 import type { GamePhase, LevelDefinition, UserJourney } from "@/types/domain";
 import type { ArchivedCrmDraft, WorkspaceAuthorityHandle } from "@/types/simulation-ui";
@@ -68,7 +69,8 @@ function ActiveArena({ controller, transition, remainingMs, isBusy, canTestAllLe
     if (session.journey.currentLevel !== session.attempt.levelId || session.journey.phase !== session.attempt.phase) await leaveAttempt();
     else await controller.restart();
   }
-  const chat = <SimulationChat backAction={backAction} model={{ bossLocked: session.attempt.status !== "active", feedback: session.feedback, input: session.input, isBusy, isStreaming: stream.streamState.status === "streaming", level, messages: session.messages, lead: session.attempt.lead, remainingMs, phase: session.attempt.phase, streamState: stream.streamState, onCancel: stream.cancel, onInputChange: session.setInput, onSubmit: controller.submitMessage, onSynchronize: controller.synchronize, onRestart: restart, onReview }} />;
+  const awaitingLead = needsLeadOpening(session.attempt);
+  const chat = <SimulationChat backAction={backAction} model={{ bossLocked: session.attempt.status !== "active", feedback: session.feedback, input: session.input, isBusy, isStreaming: stream.streamState.status === "streaming", level, messages: session.messages, awaitingLead, lead: controller.lead, remainingMs, phase: session.attempt.phase, streamState: stream.streamState, onCancel: stream.cancel, onInputChange: session.setInput, onSubmit: controller.submitMessage, onSynchronize: controller.synchronize, onRestart: restart, onReview }} />;
   const crmPanel = <SimulationCrm model={{ crm: crm.crm, pending: crm.pending, saving: crm.saving, error: crm.error, conflicts: crm.conflicts, disabled: session.attempt.status !== "active", onResolveConflict: crm.resolveConflict, onRetry: () => { void crm.flush().catch(() => undefined); }, onFieldBlur: () => { void crm.flush().catch(() => undefined); }, onFieldChange: crm.updateField }} />;
   return <>
     <SimulationStageTabs phase={session.attempt.phase} allowed={canTestAllLevels ? ["briefing", "warmup", "simulation", "boss"] : transition.allowed} disabled={navigationLocked} onChange={(phase) => transition.change(phase)} />

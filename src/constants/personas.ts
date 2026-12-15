@@ -88,7 +88,7 @@ export const PERSONAS = {
 
 type LeadGender = "female" | "male";
 
-type LeadRole = {
+export type LeadRole = {
   title: string;
   gender: LeadGender;
   canApprove: boolean;
@@ -106,6 +106,24 @@ export const LEAD_ROLES: ReadonlyArray<LeadRole> = [
   { title: "Head de pessoas", gender: "female", canApprove: false },
   { title: "Coordenadora de vendas", gender: "female", canApprove: false },
 ];
+
+export const LEVEL_ONE_CONSUMER_ROLES: ReadonlyArray<LeadRole> = [
+  { title: "Cliente", gender: "male", canApprove: false },
+  { title: "Cliente", gender: "female", canApprove: false },
+];
+
+export const LEVEL_ONE_BUYER_ROLES: ReadonlyArray<LeadRole> = [
+  { title: "Sócio-proprietário", gender: "male", canApprove: true },
+  { title: "Diretor de operações", gender: "male", canApprove: true },
+  { title: "Sócia-proprietária", gender: "female", canApprove: true },
+  { title: "Diretora de operações", gender: "female", canApprove: true },
+  { title: "Gerente administrativo", gender: "male", canApprove: false },
+  { title: "Coordenador de compras", gender: "male", canApprove: false },
+  { title: "Gerente administrativa", gender: "female", canApprove: false },
+  { title: "Coordenadora de compras", gender: "female", canApprove: false },
+];
+
+export const LEAD_INBOUND_CHANNEL_LABEL = "WhatsApp";
 
 export const LEAD_FIRST_NAMES: Record<LeadGender, readonly string[]> = {
   female: [
@@ -169,6 +187,20 @@ export const DISC_DIRECTIVES: Record<DiSCProfile, string> = {
   C: "Priorize análise e precisão, com pouca tolerância a perguntas genéricas.",
 };
 
+// Level 1 leads are customers writing on WhatsApp, so each profile is a writing style rather than a sales-training cue.
+export const LEVEL_ONE_DISC_DIRECTIVES: Record<DiSCProfile, string> = {
+  D: "Escreve pouco e vai direto ao ponto, sem cumprimentos longos; quase não faz perguntas e quer saber logo se a empresa resolve o que precisa.",
+  I: "Conversa com simpatia: escreve um pouco mais, comenta o próprio contexto e às vezes usa um emoji.",
+  S: "Responde com calma e educação, em frases completas e sem pressa; evita discordar e raramente faz perguntas.",
+  C: "Escreve de forma precisa; quando pergunta algo, é um detalhe técnico do produto, e não pergunta em toda mensagem.",
+};
+export const LEVEL_ONE_MOOD_DIRECTIVES: Record<Mood, string> = {
+  curioso: "Está interessado na compra e responde de boa vontade ao que perguntam.",
+  evasivo: "Dá pouco detalhe por conta própria e só aprofunda quando a pergunta é direta.",
+  hostil: "Está desconfiado do preço e do atendimento: responde seco, sem simpatia, mas sem ofender.",
+  analitico: "Quer entender bem antes de decidir e às vezes pede um dado concreto sobre o produto.",
+  apressado: "Está com pressa: escreve mensagens bem curtas, sem cumprimentos, e quer saber o próximo passo.",
+};
 export const MOOD_DIRECTIVES: Record<Mood, string> = {
   curioso: "Abra espaço para boas perguntas e recompense critério.",
   evasivo: "Responda parcialmente e force o SDR a aprofundar.",

@@ -24,22 +24,22 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     title: "Nível 1: A Qualificação",
     focus: "Identificar ICP e desqualificar red flags",
     purpose:
-      "Qualificar cedo evita que você e o closer gastem tempo com quem nunca vai comprar. É a primeira habilidade da jornada: diagnóstico, negociação e fechamento só valem a pena com um lead que está no seu ICP (Perfil de cliente ideal).",
+      "Aprenda a confirmar se o lead atende aos critérios de ICP da empresa antes de seguir para diagnóstico, negociação ou proposta.",
     objective:
-      "Treinar perguntas iniciais que confirmam aderência ao ICP sem desperdiçar ciclos com leads inviáveis.",
+      "Confirmar os critérios aplicáveis do ICP e decidir se é o momento de avançar ou desqualificar o lead.",
     briefing: {
       expectedBehavior:
-        "Faça perguntas objetivas de triagem, confirme os critérios do ICP e desqualifique com respeito se encontrar uma red flag.",
+        "Confirme o perfil atendido e as condições de desqualificação configuradas. Avance quando os critérios aplicáveis estiverem claros; se uma red flag se confirmar, explique o motivo com respeito.",
       concepts: [
-        { term: "ICP (Perfil de Cliente Ideal)", definition: "O retrato da empresa que mais se beneficia da solução, definido por critérios como segmento e porte." },
+        { term: "ICP (Perfil de Cliente Ideal)", definition: "Os critérios que definem quais clientes a empresa atende, como segmento e porte quando aplicável." },
         { term: "B2B e B2C", definition: "B2B (business to business) é quando uma empresa vende para outras empresas; B2C (business to consumer), quando vende para consumidores finais." },
-        { term: "Red flag", definition: "Um sinal de que o lead está fora do ICP, como um segmento que a empresa não atende ou um porte abaixo do mínimo." },
+        { term: "Red flag", definition: "Uma condição configurada pela empresa que torna o lead incompatível com o atendimento, como um segmento não atendido ou um porte abaixo do mínimo definido." },
       ],
     },
     warmup: [
-      "Escolha a primeira pergunta de triagem.",
-      "Identifique sinais de empresa fora do ICP.",
-      "Decida quando desqualificar com respeito.",
+      "Confirme os critérios do ICP antes de prometer o próximo passo.",
+      "Investigue se uma condição de desqualificação se aplica ao lead.",
+      "Explique uma desqualificação com respeito e clareza.",
     ],
     evaluatedSkills: ["triagem"],
     crmRequired: false,

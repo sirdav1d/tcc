@@ -10,7 +10,7 @@ export function useSimulationSession(initialJourney: UserJourney, initialAttempt
   const confirmed = useRef(authority);
   const { journey, attempt } = authority;
   const [messages, setMessages] = useState<ChatMessage[]>(initialAttempt.messages);
-  const [feedback, setFeedback] = useState(initialAttempt.status === "active" ? "Execute o método do nível e conduza a conversa até cumprir os critérios." : "");
+  const [feedback, setFeedback] = useState(initialFeedback(initialAttempt));
   const [input, setInput] = useState(initialInput);
   const pendingRequest = useRef<TurnRequest | null>(null);
   function prepareRequest(): TurnRequest {
@@ -23,6 +23,9 @@ export function useSimulationSession(initialJourney: UserJourney, initialAttempt
   }
   function showPending(request: TurnRequest) {
     setMessages([...confirmed.current.attempt.messages, { id: request.requestId, role: "user", content: request.message }, { id: "streaming", role: "assistant", content: "" }]);
+  }
+  function showOpening() {
+    setMessages([{ id: "streaming", role: "assistant", content: "" }]);
   }
   function updatePartial(text: string, replace = false) {
     setMessages((current) => current.map((message) => message.id === "streaming"
@@ -55,9 +58,16 @@ export function useSimulationSession(initialJourney: UserJourney, initialAttempt
     return accepted;
   }
   function restart(next: AttemptView) {
-    pendingRequest.current = null; confirmed.current = { ...confirmed.current, attempt: next }; setAuthority(confirmed.current); setMessages(next.messages); setInput("");
+    pendingRequest.current = null; confirmed.current = { ...confirmed.current, attempt: next }; setAuthority(confirmed.current);
+    setMessages(next.messages); setFeedback(initialFeedback(next)); setInput("");
   }
-  return { attempt, journey, messages, feedback, input, setInput, setFeedback, setJourney, prepareRequest, showPending, updatePartial, hydrate, acceptAuthority, rejectRequest, applyResult, restart };
+  return { attempt, journey, messages, feedback, input, setInput, setFeedback, setJourney, prepareRequest, showPending, showOpening, updatePartial, hydrate, acceptAuthority, rejectRequest, applyResult, restart };
+}
+
+function initialFeedback(attempt: AttemptView) {
+  if (attempt.status !== "active") return "";
+  if (attempt.levelId === 1) return "Confirme o perfil do lead e investigue condições que possam impedir o atendimento antes de decidir.";
+  return "Execute o método do nível e conduza a conversa até cumprir os critérios.";
 }
 
 function canHydrateAttempt(current: AttemptView, next: AttemptView) {

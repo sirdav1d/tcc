@@ -1,5 +1,5 @@
-import type { GameLevelId, IcpCriteria, TenantConfig } from "@/types/domain";
-import type { ArenaPhase } from "@/types/simulation";
+import type { GameLevelId, IcpCriteria, IcpSegment, TenantConfig } from "@/types/domain";
+import type { ArenaPhase, AttemptView } from "@/types/simulation";
 import type { IcpCriterionRef, IcpScenarioFacts, PedagogyScenario } from "@/types/pedagogy";
 import { PEDAGOGY_FACT_REVEAL_RULES } from "@/constants/pedagogy";
 import { PEDAGOGY_RULE_VERSION } from "@/constants/pedagogy";
@@ -10,15 +10,24 @@ function failingCandidates(criteria: IcpCriteria): IcpCriterionRef[] {
   return [
     ...(criteria.segments.length === 1 ? ["segment" as const] : []),
     ...(criteria.size ? ["size" as const] : []),
-    ...criteria.redFlags.map((_, index) => `redFlag:${index}` as const),
+    ...criteria.redFlags.flatMap((flag, index) => isResaleFlag(flag) && !criteria.segments.includes("B2B")
+      ? [] : [`redFlag:${index}` as const]),
   ];
+}
+
+function isResaleFlag(flag: string) {
+  const normalized = flag.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return /revend|distribu|atacado/.test(normalized);
 }
 
 function buildIcpFacts(criteria: IcpCriteria, seed: string, boss: boolean): IcpScenarioFacts {
   const candidates = boss ? failingCandidates(criteria) : [];
   const failing = candidates.length ? pick(candidates, stableHash(`${seed}:icp-fail`)) : null;
   const drawn = pick(criteria.segments, stableHash(`${seed}:segment`));
-  const segment = failing === "segment" ? (criteria.segments[0] === "B2B" ? "B2C" : "B2B") : drawn;
+  const failingIndex = /^redFlag:(\d+)$/.exec(failing ?? "")?.[1];
+  const failingFlag = failingIndex === undefined ? "" : criteria.redFlags[Number(failingIndex)];
+  const segment = failing === "segment" ? (criteria.segments[0] === "B2B" ? "B2C" : "B2B")
+    : isResaleFlag(failingFlag) ? "B2B" : drawn;
   const minimum = criteria.size?.minimum;
   let size: number | null = null;
   if (minimum !== undefined) {
@@ -31,6 +40,14 @@ function buildLevelOneScenarioParts(input: { seed: string; levelId: GameLevelId;
   const criteria = input.levelId === 1 ? input.tenantConfig.icpCriteria : null;
   if (!criteria) return { companyName: "Empresa do exercício", icp: undefined };
   return { companyName: pick(LEAD_COMPANY_NAMES, stableHash(`${input.seed}:company`)), icp: buildIcpFacts(criteria, input.seed, boss) };
+}
+
+export function drawIcpSegment(input: { seed: string; phase: ArenaPhase; tenantConfig: Pick<TenantConfig, "icpCriteria"> }): IcpSegment | null {
+  return buildLevelOneScenarioParts({ ...input, levelId: 1 }, input.phase === "boss").icp?.segment ?? null;
+}
+
+export function needsLeadOpening(attempt: Pick<AttemptView, "levelId" | "status" | "messages">): boolean {
+  return attempt.levelId === 1 && attempt.status === "active" && attempt.messages.length === 0;
 }
 
 function scenarioVariant(input: { seed: string; levelId: GameLevelId }, boss: boolean) {
@@ -61,7 +78,8 @@ export function createPedagogyScenario(input: {
     levelId: input.levelId, phase: input.phase,
     identity: { company: { id: `company-${input.seed}`, name: levelOne.companyName }, contact: { name: input.contact.name, role: input.contact.role } },
     publicFactIds: ["company", "contact", "market", "opening-context"], revealRules: PEDAGOGY_FACT_REVEAL_RULES,
-    context: { market: input.tenantConfig.market, offering: input.tenantConfig.productPainPoints.join("; ") },
+    context: { market: input.tenantConfig.market, offering: input.tenantConfig.productPainPoints.join("; "),
+      ...(levelOne.icp && input.tenantConfig.productPainPoints.length ? { need: pick(input.tenantConfig.productPainPoints, stableHash(`${input.seed}:need`)) } : {}) },
     ...scenarioVariant(input, boss),
     meetingAt: meeting.toISOString(), meetingWindowEnd: new Date(meeting.getTime() + 3_600_000).toISOString(),
     ...(levelOne.icp ? { icp: levelOne.icp } : {}) };

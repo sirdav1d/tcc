@@ -193,6 +193,30 @@ describe("level one pipeline",()=>{
   expect(options!.revealedFactIds).toEqual(expect.arrayContaining(commit.pedagogyState.scenario!.publicFactIds));
   expect(deps.cancelUninvokedAiAttempt).not.toHaveBeenCalled();
  });
+ it("reassesses N1 after the lead reply and keeps an unanswered criterion pending",async()=>{
+  live();const {deps}=fixture();
+  vi.mocked(deps.classifyLevelOneIntents).mockResolvedValue({intents:{asked:["segment"],decision:"none",reason:"none",respectful:true},
+   usage:{attemptId:"classification-attempt",model:"groq/synthetic",promptTokens:1,completionTokens:1,durationMs:1,ttfbMs:1,estimatedCostUsd:null},model:"groq/synthetic"});
+  vi.mocked(deps.simulateLeadResponse).mockImplementation(async(_sent,options)=>({
+   ...options!.deterministicEvaluation!,leadReplyText:"Ainda não sei te dizer.",disclosedFactIds:[],
+  }));
+  await runSimulationTurn(await prepareSimulationTurn({actor,input},deps),deps);
+  const commit=vi.mocked(deps.commitSimulationTurn).mock.calls[0][1];
+  expect(commit.evaluation.failureCodes).toContain("missing:n1.segment-confirmed");
+  expect(commit.pedagogyState.evidence).toContainEqual(expect.objectContaining({criterionId:"n1.segment-confirmed",kind:"missing"}));
+  expect(commit.pedagogyState.evidence.some(item=>item.criterionId==="n1.segment-confirmed"&&item.kind==="observed")).toBe(false);
+ });
+ it("commits explicit N1 disclosures from the completed lead reply",async()=>{
+  live();const {deps}=fixture();
+  vi.mocked(deps.classifyLevelOneIntents).mockResolvedValue({intents:{asked:["segment"],decision:"none",reason:"none",respectful:true},
+   usage:{attemptId:"classification-attempt",model:"groq/synthetic",promptTokens:1,completionTokens:1,durationMs:1,ttfbMs:1,estimatedCostUsd:null},model:"groq/synthetic"});
+  vi.mocked(deps.simulateLeadResponse).mockImplementation(async(_sent,options)=>({
+   ...options!.deterministicEvaluation!,leadReplyText:"Somos uma empresa B2B.",disclosedFactIds:["customer-segment"],
+  }));
+  await runSimulationTurn(await prepareSimulationTurn({actor,input},deps),deps);
+  const commit=vi.mocked(deps.commitSimulationTurn).mock.calls[0][1];
+  expect(commit.pedagogyState.evidence).toContainEqual(expect.objectContaining({criterionId:"n1.segment-confirmed",kind:"observed",factIds:["customer-segment"]}));
+ });
  it("fails the turn without reply or commit when classification fails",async()=>{
   live();const {deps,reservation}=fixture();vi.mocked(deps.classifyLevelOneIntents).mockRejectedValue(new Error("down"));
   await expect(runSimulationTurn(await prepareSimulationTurn({actor,input},deps),deps)).rejects.toThrow("down");

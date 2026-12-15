@@ -48,9 +48,13 @@ export async function runSimulationTurn(prepared: Prepared, dependencies = defau
     const evaluation = await dependencies.simulateLeadResponse(input, { actor, personaContext, abortSignal, onPartial,
       deterministicEvaluation: deterministic, ...admission, admitFallback: admitFallbackFor(prepared, dependencies) });
     abortSignal?.throwIfAborted();
+    const committedInput = input.levelId === 1 && !evaluation.promptInjectionDetected
+      ? { ...input, disclosedFactIds: evaluation.disclosedFactIds ?? [] } : input;
+    const committedAssessment = input.levelId === 1 && !evaluation.promptInjectionDetected
+      ? assessTurn(committedInput, turn) : assessment;
     const result = await dependencies.commitSimulationTurn(actor, {
       terminalOutcome: terminalOutcome(evaluation), turnId: turn.turnId, expectedJourneyVersion: turn.journey.version, expectedStateVersion: turn.attempt.stateVersion,
-      evaluation, journey: applyOutcomeToJourney(turn.journey, input.levelId, evaluation), pedagogyState: nextPedagogyState(input, turn, evaluation, assessment),
+      evaluation, journey: applyOutcomeToJourney(turn.journey, input.levelId, evaluation), pedagogyState: nextPedagogyState(committedInput, turn, evaluation, committedAssessment),
       telemetry: ["evaluated-turn", ...evaluation.telemetryVerbs].map((verb) => buildTurnTelemetry(prepared, evaluation, verb, personaContext.persona.disc)),
     });
     return { kind: "committed", result };
@@ -125,7 +129,8 @@ function terminalOutcome(evaluation: SimulationEvaluation) {
 }
 function assessTurn(input: SimulationInput, turn: ReservedSimulationTurn) {
   return evaluateLevelEvidence({ levelId: input.levelId, scenario: input.scenario!,
-    previousEvidence: turn.context.pedagogyState.evidence, sourceTurnId: turn.turnId, message: input.message, crm: input.crmState, intents: input.intents });
+    previousEvidence: turn.context.pedagogyState.evidence, sourceTurnId: turn.turnId, message: input.message, crm: input.crmState,
+    intents: input.intents, disclosedFactIds: input.disclosedFactIds });
 }
 function nextPedagogyState(input: SimulationInput, turn: ReservedSimulationTurn, evaluation: SimulationEvaluation, known?: LevelAssessment) {
   const previous = turn.context.pedagogyState;
