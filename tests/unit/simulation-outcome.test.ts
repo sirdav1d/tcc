@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getSimulationOutcome } from "@/helpers/simulation/outcome";
+import { getSimulationOutcome, getUnlockProgress, wonWithHelp } from "@/helpers/simulation/outcome";
 import { buildAttempt } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
 
@@ -63,5 +63,26 @@ describe("simulation outcome authority", () => {
     expect(getSimulationOutcome(buildAttempt({ status: "completed", phase: "simulation", levelId: 5 }), journey)?.kind).toBe("won");
     expect(getSimulationOutcome(buildAttempt({ status: "completed", phase: "boss", levelId: 4 }), buildJourney({ currentLevel: 5, completedLevels: [4, 5] }))?.kind).toBe("level_complete");
     expect(getSimulationOutcome(buildAttempt({ status: "completed", phase: "boss", levelId: 5 }), buildJourney({ currentLevel: 5 }))?.kind).toBe("attempt_complete");
+  });
+
+  it.each([[1, { wins: 1, required: 4, remaining: 3 }], [7, { wins: 3, required: 4, remaining: 1 }]] as const)("com %i vitórias, informa quanto falta para o desafio do nível 1", (consecutiveSimulationWins, progress) => {
+    const journey = buildJourney({ currentLevel: 1, phase: "simulation", consecutiveSimulationWins });
+    expect(getSimulationOutcome(buildAttempt({ levelId: 1, status: "completed" }), journey)).toMatchObject({ kind: "won", bossUnlocked: false, practice: progress });
+  });
+
+  it("não informa progresso quando o desafio está liberado, em recuperação ou exige uma vitória", () => {
+    const base = { currentLevel: 1, phase: "simulation", consecutiveSimulationWins: 1 } as const;
+    expect(getUnlockProgress(buildJourney({ ...base, bossFightsUnlocked: { ...buildJourney().bossFightsUnlocked, 1: true } }), 1)).toBeNull();
+    expect(getUnlockProgress(buildJourney({ ...base, recoveryWinsNeeded: 1 }), 1)).toBeNull();
+    expect(getUnlockProgress(buildJourney({ ...base, currentLevel: 2 }), 2)).toBeNull();
+  });
+
+  it.each([[239_999, false], [240_000, true]] as const)("desafio vencido com %i ms ativos teve ajuda: %s", (activeElapsedMs, helped) => {
+    expect(wonWithHelp(buildAttempt({ levelId: 1, phase: "boss", status: "completed", activeElapsedMs }))).toBe(helped);
+  });
+
+  it("não classifica a ajuda fora do desafio vencido do nível 1", () => {
+    for (const attempt of [{ levelId: 1, phase: "simulation", status: "completed" }, { levelId: 1, phase: "boss", status: "game_over" }, { levelId: 2, phase: "boss", status: "completed" }] as const)
+      expect(wonWithHelp(buildAttempt(attempt))).toBeNull();
   });
 });

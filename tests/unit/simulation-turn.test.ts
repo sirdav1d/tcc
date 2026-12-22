@@ -5,6 +5,8 @@ import { buildJourney, buildCrmState, buildSimulationEvaluation, buildPersonaCon
 import { demoTenantConfig } from "@/constants/demo";
 import type { ReservedSimulationTurn, TurnResult } from "@/types/simulation";
 import { SimulationStateConflict } from "@/lib/supabase/simulation-store";
+import { simulationEvaluationSchema } from "@/lib/validation/simulation";
+import type { SimulationEvaluation } from "@/types/domain";
 import { createPedagogyScenario } from "@/helpers/game/scenarios";
 import { buildLeadIdentity, buildSimulationPersonaContext } from "@/helpers/game/personas";
 const actor=buildSdrActor();
@@ -13,7 +15,7 @@ function fixture() {
  const journey=buildJourney({currentLevel:1,phase:"simulation"});
  const persona=buildPersonaContext(input.sessionId);
  const reservation:ReservedSimulationTurn={kind:"reserved",turnId:crypto.randomUUID(),attemptId:crypto.randomUUID(),model:"groq/synthetic",ordinal:2,
-  attempt:{id:input.sessionId,levelId:1,phase:"simulation",status:"active",stateVersion:0,crmVersion:1,crm:buildCrmState(),messages:[{id:"old",role:"assistant",content:"Quantas pessoas trabalham na equipe?"}],serverNow:new Date().toISOString(),activeElapsedMs:5,clockPaused:true,bossTimeLimitMs:480_000,terminationReason:null,lead:null,observedCriteria:[]},
+  attempt:{id:input.sessionId,levelId:1,phase:"simulation",status:"active",stateVersion:0,crmVersion:1,crm:buildCrmState(),messages:[{id:"old",role:"assistant",content:"Quantas pessoas trabalham na equipe?"}],serverNow:new Date().toISOString(),activeElapsedMs:5,clockPaused:true,bossTimeLimitMs:480_000,terminationReason:null,lead:null,observedCriteria:[],checklist:[]},
   journey,crmSnapshot:buildCrmState({company:"Persisted"}),crmVersion:1,
   context:{scenarioSnapshot:{schemaVersion:1,catalogVersion:0,seed:crypto.randomUUID(),levelId:1,phase:"simulation",tenantConfig:{...demoTenantConfig,version:"frozen"},persona,facts:{secret:"hidden"},criteria:[],revealRules:[]},pedagogyState:{ruleVersion:"attempt-v2-unconfigured",revealedFactIds:[],evidence:[],claims:[]}}};
  const result:TurnResult={requestId:input.requestId,attempt:{...reservation.attempt,stateVersion:1},journey:{...journey,version:journey.version+1},evaluation:buildSimulationEvaluation({ttfbMs:27})};
@@ -193,6 +195,30 @@ describe("level one pipeline",()=>{
   expect(options!.revealedFactIds).toEqual(expect.arrayContaining(commit.pedagogyState.scenario!.publicFactIds));
   expect(deps.cancelUninvokedAiAttempt).not.toHaveBeenCalled();
  });
+ it("reassesses N1 after the lead reply and keeps an unanswered criterion pending",async()=>{
+  live();const {deps}=fixture();
+  vi.mocked(deps.classifyLevelOneIntents).mockResolvedValue({intents:{asked:["segment"],decision:"none",reason:"none",respectful:true},
+   usage:{attemptId:"classification-attempt",model:"groq/synthetic",promptTokens:1,completionTokens:1,durationMs:1,ttfbMs:1,estimatedCostUsd:null},model:"groq/synthetic"});
+  vi.mocked(deps.simulateLeadResponse).mockImplementation(async(_sent,options)=>({
+   ...options!.deterministicEvaluation!,leadReplyText:"Ainda não sei te dizer.",disclosedFactIds:[],
+  }));
+  await runSimulationTurn(await prepareSimulationTurn({actor,input},deps),deps);
+  const commit=vi.mocked(deps.commitSimulationTurn).mock.calls[0][1];
+  expect(commit.evaluation.failureCodes).toContain("missing:n1.segment-confirmed");
+  expect(commit.pedagogyState.evidence).toContainEqual(expect.objectContaining({criterionId:"n1.segment-confirmed",kind:"missing"}));
+  expect(commit.pedagogyState.evidence.some(item=>item.criterionId==="n1.segment-confirmed"&&item.kind==="observed")).toBe(false);
+ });
+ it("commits explicit N1 disclosures from the completed lead reply",async()=>{
+  live();const {deps}=fixture();
+  vi.mocked(deps.classifyLevelOneIntents).mockResolvedValue({intents:{asked:["segment"],decision:"none",reason:"none",respectful:true},
+   usage:{attemptId:"classification-attempt",model:"groq/synthetic",promptTokens:1,completionTokens:1,durationMs:1,ttfbMs:1,estimatedCostUsd:null},model:"groq/synthetic"});
+  vi.mocked(deps.simulateLeadResponse).mockImplementation(async(_sent,options)=>({
+   ...options!.deterministicEvaluation!,leadReplyText:"Somos uma empresa B2B.",disclosedFactIds:["customer-segment"],
+  }));
+  await runSimulationTurn(await prepareSimulationTurn({actor,input},deps),deps);
+  const commit=vi.mocked(deps.commitSimulationTurn).mock.calls[0][1];
+  expect(commit.pedagogyState.evidence).toContainEqual(expect.objectContaining({criterionId:"n1.segment-confirmed",kind:"observed",factIds:["customer-segment"]}));
+ });
  it("fails the turn without reply or commit when classification fails",async()=>{
   live();const {deps,reservation}=fixture();vi.mocked(deps.classifyLevelOneIntents).mockRejectedValue(new Error("down"));
   await expect(runSimulationTurn(await prepareSimulationTurn({actor,input},deps),deps)).rejects.toThrow("down");
@@ -225,4 +251,39 @@ describe("level one pipeline",()=>{
   expect(deps.classifyLevelOneIntents).not.toHaveBeenCalled();
   expect(vi.mocked(deps.simulateLeadResponse).mock.calls[0][1]).toHaveProperty("preadmitted");
  });
+});
+
+describe("what the browser receives in the level one challenge", () => {
+  const secret: Partial<SimulationEvaluation> = { failureCodes: ["violated:fit-decision", "violated:confrontation"], feedback: "A red flag foi confirmada.", evidenceIds: ["t:n1.red-flag:0:observed"],
+    intents: { asked: [], decision: "advance", reason: "none", respectful: false }, disclosedFactIds: ["red-flag:0"],
+    disclosures: [{ factId: "red-flag:0", quote: "R$ 500" }], levelOne: { vagueFactId: null, decisionNotice: "mismatch" } };
+  const challenge = (status: "active" | "completed", phase: "boss" | "simulation" = "boss") => {
+    const { deps, result } = fixture();
+    const stored = { ...result, attempt: { ...result.attempt, phase, status }, evaluation: buildSimulationEvaluation(secret) };
+    return { deps, stored };
+  };
+  it.each(["committed", "replayed"])("hides what reveals the lead type while active (%s)", async (path) => {
+    const { deps, stored } = challenge("active");
+    if (path === "replayed") vi.mocked(deps.reserveSimulationTurn).mockResolvedValue({ kind: "replay", result: stored });
+    else vi.mocked(deps.commitSimulationTurn).mockResolvedValue(stored);
+    const { result } = await runSimulationTurn(await prepareSimulationTurn({ actor, input }, deps), deps);
+    expect(result.evaluation).toMatchObject({ leadReplyText: stored.evaluation.leadReplyText, feedback: "", evidenceIds: [], failureCodes: ["violated:confrontation"], levelOne: secret.levelOne });
+    for (const field of ["intents", "disclosedFactIds", "disclosures"]) expect(result.evaluation).not.toHaveProperty(field);
+    expect(simulationEvaluationSchema.safeParse({ ...result.evaluation, ruleVersion: "pedagogy-v2" }).success).toBe(true);
+  });
+  it("stores the full level one evaluation while the browser receives the redacted one", async () => {
+    const { deps, stored } = challenge("active");
+    vi.mocked(deps.simulateLeadResponse).mockImplementation(async (_input, options) => ({ ...options!.deterministicEvaluation!, ...secret }));
+    vi.mocked(deps.commitSimulationTurn).mockResolvedValue(stored);
+    const { result } = await runSimulationTurn(await prepareSimulationTurn({ actor, input }, deps), deps);
+    const commit = vi.mocked(deps.commitSimulationTurn).mock.calls[0][1];
+    expect(commit.evaluation).toMatchObject({ intents: secret.intents, disclosures: secret.disclosures, levelOne: secret.levelOne });
+    for (const field of ["intents", "disclosedFactIds", "disclosures"]) expect(result.evaluation).not.toHaveProperty(field);
+  });
+  it.each([["completed", "boss"], ["active", "simulation"]] as const)("sends the full evaluation when %s in %s", async (status, phase) => {
+    const { deps, stored } = challenge(status, phase);
+    vi.mocked(deps.commitSimulationTurn).mockResolvedValue(stored);
+    const { result } = await runSimulationTurn(await prepareSimulationTurn({ actor, input }, deps), deps);
+    expect(result).toEqual(stored);
+  });
 });

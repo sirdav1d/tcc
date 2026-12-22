@@ -1,11 +1,13 @@
 import type { CompanyContextSummary } from "@/types/domain";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SimulationWorkspace } from "@/components/simulation/simulation-workspace";
 import { ANALYTICS_GAP_LABELS } from "@/constants/analytics";
+import { LEVELS } from "@/constants/levels";
 import { PEDAGOGY_RUBRICS } from "@/constants/pedagogy";
 import { buildAttempt, buildTurnResult } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
+import type { AttemptView } from "@/types/simulation";
 import { openSimulationActions, selectSimulationAction } from "./support/simulation-ui";
 
 const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false, productPainPoints: [], commonObjections: [], averageTicket: 0, decisionCriteria: [] };
@@ -152,9 +154,9 @@ it.each(["restart","transition"])("preserves terminal CRM draft and allows %s wi
 });
 it("serializes synchronization so restart cannot overtake its response",async()=>{
  let finish!:(value:unknown)=>void;mocks.sync.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));renderWorkspace();
- await selectSimulationAction("Sincronizar tentativa");
+ await selectSimulationAction("Atualizar conversa");
  await openSimulationActions();
- const restart=screen.getByRole("menuitem",{name:"Reiniciar sessão"});
+ const restart=screen.getByRole("menuitem",{name:"Reiniciar conversa"});
  expect(restart.getAttribute("aria-disabled")).toBe("true");
  fireEvent.click(restart);expect(mocks.restart).not.toHaveBeenCalled();await act(async()=>finish({ok:true,attempt,journey}));
 });
@@ -193,4 +195,122 @@ it("pauses the N5 projection while the provider response is pending",async()=>{
  now=60_000;
  await act(async()=>vi.advanceTimersByTime(1_000));
  expect(screen.getByRole("timer").textContent).toBe("03:00");
+});
+
+describe("one-click introduction", () => {
+  const opening = { id: "o", role: "assistant" as const, content: "Oi, vocês montam PC?" };
+  const levelOneJourney = buildJourney({ currentLevel: 1, phase: "simulation" });
+  const levelOneAttempt = (messages = [opening] as AttemptView["messages"], stateVersion = 1) => buildAttempt({ levelId: 1, stateVersion, messages, lead: { name: "Renata Lima", role: null, disc: null } });
+  const open = (current = levelOneAttempt()) => render(<SimulationWorkspace companyContext={companyContext} seller={{ name: "David Souza", company: "Cernify" }} initialJourney={levelOneJourney} initialAttempt={current} />);
+  const introduce = () => screen.queryByRole("button", { name: "Apresentar-se" });
+  const stalledReply = () => vi.fn().mockImplementation((_url, init) => Promise.resolve(new Response(new ReadableStream({
+    start(streamController) {
+      streamController.enqueue(new TextEncoder().encode('event: token\ndata: {"text":"Oi, "}\n\n'));
+      init.signal.addEventListener("abort", () => streamController.error(new DOMException("Aborted", "AbortError")));
+    },
+  }))));
+  const reply = (request: { requestId: string; message: string }) => new Response(`event: final\ndata: ${JSON.stringify(buildTurnResult(request.requestId,
+    levelOneAttempt([opening, { id: "u", role: "user", content: request.message }, { id: "a", role: "assistant", content: "Pode sim!" }], 2)))}\n\n`);
+
+  it("does not carry an unsent message to the conversation with the next lead", async () => {
+    const talking = levelOneAttempt([opening, { id: "u", role: "user", content: "Oi!" }]);
+    const { rerender } = open(talking);
+    fireEvent.change(screen.getByLabelText("Mensagem ao lead"), { target: { value: "Renata, qual é o seu orçamento?" } });
+    const next = { ...talking, id: "44444444-4444-4444-8444-444444444444" };
+    rerender(<SimulationWorkspace companyContext={companyContext} initialJourney={{ ...levelOneJourney, version: levelOneJourney.version + 1 }} initialAttempt={next} />);
+    await waitFor(() => expect(screen.getByLabelText("Mensagem ao lead")).toHaveProperty("value", ""));
+  });
+  it("shows the company criteria while the lead's first message is on its way, not the generic steps of the level", () => {
+    vi.stubGlobal("fetch", stalledReply());
+    const icpCriteria = { segments: ["B2B" as const], size: { label: "vendedores", minimum: 5 }, redFlags: ["Revenda"] };
+    render(<SimulationWorkspace companyContext={{ ...companyContext, icpCriteria }} initialJourney={levelOneJourney} initialAttempt={levelOneAttempt([], 0)} />);
+    const items = within(screen.getByRole("list", { name: "Critérios do ICP" })).getAllByRole("listitem");
+    expect(items).toHaveLength(3);
+    expect(items[2].textContent).toContain("Revenda");
+    expect(screen.queryByText(LEVELS[1].warmup[0])).toBeNull();
+  });
+  it("sends one message even on a double click, then focuses the composer", async () => {
+    const fetch = vi.fn().mockImplementation(async (_url, init) => reply(JSON.parse(init.body))); vi.stubGlobal("fetch", fetch);
+    open();
+    expect(screen.queryByLabelText("Mensagem ao lead")).toBeNull();
+    const button = introduce()!; fireEvent.click(button); fireEvent.click(button, { detail: 2 });
+    const composer = await screen.findByLabelText("Mensagem ao lead");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetch.mock.calls[0][1].body).message).toContain("Aqui é David, da Cernify.");
+    expect(document.activeElement).toBe(composer);
+    expect(introduce()).toBeNull();
+  });
+  it("offers the button again with the same request after a failure", async () => {
+    const fetch = vi.fn().mockRejectedValueOnce(new Error("network")).mockImplementationOnce(async (_url, init) => reply(JSON.parse(init.body))); vi.stubGlobal("fetch", fetch);
+    open(); fireEvent.click(introduce()!);
+    await screen.findByRole("alert");
+    await waitFor(() => expect(introduce()).toHaveProperty("disabled", false));
+    fireEvent.click(introduce()!);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(fetch.mock.calls[1][1].body).toBe(fetch.mock.calls[0][1].body);
+  });
+  it("does not come back when the page reloads after the introduction", () => {
+    open(levelOneAttempt([opening, { id: "u", role: "user", content: "Oi!" }]));
+    expect(introduce()).toBeNull();
+    expect(screen.getByLabelText("Mensagem ao lead")).not.toBe(document.activeElement);
+  });
+  it("lets the player interrupt a stalled introduction and then retry it", async () => {
+    const fetch = vi.fn()
+      .mockImplementationOnce((_url, init) => Promise.resolve(new Response(new ReadableStream({
+        start(streamController) {
+          streamController.enqueue(new TextEncoder().encode('event: token\ndata: {"text":"Oi, "}\n\n'));
+          init.signal.addEventListener("abort", () => streamController.error(new DOMException("Aborted", "AbortError")));
+        },
+      }))))
+      .mockImplementationOnce(async (_url, init) => reply(JSON.parse(init.body)));
+    vi.stubGlobal("fetch", fetch);
+    open();
+    fireEvent.click(introduce()!);
+    const interrupt = await screen.findByRole("button", { name: "Interromper resposta" });
+    expect(interrupt).toHaveProperty("disabled", false);
+    expect(introduce()).toBeNull();
+    fireEvent.click(interrupt);
+    await waitFor(() => expect(introduce()).toHaveProperty("disabled", false));
+    expect(screen.queryByRole("button", { name: "Interromper resposta" })).toBeNull();
+    expect(document.getElementById(introduce()!.getAttribute("aria-describedby")!)?.textContent).toContain("Aqui é David, da Cernify.");
+    fireEvent.click(introduce()!);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    expect(fetch.mock.calls[1][1].body).toBe(fetch.mock.calls[0][1].body);
+  });
+  it("keeps the focus on the same button, now labelled as the interrupt action", async () => {
+    vi.stubGlobal("fetch", stalledReply());
+    open();
+    const button = introduce()!;
+    button.focus();
+    fireEvent.click(button, { detail: 1 });
+    const interrupt = await screen.findByRole("button", { name: "Interromper resposta" });
+    expect(interrupt).toBe(button);
+    expect(document.activeElement).toBe(interrupt);
+  });
+  it("ignores the second click of a double click on the interrupt action", async () => {
+    const fetch = stalledReply(); vi.stubGlobal("fetch", fetch);
+    open();
+    fireEvent.click(introduce()!);
+    const interrupt = await screen.findByRole("button", { name: "Interromper resposta" });
+    fireEvent.click(interrupt, { detail: 2 });
+    expect(fetch.mock.calls[0][1].signal.aborted).toBe(false);
+    expect(screen.getByRole("button", { name: "Interromper resposta" })).toBe(interrupt);
+  });
+  it.each([0, 1])("cancels the introduction on a click with detail %i", async (detail) => {
+    const fetch = stalledReply(); vi.stubGlobal("fetch", fetch);
+    open();
+    fireEvent.click(introduce()!);
+    const interrupt = await screen.findByRole("button", { name: "Interromper resposta" });
+    fireEvent.click(interrupt, { detail });
+    await waitFor(() => expect(introduce()).not.toBeNull());
+    expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
+  });
+  it("prevents only the key repeat of Enter, so a new key press still reaches the button", async () => {
+    vi.stubGlobal("fetch", stalledReply());
+    open();
+    fireEvent.click(introduce()!);
+    const interrupt = await screen.findByRole("button", { name: "Interromper resposta" });
+    expect(fireEvent.keyDown(interrupt, { key: "Enter", repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(interrupt, { key: "Enter" })).toBe(true);
+  });
 });

@@ -7,7 +7,6 @@ import type { UserJourney } from "@/types/domain";
 import { buildAttempt } from "./support/attempt";
 import { logisticsExample } from "./support/level-zero-examples";
 import { openSimulationActions, selectSimulationAction } from "./support/simulation-ui";
-import { advanceToLevelZeroCrmForm, solveLevelZeroPractice } from "./support/level-zero-ui";
 
 const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false, productPainPoints: [], commonObjections: [], averageTicket: 0, decisionCriteria: [] };
 
@@ -66,13 +65,14 @@ describe("level zero review from the arena", () => {
     expect(phaseMock).not.toHaveBeenCalled();
   });
 
-  it("returns to the existing arena after completing the review without submitting a second completion", async () => {
+  it("returns to the existing arena after closing the foundations drawer without completing the level", async () => {
     render(<SimulationWorkspace companyContext={companyContext} initialJourney={journey} initialAttempt={buildAttempt()} />);
+    const input = screen.getByPlaceholderText("Digite a próxima abordagem do SDR");
     await selectSimulationAction("Revisar fundamentos");
-    await screen.findByRole("dialog");
-    await completePractice();
-    fireEvent.click(screen.getByRole("button", { name: "Voltar à arena" }));
+    await screen.findByRole("dialog", { name: "Fundamentos" });
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByPlaceholderText("Digite a próxima abordagem do SDR")).toBe(input);
     expect(completeMock).not.toHaveBeenCalled();
     expect(phaseMock).not.toHaveBeenCalled();
   });
@@ -85,7 +85,7 @@ describe("level zero review from the arena", () => {
     expect(completeMock).not.toHaveBeenCalled();
   });
 
-  it("blocks opening a review while a model response is in flight", async () => {
+  it("allows opening a review while a model response is in flight", async () => {
     vi.stubGlobal("fetch", vi.fn((_url: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => {
       init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
     })));
@@ -94,19 +94,14 @@ describe("level zero review from the arena", () => {
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
     await openSimulationActions();
     const review = screen.getByRole("menuitem", { name: "Revisar fundamentos" });
-    expect(review.getAttribute("aria-disabled")).toBe("true");
+    expect(review.getAttribute("aria-disabled")).not.toBe("true");
     fireEvent.click(review);
-    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
-    expect(screen.queryByRole("dialog")).toBeNull();
+    const drawer = await screen.findByRole("dialog", { name: "Fundamentos" });
+    expect(screen.getByPlaceholderText("Digite a próxima abordagem do SDR")).toHaveProperty("value", "Qual o impacto?");
+    fireEvent.keyDown(drawer, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     fireEvent.click(screen.getByRole("button", { name: "Interromper resposta" }));
     await openSimulationActions();
-    await waitFor(() => expect(screen.getByRole("menuitem", { name: "Revisar fundamentos" }).getAttribute("aria-disabled")).not.toBe("true"));
+    expect(screen.getByRole("menuitem", { name: "Revisar fundamentos" }).getAttribute("aria-disabled")).not.toBe("true");
   });
 });
-
-async function completePractice() {
-  await advanceToLevelZeroCrmForm();
-  fireEvent.click(screen.getByRole("button", { name: "Praticar BANT" }));
-  solveLevelZeroPractice();
-  fireEvent.click(screen.getByRole("button", { name: "Concluir" }));
-}

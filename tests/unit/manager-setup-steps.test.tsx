@@ -14,11 +14,11 @@ it("links each pending step to its task and identifies the first next action", (
   expect(steps.getByRole("link", { name: "Cadastrar vendedores: pendente" }).getAttribute("href")).toBe("/vendedores");
 });
 
-it("advances the accessible next action after context is saved and preserves completion while collapsed", () => {
+it("advances the accessible next action after context is saved and disappears when every step is done", () => {
   const { rerender } = render(<TooltipProvider><SidebarProvider defaultOpen={false}><ManagerSetupSteps setup={{ contextConfigured: true, sellersRegistered: false }} /></SidebarProvider></TooltipProvider>);
   expect(screen.getByRole("link", { name: "Configurar contexto: concluído" }).getAttribute("aria-current")).toBeNull();
   expect(screen.getByRole("link", { name: "Cadastrar vendedores: pendente" }).getAttribute("aria-current")).toBe("step");
   rerender(<TooltipProvider><SidebarProvider defaultOpen={false}><ManagerSetupSteps setup={{ contextConfigured: true, sellersRegistered: true }} /></SidebarProvider></TooltipProvider>);
-  expect(screen.getByRole("link", { name: "Cadastrar vendedores: concluído" }).getAttribute("aria-current")).toBeNull();
-  expect(screen.queryByRole("link", { name: /pendente/ })).toBeNull();
+  expect(screen.queryByRole("navigation", { name: "Primeiros passos" })).toBeNull();
+  expect(screen.queryByRole("link")).toBeNull();
 });

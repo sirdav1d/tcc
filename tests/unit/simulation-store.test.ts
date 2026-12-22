@@ -3,7 +3,7 @@ import { buildSdrActor } from "./support/actors";
 import { buildAttempt, buildTurnResult } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
 import { AiUsageError } from "@/lib/ai/usage-error";
-import { getActiveAttempt, reserveSimulationTurn, startSimulationAttempt, SimulationStateConflict } from "@/lib/supabase/simulation-store";
+import { commitSimulationOpening, getActiveAttempt, prepareSimulationOpening, reserveSimulationTurn, startSimulationAttempt, SimulationStateConflict } from "@/lib/supabase/simulation-store";
 
 const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock("@/lib/supabase/admin-client", () => ({ createAdminSupabaseClient: () => ({ rpc }) }));
@@ -14,6 +14,31 @@ const reserve = () => reserveSimulationTurn(actor, request, "groq/synthetic");
 beforeEach(() => rpc.mockReset());
 
 describe("simulation store contracts", () => {
+  it("prepares a pending opening with the frozen snapshot and maps an existing one to opened", async () => {
+    const context = { scenarioSnapshot: { seed: "frozen" } };
+    rpc.mockResolvedValueOnce({ data: { kind: "pending", attempt, context }, error: null });
+    expect(await prepareSimulationOpening(actor, attempt.id)).toEqual({ kind: "pending", attempt, context });
+    expect(rpc).toHaveBeenCalledWith("prepare_simulation_opening", { p_tenant_id: actor.tenant.id, p_user_id: actor.user.id, p_session_id: attempt.id });
+    rpc.mockResolvedValueOnce({ data: { kind: "opened", attempt }, error: null });
+    expect(await prepareSimulationOpening(actor, attempt.id)).toEqual({ kind: "opened", attempt });
+  });
+  it("commits the opening with persona, scenario and text, and raises a conflict with the attempt", async () => {
+    const input = { sessionId: attempt.id, persona: { attemptSeed: "s" } as never, scenario: { id: "x" } as never, opening: { text: "Oi", model: "template" } };
+    rpc.mockResolvedValueOnce({ data: { kind: "opened", attempt }, error: null });
+    expect(await commitSimulationOpening(actor, input)).toEqual(attempt);
+    expect(rpc).toHaveBeenCalledWith("commit_simulation_opening", expect.objectContaining({ p_session_id: attempt.id, p_persona: input.persona, p_scenario: input.scenario, p_opening: input.opening }));
+    rpc.mockResolvedValueOnce({ data: { code: "state-conflict", attempt }, error: null });
+    await expect(commitSimulationOpening(actor, input)).rejects.toBeInstanceOf(SimulationStateConflict);
+  });
+  it("preserves the server checklist for an active attempt", async () => {
+    const checklist = [{ id: "red-flag:0", label: "Orçamento", state: "pending" }];
+    rpc.mockResolvedValue({ data: buildAttempt({ levelId: 1, checklist } as never), error: null });
+    expect((await getActiveAttempt(actor))?.checklist).toEqual(checklist);
+  });
+  it("accepts a hidden lead role while the attempt is active", async () => {
+    rpc.mockResolvedValue({ data: buildAttempt({ lead: { name: "Carla Dias", role: null, disc: null } }), error: null });
+    expect((await getActiveAttempt(actor))?.lead?.role).toBeNull();
+  });
   it.each([null, attempt])("reads an active attempt or its authoritative absence", async (data) => {
     rpc.mockResolvedValue({ data, error: null });
     expect(await getActiveAttempt(actor)).toEqual(data);

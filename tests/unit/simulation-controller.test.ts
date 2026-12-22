@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSimulationController } from "@/hooks/use-simulation-controller";
-import { buildAttempt } from "./support/attempt";
+import { buildAttempt, buildTurnResult } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
 
 const mocks = vi.hoisted(() => ({ sync: vi.fn(), restart: vi.fn(), crm: vi.fn() }));
@@ -84,5 +84,80 @@ describe("simulation controller recovery", () => {
     await act(async () => { finish(new Response("")); await pending; });
     const terminal = controller(buildAttempt({ status: "completed" }));
     await send(terminal); expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("explicit introduction message", () => {
+  it("sends an explicit message once when it is submitted twice in the same tick", async () => {
+    let finish!: (value: Response) => void;
+    const fetch = vi.fn().mockImplementation(() => new Promise<Response>(resolve => { finish = resolve; }));
+    vi.stubGlobal("fetch", fetch);
+    const result = controller();
+    let first!: Promise<void>, second!: Promise<void>;
+    await act(async () => { first = result.current.submitMessage("Oi, sou David."); second = result.current.submitMessage("Oi, sou David."); await Promise.resolve(); });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await act(async () => { finish(new Response("")); await Promise.all([first, second]); });
+  });
+
+  it("sends the explicit message and neither sends nor loses the typed draft", async () => {
+    const fetch = vi.fn().mockImplementation(async (_url, init) => {
+      const request = JSON.parse(init.body);
+      return new Response(`event: final\ndata: ${JSON.stringify(buildTurnResult(request.requestId, buildAttempt({ stateVersion: 1, messages: [{ id: "u", role: "user", content: request.message }] })))}\n\n`);
+    });
+    vi.stubGlobal("fetch", fetch);
+    const result = controller();
+    act(() => result.current.session.setInput("Rascunho do SDR"));
+    await act(() => result.current.submitMessage("Oi, sou David, da Cernify."));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetch.mock.calls[0][1].body).message).toBe("Oi, sou David, da Cernify.");
+    expect(result.current.session.input).toBe("Rascunho do SDR");
+  });
+});
+
+describe("simulation controller lead opening", () => {
+  const levelOne = (overrides = {}) => buildAttempt({ levelId: 1, ...overrides });
+  const opened = levelOne({ stateVersion: 1, messages: [{ id: `${levelOne().id}:opening`, role: "assistant", content: "Oi, vocês montam PC?" }] });
+  const body = `event: lead\ndata: {"name":"Carla Dias"}\n\nevent: token\ndata: {"text":"Oi, vocês montam PC?"}\n\nevent: opened\ndata: ${JSON.stringify({ attempt: opened })}\n\n`;
+
+  it("requests the opening once for a level 1 attempt without messages and hydrates the opened attempt", async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response(body)); vi.stubGlobal("fetch", fetch);
+    const result = controller(levelOne());
+    await vi.waitFor(() => expect(result.current.session.attempt.stateVersion).toBe(1));
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(fetch.mock.calls[0][0]).toBe("/api/simulations/opening");
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ sessionId: levelOne().id });
+    expect(result.current.session.messages).toEqual(opened.messages);
+    expect(result.current.lead?.name).toBe("Carla Dias");
+    expect(result.current.pending).toBe(false);
+  });
+  it.each([buildAttempt(), opened, levelOne({ status: "completed" })])("does not request an opening otherwise", async (attempt) => {
+    const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
+    controller(attempt); await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it("shows the error and retries the opening on demand", async () => {
+    const fetch = vi.fn().mockRejectedValueOnce(new TypeError("offline")).mockResolvedValueOnce(new Response(body)); vi.stubGlobal("fetch", fetch);
+    const result = controller(levelOne());
+    await vi.waitFor(() => expect(result.current.stream.streamState.status).toBe("interrupted"));
+    await act(() => result.current.openConversation());
+    expect(result.current.session.attempt.stateVersion).toBe(1);
+  });
+  it("requests a new opening once after restarting and drops the previous lead", async () => {
+    const fresh = levelOne({ id: "22222222-2222-4222-8222-222222222222" });
+    mocks.restart.mockResolvedValue({ ok: true, attempt: fresh });
+    mocks.crm.mockResolvedValue({ ok: true });
+    const fetch = vi.fn().mockResolvedValueOnce(new Response(body)).mockImplementation(() => new Promise<Response>(() => undefined)); vi.stubGlobal("fetch", fetch);
+    const result = controller(levelOne());
+    await vi.waitFor(() => expect(result.current.lead?.name).toBe("Carla Dias"));
+    act(() => result.current.session.setFeedback("Feedback da tentativa anterior"));
+    await act(() => result.current.restart());
+    expect(result.current.lead).toBeNull();
+    expect(result.current.session.feedback).not.toContain("tentativa anterior");
+    expect(result.current.session.feedback).toContain("Confirme o perfil do lead");
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ sessionId: fresh.id });
+    expect(result.current.lead).toBeNull();
   });
 });

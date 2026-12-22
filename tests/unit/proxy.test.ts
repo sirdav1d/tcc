@@ -105,10 +105,39 @@ describe("proxy authentication boundary", () => {
     expect(response.cookies.get("sb-session")).toMatchObject({ value: "fresh" });
     expect(response.headers.get("x-supabase-auth")).toBe("refreshed");
   });
+
+  it.each([
+    ["admin", "/auth?next=%2Fvendedores", "/vendedores"],
+    ["sdr", "/auth?next=%2Fdashboard", "/simulador"],
+  ] as const)("sends a signed-in %s from the sign-in page straight to their area", async (role, path, destination) => {
+    configurePublicSupabase({
+      user: { id: "user-1" },
+      role,
+      onGetUser: (options) => options.cookies.setAll([{ name: "sb-session", value: "fresh", options: { httpOnly: true } }], {}),
+    });
+
+    const response = await proxy(buildRequest(path) as never);
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(`https://app.example.com${destination}`);
+    expect(response.cookies.get("sb-session")).toMatchObject({ value: "fresh" });
+  });
+
+  it.each([
+    ["/auth", null],
+    ["/auth/reset-password", "admin"],
+  ] as const)("keeps %s for a session the sign-in page cannot route (role %s)", async (path, role) => {
+    configurePublicSupabase({ user: { id: "user-1" }, role });
+
+    const response = await proxy(buildRequest(path) as never);
+
+    expect(response.status).toBe(200);
+  });
 });
 
 type ClientSetup = {
   user: unknown;
+  role?: string | null;
   onGetUser?: (options: SupabaseClientOptions) => void;
 };
 
@@ -121,7 +150,7 @@ type SupabaseClientOptions = {
   };
 };
 
-function configurePublicSupabase({ user, onGetUser }: ClientSetup) {
+function configurePublicSupabase({ user, role = null, onGetUser }: ClientSetup) {
   mocks.hasSupabasePublicEnv.mockReturnValue(true);
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://project.supabase.co");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "publishable-key");
@@ -132,6 +161,7 @@ function configurePublicSupabase({ user, onGetUser }: ClientSetup) {
         return { data: user ? { claims: { sub: (user as { id: string }).id } } : null, error: null };
       }),
     },
+    from: vi.fn(() => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: role ? { role } : null, error: null }) }) }) })),
   }));
 }
 
@@ -143,6 +173,7 @@ function buildRequest(path: string) {
     nextUrl: {
       pathname: url.pathname,
       search: url.search,
+      searchParams: url.searchParams,
       clone: () => new URL(url),
     },
     cookies: {
@@ -170,6 +201,7 @@ function createResponse(status: number) {
     headers: new Headers(),
     cookies: {
       get: (name: string) => cookies.get(name),
+      getAll: () => [...cookies].map(([name, cookie]) => ({ name, value: cookie.value, ...cookie.options })),
       set: (name: string, value: string, options?: object) => {
         cookies.set(name, { value, options });
       },

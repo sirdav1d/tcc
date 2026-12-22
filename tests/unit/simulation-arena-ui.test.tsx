@@ -1,21 +1,37 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useLevelZeroReview } from "@/hooks/use-level-zero-review";
 import { describe, expect, it, vi } from "vitest";
 import { BossCountdown } from "@/components/simulation/boss-countdown";
 import { SimulationChat } from "@/components/simulation/simulation-chat";
 import { SimulationCrm } from "@/components/simulation/simulation-crm";
+import { FoundationsDrawer } from "@/components/simulation/foundations-drawer";
+import { ConversationSupport } from "@/components/simulation/simulation-active-workspace";
 import { BOSS_TIME_ANNOUNCEMENTS_MS } from "@/constants/game";
 import { LEVELS } from "@/constants/levels";
 import { LEVEL_ZERO_CARD_LABELS } from "@/constants/level-zero";
+import { LEVEL_ONE_DECISION_NOTICES } from "@/constants/pedagogy";
+import { buildLevelOneProgress } from "@/helpers/game/level-one-progress";
+import type { LevelOneDecisionNotice, LevelOneSupport } from "@/types/pedagogy";
 import { buildCrmState } from "./support/simulation";
 
 const BOSS_DURATION_MS = 480_000;
 const lead = { name: "Carolina Ribeiro", role: "Diretora financeira", disc: null };
 
 function chatModel() {
-  return { bossLocked: false, feedback: "Investigue a prioridade", input: "Qual é o impacto?", isBusy: false, isStreaming: false,
-    level: LEVELS[4], phase: "simulation" as const, remainingMs: null as number | null, lead: null as typeof lead | null,
+  return { bossLocked: false, feedback: "Investigue a prioridade", failureCodes: [], input: "Qual é o impacto?", isBusy: false, isStreaming: false,
+    level: LEVELS[4], phase: "simulation" as const, remainingMs: null as number | null, lead: null as typeof lead | null | { name: string; role: string | null; disc: null }, awaitingLead: false,
     messages: [{ id: "lead", role: "assistant" as const, content: "Precisamos de continuidade" }, { id: "sdr", role: "user" as const, content: "Quem aprova?" }],
-    streamState: { status: "idle" as const }, onCancel: vi.fn(), onInputChange: vi.fn(), onSubmit: vi.fn(), onSynchronize: vi.fn(), onRestart: vi.fn(), onReview: vi.fn() };
+    decisionNotice: null as LevelOneDecisionNotice | null, streamState: { status: "idle" as const }, introduction: null, onIntroduce: vi.fn(), onCancel: vi.fn(), onInputChange: vi.fn(), onSubmit: vi.fn(), onSynchronize: vi.fn(), onRestart: vi.fn(), onReview: vi.fn() };
+}
+
+function FoundationsDrawerHarness({ phase = "simulation" as const, isBusy = false }: { phase?: "simulation" | "boss"; isBusy?: boolean }) {
+  const review = useLevelZeroReview();
+  const model = { ...chatModel(), level: LEVELS[1], phase, isBusy, isStreaming: isBusy, onReview: review.open };
+  return <>
+    <ConversationSupport level={LEVELS[1]} phase={phase} support="guided" checklist={[]} vagueFactId={null} onReview={review.open} />
+    <SimulationChat model={model} />
+    <FoundationsDrawer open={review.isOpen} onOpenChange={(open) => { if (!open) review.close(); }} />
+  </>;
 }
 
 describe("simulator conversation surfaces", () => {
@@ -57,14 +73,15 @@ describe("simulator conversation surfaces", () => {
     }
   });
 
-  it.each(["simulation", "boss"] as const)("shows the lead name and role after the introduction (%s)", (phase) => {
+  it.each(["simulation", "boss"] as const)("shows the lead name without a role subtitle after the introduction (%s)", (phase) => {
     const model = { ...chatModel(), phase, remainingMs: phase === "boss" ? BOSS_DURATION_MS : null };
     const { rerender } = render(<SimulationChat model={model} />);
     const conversation = screen.getByLabelText("Conversa simulada");
     expect(conversation.textContent).not.toContain(lead.name);
     rerender(<SimulationChat model={{ ...model, lead }} />);
     expect(conversation.textContent).toContain(lead.name);
-    expect(conversation.textContent).toContain(lead.role);
+    expect(conversation.textContent).not.toContain(lead.role);
+    expect(conversation.textContent).not.toContain("via WhatsApp");
   });
 
   it("keeps the lead DiSC profile out of the conversation", () => {
@@ -92,7 +109,7 @@ describe("simulator conversation surfaces", () => {
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(screen.getByLabelText("Mensagem ao lead")).toHaveProperty("value", model.input);
     expect(screen.queryByLabelText("Lead respondendo")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Sincronizar tentativa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar conversa" }));
     expect(model.onSynchronize).toHaveBeenCalledTimes(1);
   });
 
@@ -111,5 +128,140 @@ describe("simulator conversation surfaces", () => {
     fireEvent.change(pain, { target: { value: "Impacto confirmado" } });
     fireEvent.blur(pain);
     expect(model.onFieldChange).toHaveBeenCalledWith("pain", "Impacto confirmado");
+  });
+});
+
+describe("level one criteria map", () => {
+  const checklist = [
+    { id: "segment", label: "Segmento", state: "verified-ok" as const },
+    { id: "size", label: "Porte mínimo", state: "verified-blocking" as const },
+    { id: "red-flag:0", label: "Prazo de entrega", state: "pending" as const },
+  ];
+
+  it("shows current step and an accessible state for each level-one criterion", () => {
+    const map = checklist.map((item) => item.id === "size" ? { ...item, state: "verified-ok" as const } : item);
+    render(<ConversationSupport level={LEVELS[1]} phase="simulation" support="guided" checklist={map} vagueFactId="red-flag:0" onReview={vi.fn()} />);
+    expect(screen.getByRole("region", { name: "Apoio à conversa" }).textContent).toContain("Descubra até quando o lead precisa receber.");
+    expect(screen.getByText("Segmento").parentElement?.textContent).toContain("Atende");
+    expect(screen.getByText("Porte mínimo").parentElement?.textContent).toContain("Atende");
+    expect(screen.getByText("Prazo de entrega").parentElement?.textContent).toContain("Pendente");
+  });
+
+  it("shows the decision instruction when all applicable criteria are verified", () => {
+    const verified = checklist.map((item) => ({ ...item, state: "verified-ok" as const }));
+    render(<ConversationSupport level={LEVELS[1]} phase="simulation" support="guided" checklist={verified} vagueFactId={null} onReview={vi.fn()} />);
+    expect(screen.getByText("Agora decida: avançar ou desqualificar?")).toBeTruthy();
+  });
+
+  it("preserves the warmup list for other levels and keeps the boss alert below the map", () => {
+    const { rerender } = render(<ConversationSupport level={LEVELS[2]} phase="simulation" support="guided" checklist={[]} vagueFactId={null} onReview={vi.fn()} />);
+    expect(screen.getByText(LEVELS[2].warmup[0])).toBeTruthy();
+    expect(screen.queryByText("Critérios do ICP")).toBeNull();
+    rerender(<ConversationSupport level={LEVELS[1]} phase="boss" support="independent" checklist={checklist} vagueFactId={null} onReview={vi.fn()} />);
+    const map = screen.getByRole("list", { name: "Critérios do ICP" });
+    const timerAlert = screen.getByText("O relógio pausa enquanto o lead responde.");
+    expect(map.compareDocumentPosition(timerAlert) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("keeps the challenge alert of other levels unchanged when the help starts", () => {
+    const panel = (support: LevelOneSupport) => <ConversationSupport level={LEVELS[2]} phase="boss" support={support} checklist={[]} vagueFactId={null} onReview={vi.fn()} />;
+    const { rerender } = render(panel("independent"));
+    const live = screen.getByRole("region", { name: "Apoio à conversa" }).querySelector('[aria-live="polite"]')!;
+    const before = live.textContent;
+    rerender(panel("assisted"));
+    expect(live.textContent).toBe(before);
+  });
+
+  it("suggests a question in the challenge only when the help starts, and announces it", () => {
+    const answered = checklist.map((item) => item.state === "pending" ? item : { ...item, state: "answered" as const, answer: "É para a empresa." });
+    const example = buildLevelOneProgress(answered, null, "assisted").currentStep!.example;
+    const panel = (support: LevelOneSupport) => <ConversationSupport level={LEVELS[1]} phase="boss" support={support} checklist={answered} vagueFactId={null} onReview={vi.fn()} />;
+    const { rerender } = render(panel("independent"));
+    const region = screen.getByRole("region", { name: "Apoio à conversa" });
+    const live = region.querySelector('[aria-live="polite"]')!;
+    const before = live.textContent;
+    expect(region.textContent).not.toContain(example);
+    rerender(panel("assisted"));
+    expect(region.textContent).toContain(example);
+    expect(live.textContent).not.toBe(before);
+    expect(screen.getAllByTitle("É para a empresa.").length).toBeGreaterThan(0);
+    expect(region.textContent).not.toContain("Não atende");
+  });
+});
+
+describe("level 1 inbound conversation", () => {
+  const levelOne = () => ({ ...chatModel(), level: LEVELS[1], awaitingLead: false, lead });
+
+  it.each(["simulation", "boss"] as const)("names the lead without revealing the role (%s)", (phase) => {
+    render(<SimulationChat model={{ ...levelOne(), phase, remainingMs: phase === "boss" ? BOSS_DURATION_MS : null, lead: { ...lead, role: null } }} />);
+    const conversation = screen.getByLabelText("Conversa simulada");
+    expect(conversation.textContent).toContain(lead.name);
+    expect(conversation.textContent).not.toContain(lead.role);
+  });
+
+  it("keeps the composer disabled until the lead's opening arrives", () => {
+    const model = { ...levelOne(), awaitingLead: true, messages: [{ id: "streaming", role: "assistant" as const, content: "" }], isBusy: true, isStreaming: true, streamState: { status: "streaming" as const, message: "" } };
+    const { rerender } = render(<SimulationChat model={model} />);
+    expect(screen.getByLabelText("Mensagem ao lead")).toHaveProperty("disabled", true);
+    expect(screen.getByLabelText("Lead respondendo")).toBeTruthy();
+    rerender(<SimulationChat model={{ ...levelOne(), messages: [{ id: "o", role: "assistant", content: "Oi" }] }} />);
+    expect(screen.getByLabelText("Mensagem ao lead")).toHaveProperty("disabled", false);
+  });
+
+  it("labels the lead's messages with the lead's name", () => {
+    render(<SimulationChat model={levelOne()} />);
+    expect(screen.getByRole("log", { name: "Conversa com o lead" }).textContent).toContain(lead.name);
+  });
+
+  it("shows the boss title and lead name together in the header", () => {
+    const model = { ...levelOne(), phase: "boss" as const, remainingMs: BOSS_DURATION_MS };
+    render(<SimulationChat model={model} />);
+    const conversation = screen.getByLabelText("Conversa simulada");
+    expect(conversation.textContent).toContain(LEVELS[1].boss!.title);
+    expect(conversation.textContent).toContain(lead.name);
+    expect(conversation.textContent).not.toContain("via WhatsApp");
+  });
+
+  it("replaces N1 training feedback with one compact violation alert and keeps stream errors", () => {
+    const model = { ...levelOne(), feedback: "detalhe contextual do servidor", failureCodes: ["violated:fit-decision"] };
+    const { rerender } = render(<SimulationChat model={model} />);
+    expect(screen.queryByText("Feedback do treino")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Feedback do treino" })).toBeNull();
+    expect(screen.queryByText(model.feedback)).toBeNull();
+    rerender(<SimulationChat model={{ ...model, decisionNotice: "incomplete" }} />);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+    expect(screen.getByRole("alert").textContent).toBe(LEVEL_ONE_DECISION_NOTICES.incomplete);
+    rerender(<SimulationChat model={{ ...model, failureCodes: [], streamState: { status: "error" as const, message: "Falha de conexão" } }} />);
+    expect(screen.getByRole("alert").textContent).toContain("Falha de conexão");
+    expect(screen.getByRole("button", { name: "Atualizar conversa" })).toBeTruthy();
+  });
+
+  it("opens the foundations drawer from the panel and restores focus after Escape", async () => {
+    render(<FoundationsDrawerHarness />);
+    const trigger = screen.getByRole("button", { name: "Revisar fundamentos" });
+    fireEvent.click(trigger);
+    const drawer = await screen.findByRole("dialog", { name: "Fundamentos" });
+    expect(drawer.textContent).toContain("DiSC");
+    expect(drawer.textContent).toContain("BANT");
+    expect(drawer.textContent).toContain("CRM");
+    for (const { term } of LEVELS[1].briefing!.concepts!) expect(drawer.textContent).toContain(term);
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Fundamentos" })).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+  });
+
+  it("opens from the chat menu during the boss reply without changing the draft", async () => {
+    render(<FoundationsDrawerHarness phase="boss" isBusy />);
+    const menuTrigger = screen.getByRole("button", { name: "Ações da conversa" });
+    fireEvent.pointerDown(menuTrigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
+    const menuItem = await screen.findByRole("menuitem", { name: "Revisar fundamentos" });
+    expect(menuItem.getAttribute("aria-disabled")).not.toBe("true");
+    fireEvent.click(menuItem);
+    await screen.findByRole("dialog", { name: "Fundamentos" });
+    expect(screen.getByLabelText("Mensagem ao lead")).toHaveProperty("value", "Qual é o impacto?");
+    fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Fundamentos" })).toBeNull());
+    expect(screen.getByLabelText("Mensagem ao lead")).toHaveProperty("value", "Qual é o impacto?");
+    await waitFor(() => expect(document.activeElement).toBe(menuTrigger));
   });
 });

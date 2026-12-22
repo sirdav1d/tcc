@@ -3,6 +3,7 @@
 import { useId } from "react";
 import { ArrowLeft, ArrowRight, Check, CircleAlert } from "lucide-react";
 import { TrainingIllustration } from "@/components/brand/training-illustration";
+import { QuestionProgress } from "@/components/simulation/question-progress";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -13,7 +14,7 @@ export function FoundationPractice({ progress }: { progress: LevelZeroProgress }
   const id = useId();
   const { practice } = progress;
   return <div className="flex flex-1 flex-col gap-6">
-    <FoundationQuestionProgress progress={progress} />
+    <QuestionProgress unit="Questão" label="Progresso das questões" current={practice.index} items={progress.questions.map((question) => ({ id: question.id, resolved: Boolean(practice.checked[question.id]) && practice.answers[question.id] === question.answer }))} />
     <div className="grid flex-1 items-center gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-12">
       <div className="flex min-w-0 flex-col gap-6">
         <h2 className="font-heading text-2xl leading-snug font-semibold text-balance" id={`${id}-question`} tabIndex={-1}>{practice.question.prompt}</h2>
@@ -33,19 +34,6 @@ export function FoundationPractice({ progress }: { progress: LevelZeroProgress }
         <TrainingIllustration kind="foundationsPractice" className="h-[clamp(240px,36svh,380px)] w-full max-w-100 object-contain" sizes="(min-width: 1024px) 32vw, 0px" />
       </div>
     </div>
-  </div>;
-}
-
-function FoundationQuestionProgress({ progress }: { progress: LevelZeroProgress }) {
-  return <div className="flex flex-wrap items-center justify-between gap-4">
-    <p aria-live="polite" className="text-xs text-muted-foreground">Questão {progress.practice.index + 1} de {progress.questions.length}</p>
-    <ol aria-label="Progresso das questões" className="flex gap-2">{progress.questions.map((question, index) => {
-      const current = index === progress.practice.index;
-      const resolved = progress.practice.checked[question.id] && progress.practice.answers[question.id] === question.answer;
-      return <li key={question.id} aria-current={current ? "step" : undefined} className={`flex size-7 items-center justify-center rounded-full border text-xs ${current ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground"}`}>
-        <span aria-hidden="true">{index + 1}</span><span className="sr-only">Questão {index + 1}: {current ? "atual" : resolved ? "concluída" : "pendente"}</span>
-      </li>;
-    })}</ol>
   </div>;
 }
 

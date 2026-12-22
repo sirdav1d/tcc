@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoTenantConfig } from "@/constants/demo";
 import { buildJourney } from "./support/simulation";
-import { parseSseBlock } from "@/helpers/sse";
 import { buildSdrActor } from "./support/actors";
 import { createSimulationMessageRequest } from "./support/requests";
+import { readSseEvents } from "./support/sse";
 
 const sessionId = "11111111-1111-4111-8111-111111111111";
 
@@ -208,15 +208,6 @@ function mockSimulationMessageRoute({
   vi.doMock("next/server", async (importOriginal) => ({ ...await importOriginal<typeof import("next/server")>(), after }));
 
   return { requireRouteActor, authRouteErrorResponse, prepareSimulationTurn, runSimulationTurn, after };
-}
-
-async function readSseEvents(response: Response) {
-  const body = await response.text();
-  return body
-    .trim()
-    .split("\n\n")
-    .map(parseSseBlock)
-    .filter((event) => event !== null);
 }
 
 async function postValidSimulationMessage() {

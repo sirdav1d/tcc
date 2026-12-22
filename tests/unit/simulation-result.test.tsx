@@ -2,10 +2,11 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { SimulationResult } from "@/components/simulation/simulation-result";
 import { ANALYTICS_GAP_LABELS } from "@/constants/analytics";
-import { LEVEL_ZERO_CARD_LABELS } from "@/constants/level-zero";
+import { LEVEL_ZERO_CARD_LABELS, LEVEL_ZERO_FLASHCARDS } from "@/constants/level-zero";
 import { PEDAGOGY_RUBRICS } from "@/constants/pedagogy";
 import { buildAttempt } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
+import type { AttemptView } from "@/types/simulation";
 
 function resultProps() {
   return {
@@ -70,7 +71,7 @@ describe("simulation result", () => {
     render(<SimulationResult {...resultProps()} attempt={buildAttempt({ status: "completed" })} journey={buildJourney({ recoveryWinsNeeded: 1, consecutiveSimulationWins: 1 })} />);
     const progress = screen.getByRole("progressbar", { name: "Recuperação do desafio" });
     expect(progress.getAttribute("aria-valuenow")).toBe("50");
-    expect(progress.getAttribute("aria-valuetext")).toBe("1 de 2 vitórias consecutivas");
+    expect(progress.getAttribute("aria-valuetext")).toBe("1 de 2 vitórias seguidas");
   });
 
   it("offers foundations review on track completion and returns its focus origin", () => {
@@ -145,5 +146,49 @@ describe("simulation result", () => {
     expect(screen.getByRole("progressbar", { name: "Recuperação do desafio" }).getAttribute("aria-valuenow")).toBe("0");
     fireEvent.click(screen.getByRole("button", { name: "Voltar à simulação" }));
     expect(props.onContinue).toHaveBeenCalledOnce();
+  });
+
+  it("exposes the practice progress and offers the next simulation", () => {
+    const props = resultProps();
+    render(<SimulationResult {...props} attempt={buildAttempt({ levelId: 1, status: "completed" })} journey={buildJourney({ currentLevel: 1, phase: "simulation", consecutiveSimulationWins: 2 })} />);
+    expect(screen.getByRole("progressbar", { name: "Simulações para liberar o desafio" }).getAttribute("aria-valuenow")).toBe("50");
+    fireEvent.click(screen.getByRole("button", { name: "Próxima simulação" }));
+    expect(props.onContinue).toHaveBeenCalledOnce();
+  });
+});
+
+describe("level one review", () => {
+  const checklist = [{ id: "segment", label: "Segmento", state: "verified-ok" as const, answer: "É para a empresa." },
+    { id: "red-flag:0", label: "Orçamento abaixo de R$ 800", state: "verified-blocking" as const, answer: "Uns R$ 500." }];
+  it("lists each criterion with the lead's words and the player's slips", () => {
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 1, status: "completed", checklist, decisionNotices: { incomplete: 2, mismatch: 0 } })} />);
+    const review = screen.getByRole("list", { name: "O que o lead respondeu" });
+    expect(within(review).getAllByRole("listitem")).toHaveLength(2);
+    for (const { answer } of checklist) expect(review.textContent).toContain(answer);
+    expect(within(screen.getByRole("list", { name: "Pontos de atenção" })).getAllByRole("listitem")).toHaveLength(1);
+  });
+  it("treats what was left open as unnecessary only after a blocking answer decided the conversation", () => {
+    const open = { id: "red-flag:1", label: "Entrega em menos de 48 horas", state: "pending" as const };
+    const openState = (attempt: Partial<AttemptView>) => {
+      const { unmount } = render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 1, checklist: [...checklist, open], ...attempt })} />);
+      const text = screen.getByText(open.label).parentElement!.textContent;
+      unmount();
+      return text;
+    };
+    expect(openState({ status: "completed" })).not.toBe(openState({ phase: "boss", status: "game_over", terminationReason: "time_expired" }));
+  });
+  it("still works for attempts without quotes or notices", () => {
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 1, status: "completed", checklist: [{ id: "segment", label: "Segmento", state: "verified-ok" }] })} />);
+    expect(screen.getByRole("list", { name: "O que o lead respondeu" })).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Pontos de atenção" })).toBeNull();
+  });
+  it("explains a timed-out challenge even though the hidden feedback is empty", () => {
+    render(<SimulationResult {...resultProps()} feedback="" attempt={buildAttempt({ levelId: 1, phase: "boss", status: "game_over", terminationReason: "time_expired", checklist })} />);
+    expect(screen.queryByText("Feedback indisponível")).toBeNull();
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
+  });
+  it("adds the conversation tip of the lead's DiSC profile", () => {
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ status: "completed", lead: { name: "Aline", role: "Gerente", disc: "C" } })} />);
+    expect(screen.getByText(LEVEL_ZERO_FLASHCARDS.find(({ id }) => id === "disc-c")!.answer)).toBeTruthy();
   });
 });

@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { SIMULATION_STREAM_FAILURE_MESSAGE } from "@/constants/simulation";
 import { parseSseBlock, splitSseEventBlocks } from "@/helpers/sse";
 import { aiUsageErrorPayloadSchema } from "@/lib/validation/ai-usage";
 import type { AiUsageErrorPayload } from "@/types/ai-usage";
-import { simulationTurnResultSchema, simulationTurnRejectionSchema } from "@/lib/validation/simulation";
+import { z } from "zod";
+import { attemptViewSchema, simulationTurnResultSchema, simulationTurnRejectionSchema } from "@/lib/validation/simulation";
 import type { TurnResult, AttemptView } from "@/types/simulation";
 import type { StreamState } from "@/types/simulation-ui";
 
@@ -13,6 +15,8 @@ type StreamTerminal = "final" | "error" | null;
 type SimulationStreamHandlers = {
   onError: (message: string, status: Extract<StreamState["status"], "error" | "interrupted">, aiUsage?: AiUsageErrorPayload) => void;
   onFinal: (payload: TurnResult) => void;
+  onLead?: (name: string) => void;
+  onOpened?: (attempt: AttemptView) => void;
   onConflict?: (attempt: AttemptView | null) => void;
   onReplace: (text: string) => void;
   onToken: (text: string) => void;
@@ -42,7 +46,7 @@ export function useSimulationStream(
     try {
       parsed = parseSseBlock(raw);
     } catch {
-      failStream("Evento SSE inválido recebido da simulação.");
+      failStream(SIMULATION_STREAM_FAILURE_MESSAGE);
       return "error";
     }
 
@@ -59,6 +63,12 @@ export function useSimulationStream(
       return null;
     }
 
+    if (parsed.event === "lead") {
+      if (typeof data.name === "string") handlers.onLead?.(data.name);
+      return null;
+    }
+
+    if (parsed.event === "opened") return openStream(data);
     if (parsed.event === "final") return finishStream(data);
     if (parsed.event === "error") return rejectStream(data);
 
@@ -68,8 +78,16 @@ export function useSimulationStream(
 
   function finishStream(data: Record<string, unknown>): StreamTerminal {
     const final = simulationTurnResultSchema.safeParse(data);
-    if (!final.success) { failStream("Resposta final inválida."); return "error"; }
+    if (!final.success) { failStream(SIMULATION_STREAM_FAILURE_MESSAGE); return "error"; }
     handlers.onFinal(final.data as TurnResult);
+    setStreamState({ status: "idle" });
+    return "final";
+  }
+
+  function openStream(data: Record<string, unknown>): StreamTerminal {
+    const opened = z.object({ attempt: attemptViewSchema }).safeParse(data);
+    if (!opened.success) { failStream(SIMULATION_STREAM_FAILURE_MESSAGE); return "error"; }
+    handlers.onOpened?.(opened.data.attempt as AttemptView);
     setStreamState({ status: "idle" });
     return "final";
   }
@@ -79,7 +97,7 @@ export function useSimulationStream(
     if (rejection.success) handlers.onConflict?.(rejection.data.attempt as AttemptView | null);
     const aiUsage = aiUsageErrorPayloadSchema.safeParse(data.aiUsage);
     failStream(
-      typeof data.error === "string" ? data.error : "Falha ao persistir consumo da simulação.",
+      typeof data.error === "string" ? data.error : SIMULATION_STREAM_FAILURE_MESSAGE,
       "error", aiUsage.success ? aiUsage.data : undefined
     );
     return "error";
@@ -87,7 +105,7 @@ export function useSimulationStream(
 
   async function readResponse(response: Response) {
     if (!response.body) {
-      failStream("Falha ao abrir streaming SSE.");
+      failStream(SIMULATION_STREAM_FAILURE_MESSAGE);
       return "error" as const;
     }
 
@@ -126,7 +144,7 @@ export function useSimulationStream(
     const controller = streamControllerRef.current;
     streamControllerRef.current = null;
     controller?.abort();
-    if (controller) failStream("Resposta interrompida pelo usuário.", "interrupted");
+    if (controller) failStream("Você interrompeu a resposta do lead. Atualize a conversa para continuar.", "interrupted");
   }
 
   function clearController(controller: AbortController) {

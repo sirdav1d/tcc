@@ -65,13 +65,16 @@ it("preserves active conversation and CRM drafts when returning through the brea
   expect(phase).not.toHaveBeenCalled();
 });
 
-it("identifies foundations during review and restores the active level after closing it", async () => {
+it("keeps the active level in the breadcrumb while foundations overlay the conversation", async () => {
   renderSimulator(4, true);
   fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: A Oportunidade" }));
+  const breadcrumbElement = screen.getByRole("navigation", { name: "breadcrumb" });
   await selectSimulationAction("Revisar fundamentos");
+  await screen.findByRole("dialog", { name: "Fundamentos" });
+  expect(breadcrumbElement.textContent).toContain("Nível 4");
+  fireEvent.keyDown(screen.getByRole("dialog", { name: "Fundamentos" }), { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Fundamentos" })).toBeNull());
   const breadcrumb = within(screen.getByRole("navigation", { name: "breadcrumb" }));
-  await waitFor(() => expect(breadcrumb.getByRole("link", { current: "page" }).textContent).toBe("Nível 0"));
-  fireEvent.click(await screen.findByRole("button", { name: "Sair da revisão" }));
   await waitFor(() => expect(breadcrumb.getByRole("link", { current: "page" }).textContent).toBe("Nível 4"));
   expect(screen.getByLabelText("Mensagem ao lead")).toBeTruthy();
 });

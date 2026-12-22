@@ -124,6 +124,12 @@ nasce deles, a IA classifica a mensagem do SDR e o lead só revela fatos
 liberados; sem IA ao vivo o nível não roda. Tenants criados ou semeados antes
 dessa mudança não têm critérios: o gestor deve completá-los antes do início.
 
+Quatro vitórias em simulações liberam o desafio do Nível 1; nos demais níveis,
+uma basta. A cada quatro simulações, dois leads atendem ao ICP e dois não, em
+ordem sorteada. As simulações mostram o próximo passo e exemplos de pergunta; no
+desafio, essa ajuda só começa na metade do tempo. Durante o desafio, a resposta
+do servidor não informa qual critério reprova o lead.
+
 ## Supabase
 
 O schema de instalação limpa está consolidado na baseline, seguida por
@@ -138,6 +144,7 @@ supabase/migrations/20261015041546_remove_tam_module.sql
 supabase/migrations/20261015050722_preserve_simulation_attempts.sql
 supabase/migrations/20261015052524_reconcile_academic_exports_without_tam.sql
 supabase/migrations/20261025180000_icp_criteria_level_one.sql
+supabase/migrations/20261221120000_level_one_checklist_answers.sql
 ```
 
 A baseline cria dois enums e nove tabelas da aplicação, além de índices,
@@ -166,6 +173,21 @@ trigger de snapshot. Contextos salvos antes dela não têm critérios e o
 Nível 1 fica bloqueado (aviso na interface e trigger no banco) até o gestor
 revisar o contexto no chat.
 
+A migration de abertura pelo lead do Nível 1
+(`20261101233406_level_one_lead_opening.sql`) faz a tentativa do Nível 1
+começar com o relógio pausado e adiciona `prepare_simulation_opening` e
+`commit_simulation_opening`. A reserva de turno é recusada até a abertura
+existir, e a visão da tentativa mostra a abertura primeiro e oculta o papel do
+lead enquanto a tentativa do Nível 1 está ativa. Aplique-a na mesma janela do
+deploy do app: até os dois estarem no ar o Nível 1 não avança, e abas abertas
+precisam ser recarregadas.
+
+A migration `20261219200804_academic_export_level_one_opening.sql` associa o
+consumo de IA à sessão v2 somente enquanto uma abertura do lead do Nível 1
+estiver pendente. O snapshot acadêmico inclui o texto dessa abertura e mantém
+o uso e custo de IA relacionado à tentativa; mensagens posteriores e texto
+livre do CRM continuam fora da exportação.
+
 As migrations de setembro posteriores a essa lista acrescentam ownership
 composto, tentativas/turnos v2, CRM versionado, transições de jornada, relógio
 passivo, aquecimento determinístico, analytics e snapshots acadêmicos. A ordem
@@ -182,12 +204,13 @@ flashcards e correção são determinísticos. Briefing e warmup N1–N5 não us
 nem pontuação. Cada tentativa sorteia um novo lead e não há mecânica de
 paciência. Todo boss tem limite de 8 minutos de tempo ativo, contado no servidor
 inclusive com a aba fechada; a espera por um turno reservado/incerto pausa o
-relógio.
+relógio, e o relógio do Nível 1 permanece pausado até a abertura do lead ser
+confirmada.
 
 RLS permanece habilitado e forçado em todas as tabelas públicas. Clientes
 autenticados leem suas evidências, mas não recebem escrita direta nas tabelas de
 domínio. A interface usa Server Actions que validam ator, tenant e papel; a
-exceção HTTP para mutações da arena é o SSE de `/api/simulations/message`. As mutações
+exceção HTTP para mutações da arena são os SSEs de `/api/simulations/message` e `/api/simulations/opening`. As mutações
 de configuração, Nível 0, CRM e resultado de simulação usam RPCs atômicas
 `SECURITY INVOKER`, restritas ao `service_role`. Esse cliente administrativo é
 `server-only` e é criado somente depois da autorização no servidor.

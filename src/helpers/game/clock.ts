@@ -1,4 +1,4 @@
-import { MAX_SIMULATION_CLOCK_SNAPSHOT_AGE_MS } from "@/constants/game";
+import { BOSS_HELP_REMAINING_RATIO, MAX_SIMULATION_CLOCK_SNAPSHOT_AGE_MS } from "@/constants/game";
 
 export function calculateInitialSnapshotAge(
   serverNow: string,
@@ -10,6 +10,10 @@ export function calculateInitialSnapshotAge(
     MAX_SIMULATION_CLOCK_SNAPSHOT_AGE_MS,
     Math.max(0, clientNow - serverTimestamp)
   );
+}
+
+export function bossHelpStarted(remainingMs: number, limitMs: number): boolean {
+  return remainingMs <= limitMs * BOSS_HELP_REMAINING_RATIO;
 }
 
 export function calculateRemainingMs(limitMs: number, activeElapsedMs: number): number {

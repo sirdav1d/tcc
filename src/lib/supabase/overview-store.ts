@@ -7,6 +7,8 @@ import {
   OVERVIEW_SESSION_BATCH_SIZE,
 } from "@/constants/overview";
 import { PEDAGOGY_RULE_VERSION } from "@/constants/pedagogy";
+import { calendarDate } from "@/helpers/analytics/calendar";
+import { parseAnalyticsDateRange } from "@/helpers/analytics/filters";
 import { buildOverview } from "@/helpers/analytics/overview";
 import { createDemoOverview } from "@/helpers/analytics/overview-demo";
 import type { CurrentActor } from "@/types/auth";
@@ -23,6 +25,26 @@ export async function getOverviewForActor(
 ) {
   assertActorRole(actor, "admin");
   if (actor.demoMode) return createDemoOverview(range);
+  const { sellers, sessions, assessments } = await readOverviewSources(actor, range);
+  return buildOverview(sellers, sessions, range, assessments);
+}
+
+// One read of the whole history serves both snapshots, because each one only counts the sessions inside its range.
+export async function getOverviewWithHistoryForActor(
+  actor: CurrentActor,
+  range: AnalyticsDateRange,
+) {
+  assertActorRole(actor, "admin");
+  const allTime = parseAnalyticsDateRange({ to: calendarDate(new Date()) });
+  if (actor.demoMode) return { period: createDemoOverview(range), history: createDemoOverview(allTime) };
+  const { sellers, sessions, assessments } = await readOverviewSources(actor, allTime);
+  return {
+    period: buildOverview(sellers, sessions, range, assessments),
+    history: buildOverview(sellers, sessions, allTime, assessments),
+  };
+}
+
+async function readOverviewSources(actor: CurrentActor, range: AnalyticsDateRange) {
   const client = await createServerSupabaseClient();
   const sellersRead = readPages<Omit<OverviewSellerSource, "user_journey">>(
     (from, to) =>
@@ -69,15 +91,14 @@ export async function getOverviewForActor(
     teamSessionsRead.then((sessions) => readAssessments(actor, sessions)),
   ]);
   const byUser = Map.groupBy(journeys, (journey) => journey.user_id);
-  return buildOverview(
-    sellers.map((seller) => ({
+  return {
+    sellers: sellers.map((seller) => ({
       ...seller,
       user_journey: byUser.get(seller.id) ?? [],
     })),
-    teamSessions,
-    range,
+    sessions: teamSessions,
     assessments,
-  );
+  };
 }
 
 // The avatar a seller picks on their profile lives in the auth account; an unreadable account keeps the initials.

@@ -32,12 +32,13 @@ function evaluateIcpLevel(input: IcpLevelInput, replay: boolean): LevelEvidenceR
   const missing = result.requiredCriteria.map(prefix).filter((id) => !seen.has(id));
   const additions = replay ? [] : [...observed, ...missing.map((id) => evidenceFor(input, id, "missing", [])),
     ...result.violations.map((id) => evidenceFor(input, id, "violated", []))];
-  return buildResult(input, { evidence: [...input.previousEvidence, ...additions], additions, missing, violations: result.violations, reply: "" });
+  return buildResult(input, { evidence: [...input.previousEvidence, ...additions], additions, missing, violations: result.violations,
+    reply: "", revealedFactIds: result.requestedFactIds });
 }
-function buildResult(input: LevelEvidenceInput, parts: { evidence: AssessmentEvidence[]; additions: AssessmentEvidence[]; missing: string[]; violations: string[]; reply: string }): LevelEvidenceResult {
-  const { evidence, additions, missing, violations, reply } = parts;
+function buildResult(input: LevelEvidenceInput, parts: { evidence: AssessmentEvidence[]; additions: AssessmentEvidence[]; missing: string[]; violations: string[]; reply: string; revealedFactIds?: string[] }): LevelEvidenceResult {
+  const { evidence, additions, missing, violations, reply, revealedFactIds = [] } = parts;
   return { evidence, failureCodes: [...missing.map((id) => `missing:${id}`), ...violations.map((id) => `violated:${id}`)],
-    revealedFactIds: [...new Set([...input.scenario.publicFactIds, ...evidence.filter(isObserved).flatMap((item) => item.factIds)])],
+    revealedFactIds: [...new Set([...input.scenario.publicFactIds, ...evidence.filter(isObserved).flatMap((item) => item.factIds), ...revealedFactIds])],
     claims: assessCrmIdentity({ ...input, previousEvidence: evidence }),
     newObserved: additions.filter(isObserved).length,
     completed: input.levelId > 0 && missing.length === 0 && violations.length === 0, reply };

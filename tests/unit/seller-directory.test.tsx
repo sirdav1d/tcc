@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn(), remove: vi.f
 vi.mock("@/actions/sellers", () => ({ createSellerAction: mocks.create, updateSellerAction: mocks.update, removeSellerAction: mocks.remove }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
 const range = parseAnalyticsDateRange({}, new Date("2026-10-22T12:00:00Z"));
-const seller: Seller = { id: "00000000-0000-4000-8000-000000000001", name: "Ana Martins", email: "ana@example.test", currentLevel: 2, attempts: 4, averageMessages: 6, averageActiveMs: 90000, winRate: 50, lastTrainingAt: null };
+const seller: Seller = { id: "00000000-0000-4000-8000-000000000001", name: "Ana Martins", email: "ana@example.test", currentLevel: 2, attempts: 4, averageMessages: 6, averageActiveMs: 90000, winRate: 50, lastTrainingAt: null, overall: null };
 
 beforeEach(() => { vi.clearAllMocks(); vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} }); });
 
@@ -27,6 +27,18 @@ it.each([0, 4])("shows the appropriate performance state for %s training attempt
     expect(dialog.getByText("6", { selector: "dd" })).toBeTruthy();
   }
   expect(dialog.getByRole("button", { name: "Editar vendedor" })).toBeTruthy();
+});
+
+it.each([
+  ["with training in the period", 4, { score: 82, band: "consistent" as const }, "82"],
+  ["without training in the period", 0, { score: 45, band: "developing" as const }, "45"],
+  ["below the minimum sample", 4, null, null],
+])("shows the overall of the whole history %s", async (_, attempts, overall, score) => {
+  render(<SellerDirectory sellers={[{ ...seller, attempts, overall }]} range={range} />);
+  fireEvent.keyDown(screen.getByRole("button", { name: "Ações de Ana Martins" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Ver vendedor" }));
+  const section = within(within(await screen.findByRole("dialog")).getByRole("region", { name: "Overall" }));
+  expect(section.queryByRole("meter")?.getAttribute("aria-valuenow") ?? null).toBe(score);
 });
 
 it("opens creation from an empty directory and keeps the submitted data when registration fails", async () => {

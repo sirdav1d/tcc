@@ -52,6 +52,7 @@ function mapSessionRow(row: SessionSourceRow) {
     activeElapsedMs: row.active_elapsed_ms,
     attemptSeed: row.attempt_seed,
     personaContext: row.persona_context,
+    ...(row.lead_opening !== undefined ? { leadOpening: row.lead_opening } : {}),
     completedAt: row.completed_at,
     startedAt: row.started_at,
   };

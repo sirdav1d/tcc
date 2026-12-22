@@ -1,6 +1,7 @@
 import type { OverviewSeller } from "@/types/overview";
 
-export type Seller = OverviewSeller & { email: string };
+// `overall` is the score over the whole training history, whatever period is selected.
+export type Seller = OverviewSeller & { email: string; overall: SellerScore | null };
 export type SellerInput = { fullName: string; email: string };
 export type SellerUpdateInput = { id: string; fullName: string };
 export type SellerSort = "active" | "recent" | "name";

@@ -21,6 +21,22 @@ export const LEVEL_ZERO_CARD_LABELS: Record<string, { letter: string; title: str
   timing: { letter: "T", title: "Prazo", subtitle: "Timing", illustration: "/illustrations/bant/prazo.webp" },
 };
 
+export const LEVEL_ZERO_FOUNDATIONS_SUMMARY = {
+  disc: [
+    { profile: "D", title: "Dominância", summary: "Prefere objetividade e foco em resultados." },
+    { profile: "I", title: "Influência", summary: "Valoriza diálogo, entusiasmo e troca de ideias." },
+    { profile: "S", title: "Estabilidade", summary: "Prefere calma, confiança e mudanças explicadas." },
+    { profile: "C", title: "Conformidade", summary: "Valoriza dados, clareza e decisões fundamentadas." },
+  ],
+  bant: [
+    { letter: "B", title: "Orçamento", summary: "Quanto pode investir e como o valor será definido." },
+    { letter: "A", title: "Autoridade", summary: "Quem participa da escolha e aprova a compra." },
+    { letter: "N", title: "Necessidade", summary: "Qual problema precisa ser resolvido e seu impacto." },
+    { letter: "T", title: "Prazo", summary: "Quando a solução é necessária e por quê." },
+  ],
+  crm: "Registre só o que o lead confirmou e mantenha as pendências explícitas.",
+} as const;
+
 export const LEVEL_ZERO_FLASHCARDS: LearningCard[] = [
   {
     id: "disc-d",

@@ -107,9 +107,16 @@ async function simulateLevelOneResponse(
     actor: options.actor, personaContext, revealedFactIds: options.revealedFactIds ?? [], admitReply: options.admitReply,
     abortSignal: options.abortSignal, onPartial: options.onPartial,
   });
+  const disclosedFactIds = reply.disclosedFactIds;
+  const disclosed = new Set(disclosedFactIds);
+  const disclosures = reply.disclosures.filter((disclosure) => disclosed.has(disclosure.factId))
+    .map((disclosure) => ({ factId: disclosure.factId, quote: disclosure.quote.trim() }));
+  const finalEvaluation = evaluateSdrInput({ ...input, disclosedFactIds }, { feedbackOnlyFactIds: reply.feedbackOnlyFactIds });
   return {
-    ...deterministic,
+    ...finalEvaluation,
     intents: input.intents,
+    disclosedFactIds,
+    disclosures,
     modelUsed: reply.model,
     leadReplyText: reply.leadReplyText,
     promptTokens: reply.usage.promptTokens,

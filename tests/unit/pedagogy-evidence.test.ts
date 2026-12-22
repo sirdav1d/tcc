@@ -1,9 +1,63 @@
 import { describe, expect, it } from "vitest";
 import { evaluateSdrInput } from "@/helpers/game/pedagogy";
+import { requestedIcpFactIds } from "@/helpers/game/icp-evidence";
 import { buildLevelCase } from "./support/pedagogy-cases";
 import type { GameLevelId } from "@/types/domain";
+import type { AssessmentEvidence, LevelOneIntents, PedagogyScenario } from "@/types/pedagogy";
 
 describe("versioned level evidence", () => {
+  it("feedback N1 explica que a resposta não esclareceu a red flag", () => {
+    const base = buildLevelCase(1, "simulation");
+    const scenario = { ...base.scenario!, icp: { criteria: { segments: ["B2B", "B2C"], size: null, redFlags: ["Revenda ou distribuidor"] },
+      segment: "B2B", size: null, failing: null } } as PedagogyScenario;
+    const evaluation = evaluateSdrInput({ ...base, scenario, sourceTurnId: "feedback-pending", message: "Essa condição se aplica?",
+      intents: { asked: ["redFlag:0"], decision: "none", reason: "none", respectful: true }, disclosedFactIds: [] });
+    expect(evaluation.feedback).toContain("resposta não deixou claro");
+    expect(evaluation.feedback).toContain("uso próprio ou revenda");
+  });
+
+  it("feedback N1 pede um valor concreto depois de uma resposta vaga sobre orçamento", () => {
+    const base = buildLevelCase(1, "simulation");
+    const scenario = { ...base.scenario!, icp: { criteria: { segments: ["B2B"], size: null,
+      redFlags: ["Orçamento abaixo de R$ 800 por máquina"] }, segment: "B2B", size: null, failing: null } } as PedagogyScenario;
+    const evaluation = evaluateSdrInput({ ...base, scenario, sourceTurnId: "feedback-budget", message: "Qual é o orçamento disponível?",
+      intents: { asked: ["redFlag:0"], decision: "none", reason: "none", respectful: true }, disclosedFactIds: [] });
+    expect(evaluation.feedback).toContain("valor concreto por máquina");
+    expect(evaluation.feedback).toContain("faixa aproximada");
+    expect(evaluation.feedback).toContain("outras condições");
+  });
+
+  it("resultado N1 explica a red flag que sustentou a desqualificação", () => {
+    const base = buildLevelCase(1, "boss");
+    const flag = "Entrega em menos de 48 horas";
+    const scenario = { ...base.scenario!, icp: { criteria: { segments: ["B2B"], size: null, redFlags: [flag] },
+      segment: "B2B", size: null, failing: "redFlag:0" } } as PedagogyScenario;
+    const evidence: AssessmentEvidence = { id: "prior-red-flag", criterionId: "n1.red-flag:0", sourceTurnId: "prior",
+      kind: "observed", ruleVersion: "pedagogy-v2", factIds: ["red-flag:0"] };
+    const intents: LevelOneIntents = { asked: [], decision: "disqualify", reason: "redFlag:0", respectful: true };
+    const evaluation = evaluateSdrInput({ ...base, scenario, previousEvidence: [evidence], sourceTurnId: "decision", message: "Vou encerrar por essa condição.", intents });
+    expect(evaluation.levelCompleted).toBe(true);
+    expect(evaluation.feedback).toContain(flag);
+    expect(evaluation.feedback).toContain("desqualific");
+  });
+
+  it("resultado N1 resume as evidências que sustentam o avanço", () => {
+    const base = buildLevelCase(1, "simulation");
+    const flag = "Revenda ou distribuidor";
+    const scenario = { ...base.scenario!, icp: { criteria: { segments: ["B2B", "B2C"], size: null, redFlags: [flag] },
+      segment: "B2B", size: null, failing: null } } as PedagogyScenario;
+    const evidence: AssessmentEvidence[] = [
+      { id: "prior-segment", criterionId: "n1.segment-confirmed", sourceTurnId: "prior", kind: "observed", ruleVersion: "pedagogy-v2", factIds: ["customer-segment"] },
+      { id: "prior-red-flag", criterionId: "n1.red-flag:0", sourceTurnId: "prior", kind: "observed", ruleVersion: "pedagogy-v2", factIds: ["red-flag:0"] },
+    ];
+    const evaluation = evaluateSdrInput({ ...base, scenario, previousEvidence: evidence, sourceTurnId: "decision", message: "Podemos avançar.",
+      intents: { asked: [], decision: "advance", reason: "none", respectful: true } });
+    expect(evaluation.failureCodes).toEqual([]);
+    expect(evaluation.feedback).toContain("Empresas (B2B)");
+    expect(evaluation.feedback).toContain(flag);
+    expect(evaluation.feedback).toContain("avançar foi a decisão certa");
+  });
+
   it("fechamento não substitui a decisão de triagem", () => {
     const input = buildLevelCase(1, "boss");
     const evaluation = evaluateSdrInput({ ...input,
@@ -21,14 +75,15 @@ describe("versioned level evidence", () => {
 
 import { evaluateLevelEvidence } from "@/helpers/game/evidence";
 import { levelScripts, levelCrm, scriptIntents } from "./support/pedagogy-cases";
-import type { AssessmentEvidence, LevelOneIntents } from "@/types/pedagogy";
 import type { SimulationInput } from "@/types/domain";
 
 function play(input: SimulationInput, messages: string[], initial: AssessmentEvidence[] = []) {
   let previousEvidence = initial;
   const turns = messages.map((message, index) => {
+    const intents = scriptIntents(input.levelId, message);
     const turn = evaluateLevelEvidence({ levelId: input.levelId, scenario: input.scenario!, previousEvidence,
-      message, crm: input.crmState, sourceTurnId: `turn-${index + initial.length + 1}`, intents: scriptIntents(input.levelId, message) });
+      message, crm: input.crmState, sourceTurnId: `turn-${index + initial.length + 1}`, intents,
+      disclosedFactIds: input.levelId === 1 && input.scenario?.icp && intents ? requestedIcpFactIds(input.scenario.icp, intents.asked) : [] });
     previousEvidence = turn.evidence;
     return turn;
   });
@@ -64,7 +119,8 @@ it("boss N1 desqualifica o critério reprovado, sem conceder handoff", () => {
   const failing = input.scenario!.icp!.failing!;
   const ask: LevelOneIntents = { asked: [failing], decision: "none", reason: "none", respectful: true };
   const run = (decision: "advance" | "disqualify") => {
-    const first = evaluateLevelEvidence({ levelId: 1, scenario: input.scenario!, previousEvidence: [], sourceTurnId: "t1", message: "a", intents: ask });
+    const factIds = requestedIcpFactIds(input.scenario!.icp!, ask.asked);
+    const first = evaluateLevelEvidence({ levelId: 1, scenario: input.scenario!, previousEvidence: [], sourceTurnId: "t1", message: "a", intents: ask, disclosedFactIds: factIds });
     return evaluateLevelEvidence({ levelId: 1, scenario: input.scenario!, previousEvidence: first.evidence, sourceTurnId: "t2", message: "b",
       intents: { asked: [], decision, reason: decision === "disqualify" ? failing : "none", respectful: true } });
   };
@@ -157,7 +213,7 @@ for (const phase of ["simulation", "boss"] as const) {
   for (const seed of ["case-0", "case-1"]) {
     it.each(levels)(`N%i conclui os fatos da variante ${phase}/${seed}`, (levelId) => {
       const input = { ...buildLevelCase(levelId,phase),crmState:levelCrm(levelId) };
-      input.scenario = createPedagogyScenario({seed,levelId,phase,tenantConfig:input.tenantConfig,createdAt:"2026-09-07T12:00:00Z",contact:input.scenario!.identity.contact});
+      input.scenario = createPedagogyScenario({seed,levelId,phase,mismatch:phase==="boss",tenantConfig:input.tenantConfig,createdAt:"2026-09-07T12:00:00Z",contact:input.scenario!.identity.contact});
       const scenario = input.scenario;
       const script = [...levelScripts[levelId]];
       if (levelId === 1 && scenario.segment === "B2C") script[1] = "Como vocês vendem apenas a consumidores finais, o critério B2B não é atendido; não vou avançar esta oportunidade.";

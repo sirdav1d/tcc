@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { sellerCompactDuration, sellerDuration, sellerPage, sellerScore, teamScore } from "@/helpers/sellers";
 import { sellerInputSchema, sellerUpdateSchema } from "@/lib/validation/sellers";
 
-const sellers = Array.from({ length: 8 }, (_, index) => ({ id: String(index), name: index ? `Pessoa ${index}` : "João Santos", email: `pessoa${index}@example.test`, currentLevel: index % 2, attempts: index, averageMessages: null, averageActiveMs: null, winRate: null, lastTrainingAt: null }));
+const sellers = Array.from({ length: 8 }, (_, index) => ({ id: String(index), name: index ? `Pessoa ${index}` : "João Santos", email: `pessoa${index}@example.test`, currentLevel: index % 2, attempts: index, averageMessages: null, averageActiveMs: null, winRate: null, lastTrainingAt: null, overall: null }));
 
 describe("seller directory", () => {
   it("normalizes search and combines it with the current stage", () => {

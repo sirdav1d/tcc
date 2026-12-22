@@ -31,7 +31,7 @@ export function applySellerMutation(sellers: Seller[], state: NonNullable<Seller
   const existing = sellers.find((seller) => seller.id === saved.id || (result.mode === "demo" && seller.email.toLowerCase() === saved.email?.toLowerCase()));
   if (existing) return sellers.map((seller) => seller.id === existing.id ? { ...seller, ...saved, id: existing.id } : seller);
   if (!saved.email) return sellers;
-  return [...sellers, { ...saved, email: saved.email, currentLevel: 0, attempts: 0, averageMessages: null, averageActiveMs: null, winRate: null, lastTrainingAt: null }];
+  return [...sellers, { ...saved, email: saved.email, currentLevel: 0, attempts: 0, averageMessages: null, averageActiveMs: null, winRate: null, lastTrainingAt: null, overall: null }];
 }
 
 export function sellerInitials(name: string) { return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase(); }

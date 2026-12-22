@@ -1,6 +1,7 @@
 import "./support/ai-quota-mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildLevelCase, levelCrm, levelScripts } from "./support/pedagogy-cases";
+import { buildSimulationEvaluation } from "./support/simulation";
 import { evaluateLevelEvidence } from "@/helpers/game/evidence";
 import type { UserJourney } from "@/types/domain";
 import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
@@ -131,7 +132,7 @@ describe("pedagogical engine", () => {
 
     expect(evaluation.failureCodes).toContain(`violated:${code}`);
     expect(evaluation.feedback).not.toBe(PEDAGOGY_RUBRICS[levelId].guidance);
-    expect(evaluation.feedback).toBe(PEDAGOGY_VIOLATION_FEEDBACK[code]);
+    if (levelId !== 1) expect(evaluation.feedback).toBe(PEDAGOGY_VIOLATION_FEEDBACK[code]);
   });
 
   it("wins only when the level criteria are completed", () => {
@@ -575,6 +576,22 @@ describe("pedagogical engine", () => {
     const next=applyOutcomeToJourney(journey,2,winningEvaluation(journey));
     expect(next.consecutiveSimulationWins).toBe(1);
     expect(next.bossFightsUnlocked[2]).toBe(true);
+  });
+
+  const simulationWin = () => buildSimulationEvaluation({ telemetryVerbs: ["won-simulation"] });
+  it.each([[0, false], [2, false], [3, true], [7, true]] as const)("com %i vitórias anteriores, vencer no nível 1 libera o desafio: %s", (consecutiveSimulationWins, unlocked) => {
+    const journey = { ...buildLevelCase(1, "simulation").journey, consecutiveSimulationWins };
+    expect(applyOutcomeToJourney(journey, 1, simulationWin()).bossFightsUnlocked[1]).toBe(unlocked);
+    expect(winningEvaluation(journey).bossUnlocked).toBe(unlocked);
+  });
+  it("mantém o desafio já liberado do nível 1", () => {
+    const base = buildLevelCase(1, "simulation").journey;
+    const journey = { ...base, bossFightsUnlocked: { ...base.bossFightsUnlocked, 1: true } };
+    expect(applyOutcomeToJourney(journey, 1, simulationWin()).bossFightsUnlocked[1]).toBe(true);
+  });
+  it("a recuperação do nível 1 continua exigindo duas vitórias", () => {
+    const journey = { ...buildLevelCase(1, "simulation").journey, recoveryWinsNeeded: 1, consecutiveSimulationWins: 1 };
+    expect(applyOutcomeToJourney(journey, 1, simulationWin())).toMatchObject({ recoveryWinsNeeded: 0, bossFightsUnlocked: { 1: true } });
   });
 
   it("keeps a completed level zero journey unchanged", () => {

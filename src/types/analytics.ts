@@ -31,6 +31,7 @@ export type AnalyticsSources = {
     activeElapsedMs: number;
     attemptSeed?: string | null;
     personaContext?: unknown;
+    leadOpening?: string | null;
     completedAt: string | null;
     startedAt: string;
   }>;
@@ -73,6 +74,7 @@ export type SessionSourceRow = {
   active_elapsed_ms: number;
   attempt_seed?: string | null;
   persona_context?: unknown;
+  lead_opening?: string | null;
   completed_at: string | null;
   started_at: string;
 };

@@ -16,10 +16,16 @@ export type LevelOneIntents = {
   asked: IcpCriterionRef[]; decision: "none" | "advance" | "disqualify";
   reason: IcpCriterionRef | "none"; respectful: boolean;
 };
+// Why a level one decision was not accepted, without revealing whether the lead is approvable.
+export type LevelOneDecisionNotice = "incomplete" | "mismatch";
+export type LevelOneSupport = "guided" | "independent" | "assisted" | "ended";
+export type LevelOneDisclosure = {
+  factId: string; state: "confirmed" | "denied" | "unclear"; quote: string;
+};
 // Private exercise facts, never a claim about the tenant's actual customers.
 export type PedagogyScenario = {
   id: string; ruleVersion: "pedagogy-v2"; catalogVersion: 2;
-  levelId: GameLevelId; phase: ArenaPhase; context: { market: string; offering: string };
+  levelId: GameLevelId; phase: ArenaPhase; context: { market: string; offering: string; need?: string };
   identity: { company: { id: string; name: string }; contact: { name: string; role: string } };
   publicFactIds: string[]; revealRules: Record<string, string[]>;
   segment: "B2B" | "B2C"; teamSize: number; icp?: IcpScenarioFacts;
@@ -35,6 +41,7 @@ export type LevelEvidenceInput = {
   levelId: GameLevelId; scenario: PedagogyScenario;
   previousEvidence: AssessmentEvidence[]; sourceTurnId: string;
   message: string; crm?: Partial<CrmState>; intents?: LevelOneIntents;
+  disclosedFactIds?: string[];
 };
 export type LevelEvidenceResult = {
   evidence: AssessmentEvidence[]; failureCodes: string[]; revealedFactIds: string[];

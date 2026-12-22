@@ -2,18 +2,18 @@ import { after, NextResponse } from "next/server";
 import { authRouteErrorResponse, requireRouteActor } from "@/lib/auth/route-guard";
 import { prepareSimulationTurn, runSimulationTurn } from "@/actions/simulation-turn";
 import { createLeadReplyEventEmitter, createSseStream } from "@/lib/simulation/stream-events";
+import { readSimulationPayload } from "@/lib/simulation/route-payload";
 import { simulationMessagePayloadSchema } from "@/lib/validation/simulation";
 import { SimulationStateConflict } from "@/lib/supabase/simulation-store";
 import { AiUsageError } from "@/lib/ai/usage-error";
 
 export async function POST(request: Request) {
-  if (request.signal.aborted) return new Response(null, { status: 499 });
-  const parsed = simulationMessagePayloadSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ error: "Payload inválido", issues: parsed.error.flatten() }, { status: 400 });
+  const payload = await readSimulationPayload(request, simulationMessagePayloadSchema);
+  if ("response" in payload) return payload.response;
   try {
     const actor = await requireRouteActor("sdr");
     if (request.signal.aborted) return new Response(null, { status: 499 });
-    const prepared = await prepareSimulationTurn({ actor, input: parsed.data });
+    const prepared = await prepareSimulationTurn({ actor, input: payload.data });
     const stream = createSseStream(async (emit) => {
       emit("meta", { preparationMs: Math.round(performance.now() - prepared.startedAt), mode: "live" });
       const leadReply = createLeadReplyEventEmitter(emit);

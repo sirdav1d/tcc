@@ -23,7 +23,11 @@ export async function streamStructuredOutput<S extends z.ZodType>(options: Struc
   let streamError: unknown;
   try { await forwardPartials(result.partialOutputStream as AsyncIterable<ReplyPartial>, started, timing, options.onPartial); }
   catch (error) { streamError = error; }
-  return { value: streamError ? { error: streamError } : await output, usage: await usage, ttfbMs: timing.ttfbMs };
+  const value = streamError ? { error: streamError } : await output;
+  const reported = await usage;
+  // A failure without reported usage leaves nothing to settle here; rethrowing lets the guarded attempt record it.
+  if ("error" in value && !(Number.isInteger(reported?.inputTokens) && Number.isInteger(reported?.outputTokens))) throw value.error;
+  return { value, usage: reported, ttfbMs: timing.ttfbMs };
 }
 
 async function forwardPartials(stream: AsyncIterable<ReplyPartial>, started: number, timing: { ttfbMs: number | null }, onPartial: StructuredStreamOptions<z.ZodType>["onPartial"]) {

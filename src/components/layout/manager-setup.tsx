@@ -14,6 +14,7 @@ export function ManagerSetupSteps({ setup }: { setup: ManagerSetup }) {
     { href: SELLERS_PATH, label: "Cadastrar vendedores", completed: setup.sellersRegistered },
   ];
   const nextStep = steps.find((step) => !step.completed)?.href;
+  if (!nextStep) return null;
   return <nav aria-label="Primeiros passos" className="flex flex-col gap-2">
     <SidebarGroupLabel className="h-4 px-3.5 text-[11px] uppercase group-data-[collapsible=icon]:-mt-4">Primeiros passos</SidebarGroupLabel>
     <SidebarMenu className="gap-1">

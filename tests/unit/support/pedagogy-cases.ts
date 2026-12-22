@@ -12,7 +12,7 @@ export function buildLevelCase(levelId: GameLevelId, phase: ArenaPhase): Simulat
   return { tenant: demoTenant, tenantConfig: demoTenantConfig, user,
     journey: { ...createInitialJourney(user.id), currentLevel: levelId, phase },
     levelId, phase, sessionId: `case-${levelId}-${phase}`, sourceTurnId: "turn-1",
-    scenario: createPedagogyScenario({ seed: "case-1", levelId, phase, tenantConfig: demoTenantConfig, createdAt: "2026-09-07T12:00:00Z", contact: caseContact }),
+    scenario: createPedagogyScenario({ seed: "case-1", levelId, phase, mismatch: phase === "boss", tenantConfig: demoTenantConfig, createdAt: "2026-09-07T12:00:00Z", contact: caseContact }),
     previousEvidence: [], message: "", crmState: {} };
 }
 

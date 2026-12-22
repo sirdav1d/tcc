@@ -90,13 +90,13 @@ describe("configuration conversation AI", () => {
     expect(generate).toHaveBeenCalledTimes(2);
   });
 
-  it("stops on unknown usage without substituting a profile or invoking fallback", async () => {
+  it("tries the next model after a failure without usage and still refuses an invalid profile", async () => {
     vi.stubEnv("AI_LIVE_MODE", "true");
     const errorLog = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const generate = mockAi([new Error("secret-key-and-company-data"), { ...turn, deferredFields: ["unknown-field"] }], ["provider/one", "provider/two"]);
     const { generateTenantConfigTurn } = await import("@/lib/ai/onboarding");
-    await expect(generateTenantConfigTurn({ baseline: draft, messages })).rejects.toMatchObject({ code: "ai-usage-pending" });
-    expect(generate).toHaveBeenCalledTimes(1);
+    expect(await generateTenantConfigTurn({ baseline: draft, messages })).toMatchObject({ ok: false });
+    expect(generate).toHaveBeenCalledTimes(2);
     expect(errorLog).not.toHaveBeenCalled();
   });
 });

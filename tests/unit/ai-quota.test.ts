@@ -80,6 +80,12 @@ describe("monthly AI admission", () => {
     await expect(runGuardedAiAttempt(options, async () => ({ value: "answer", usage: undefined }))).rejects.toMatchObject({ code: "ai-usage-pending" });
     expect(rpc.mock.calls.map(([name]) => name)).toEqual(["admit_ai_attempt", "mark_ai_attempt_uncertain"]);
   });
+  it("settles a provider failure that reported no usage as zero tokens and propagates it for fallback", async () => {
+    const error = new Error("Service temporarily overloaded");
+    await expect(runGuardedAiAttempt(options, async () => { throw error; })).rejects.toBe(error);
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual(["admit_ai_attempt", "settle_ai_attempt"]);
+    expect(rpc.mock.calls[1][1]).toMatchObject({ p_prompt_tokens: 0, p_completion_tokens: 0 });
+  });
   it("does not return content or allow fallback when settlement failed", async () => {
     rpc.mockImplementation(async (name: string) => name === "settle_ai_attempt" ? { error: { message: "offline" } } : { data: { admitted: true }, error: null });
     await expect(runGuardedAiAttempt(options, async () => ({ value: "answer", usage: { inputTokens: 1, outputTokens: 2 } }))).rejects.toMatchObject({ code: "ai-usage-pending" });

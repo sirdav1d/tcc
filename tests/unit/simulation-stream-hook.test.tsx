@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useRef, useState } from "react";
 import { describe, expect, it } from "vitest";
+import { SIMULATION_STREAM_FAILURE_MESSAGE } from "@/constants/simulation";
 import { buildTurnResult } from "./support/attempt";
 import { useSimulationStream } from "@/hooks/use-simulation-stream";
 
@@ -135,7 +136,7 @@ describe("useSimulationStream", () => {
 
     await waitFor(() => {
       expect(screen.getByLabelText("eventos").textContent).toBe(
-        "error:Evento SSE inválido recebido da simulação.:unknown:unknown:unknown"
+        `error:${SIMULATION_STREAM_FAILURE_MESSAGE}:unknown:unknown:unknown`
       );
       expect(screen.getByLabelText("terminal").textContent).toBe("error");
       expect(screen.getByLabelText("estado").textContent).toBe("error");
@@ -169,7 +170,7 @@ describe("useSimulationStream", () => {
 
     await waitFor(() => {
       expect(screen.getByLabelText("eventos").textContent).toBe(
-        "error:Falha ao abrir streaming SSE.:unknown:unknown:unknown"
+        `error:${SIMULATION_STREAM_FAILURE_MESSAGE}:unknown:unknown:unknown`
       );
       expect(screen.getByLabelText("terminal").textContent).toBe("error");
     });

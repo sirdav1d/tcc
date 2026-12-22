@@ -42,8 +42,8 @@ function buildPracticePrompts(example: LevelZeroExample): Record<string, string>
     authority: `${example.contactName} recomenda a solução, mas a aprovação depende de quem ocupa o cargo de ${example.approverRole}. Qual critério isso esclarece?`,
     need: `No caso de ${example.company}: “${sentence(example.pain)} ${sentence(example.impact)}” A qual critério essa informação se refere?`,
     timing: `O cliente informa: “${sentence(example.purchaseTrigger)}” Qual critério isso esclarece?`,
-    disc: `Na conversa com ${example.company}, o contato pede dados e critérios antes de decidir. Como você adapta a abordagem?`,
-    handoff: `Você confirmou o problema de ${example.company}, mas faltam orçamento e aprovação. O que registra e combina com ${example.contactName}?`,
+    disc: `Na conversa com ${example.company}, o cliente pede dados e critérios antes de decidir. Como você adapta a abordagem?`,
+    handoff: `Você confirmou o problema de ${example.company}, mas falta a aprovação do responsável. O que registra e combina com ${example.contactName}?`,
   };
 }
 

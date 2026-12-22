@@ -41,8 +41,9 @@ describe("company-context example generation", () => {
   it("does not fabricate a replacement after all providers fail", async () => {
     generate.mockRejectedValue(new Error("private provider detail"));
     const { generateLevelZeroExamples } = await import("@/lib/ai/level-zero-examples");
-    await expect(generateLevelZeroExamples(demoTenantConfig)).rejects.toMatchObject({ code: "ai-usage-pending" });
-    expect(generate).toHaveBeenCalledTimes(1);
+    // Each failure reported no usage, so it settles as zero and the next model is tried.
+    expect(await generateLevelZeroExamples(demoTenantConfig)).toMatchObject({ ok: false, code: "unavailable" });
+    expect(generate).toHaveBeenCalledTimes(2);
   });
 
   it("rejects verbose cases and falls back instead of clipping their facts", async () => {
