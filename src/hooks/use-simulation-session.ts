@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import type { UserJourney } from "@/types/domain";
+import type { LevelOneDecisionNotice } from "@/types/pedagogy";
 import type { AttemptView, TurnRequest, TurnResult } from "@/types/simulation";
 import type { ChatMessage } from "@/types/simulation-ui";
 
@@ -11,13 +12,17 @@ export function useSimulationSession(initialJourney: UserJourney, initialAttempt
   const { journey, attempt } = authority;
   const [messages, setMessages] = useState<ChatMessage[]>(initialAttempt.messages);
   const [feedback, setFeedback] = useState(initialFeedback(initialAttempt));
+  const [failureCodes, setFailureCodes] = useState<string[]>([]);
+  const [vagueFactId, setVagueFactId] = useState<string | null>(null);
+  const [decisionNotice, setDecisionNotice] = useState<LevelOneDecisionNotice | null>(null);
   const [input, setInput] = useState(initialInput);
   const pendingRequest = useRef<TurnRequest | null>(null);
-  function prepareRequest(): TurnRequest {
+  function prepareRequest(message = input): TurnRequest {
+    const text = message.trim();
     const previous = pendingRequest.current;
-    if (previous && previous.message === input.trim()) return previous;
+    if (previous && previous.message === text) return previous;
     const current = confirmed.current.attempt;
-    const request = { sessionId: current.id, requestId: crypto.randomUUID(), expectedStateVersion: current.stateVersion, message: input.trim() };
+    const request = { sessionId: current.id, requestId: crypto.randomUUID(), expectedStateVersion: current.stateVersion, message: text };
     pendingRequest.current = request;
     return request;
   }
@@ -52,16 +57,21 @@ export function useSimulationSession(initialJourney: UserJourney, initialAttempt
     const request = pendingRequest.current;
     if (!request || result.requestId !== request.requestId || result.attempt.id !== confirmed.current.attempt.id) throw new Error("Resposta de outra tentativa.");
     const accepted = acceptAuthority(result.journey, result.attempt);
-    if (accepted) setFeedback(result.evaluation.feedback);
+    if (accepted) {
+      setFeedback(result.evaluation.feedback);
+      setFailureCodes(result.evaluation.failureCodes ?? []);
+      setVagueFactId(result.evaluation.levelOne?.vagueFactId ?? null);
+      setDecisionNotice(result.evaluation.levelOne?.decisionNotice ?? null);
+    }
     pendingRequest.current = null;
     setInput((current) => current.trim() === request.message ? "" : current);
     return accepted;
   }
   function restart(next: AttemptView) {
     pendingRequest.current = null; confirmed.current = { ...confirmed.current, attempt: next }; setAuthority(confirmed.current);
-    setMessages(next.messages); setFeedback(initialFeedback(next)); setInput("");
+    setMessages(next.messages); setFeedback(initialFeedback(next)); setFailureCodes([]); setVagueFactId(null); setDecisionNotice(null); setInput("");
   }
-  return { attempt, journey, messages, feedback, input, setInput, setFeedback, setJourney, prepareRequest, showPending, showOpening, updatePartial, hydrate, acceptAuthority, rejectRequest, applyResult, restart };
+  return { attempt, journey, messages, feedback, failureCodes, vagueFactId, decisionNotice, input, setInput, setFeedback, setJourney, prepareRequest, showPending, showOpening, updatePartial, hydrate, acceptAuthority, rejectRequest, applyResult, restart };
 }
 
 function initialFeedback(attempt: AttemptView) {

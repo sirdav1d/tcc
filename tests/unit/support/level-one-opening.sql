@@ -29,6 +29,9 @@ declare
   v_journey jsonb;
   v_result jsonb;
   v_session uuid;
+  v_ai_attempt uuid := gen_random_uuid();
+  v_ai_admission jsonb;
+  v_export jsonb;
 begin
   v_journey := private.simulation_journey_view(v_seller, v_tenant);
   v_result := public.start_simulation_attempt(v_tenant, v_seller, gen_random_uuid(), (v_journey ->> 'version')::integer, 'simulation');
@@ -44,6 +47,10 @@ begin
   perform pg_temp.check(v_result ->> 'kind' = 'pending' and v_result #>> '{context,scenarioSnapshot,seed}' is not null,
     'Opening is not pending with the scenario snapshot');
 
+  v_ai_admission := public.admit_ai_attempt(v_tenant, v_seller, v_ai_attempt, 'fixture/opening-model', 'simulation', v_session, 60000);
+  perform pg_temp.check((v_ai_admission ->> 'admitted')::boolean, 'AI opening was not linked to the pending session');
+  perform public.settle_ai_attempt(v_tenant, v_seller, v_ai_attempt, 11, 7, 0.0025, 900, 100);
+
   v_result := public.commit_simulation_opening(v_tenant, v_seller, v_session, v_persona, '{"id":"exercise"}',
     '{"text":"Oi, vocês montam PC?","model":"fixture"}');
   perform pg_temp.check(v_result ->> 'kind' = 'opened'
@@ -54,6 +61,23 @@ begin
   perform pg_temp.check(exists(select 1 from private.simulation_session_context where session_id = v_session
     and scenario_snapshot -> 'persona' = v_persona and pedagogy_state -> 'scenario' = '{"id":"exercise"}'
     and scenario_snapshot #>> '{opening,model}' = 'fixture'), 'Opening did not freeze the persona, the scenario and the model');
+
+  v_export := public.create_academic_export_snapshot(v_tenant, '00000000-0000-4000-8000-000000000002');
+  perform pg_temp.check((v_export #>> '{totals,tokens}')::integer = 18
+    and exists(select 1 from private.academic_export_rows where export_id = (v_export ->> 'exportId')::uuid
+      and source = 'sessions' and data ->> 'id' = v_session::text and data ->> 'lead_opening' = 'Oi, vocês montam PC?'),
+    'Academic snapshot omitted the lead opening or AI usage tokens');
+  perform pg_temp.check(exists(select 1 from private.academic_export_rows where export_id = (v_export ->> 'exportId')::uuid
+    and source = 'aiUsage' and data ->> 'related_session_id' = v_session::text and data ->> 'evidence_version' = 'session-link-v2'
+    and data ->> 'prompt_tokens' = '11' and data ->> 'completion_tokens' = '7' and (data ->> 'estimated_cost_usd')::numeric = 0.0025),
+    'Academic snapshot did not attribute the opening AI usage to its session');
+
+  begin
+    perform public.admit_ai_attempt(v_tenant, v_seller, gen_random_uuid(), 'fixture/after-opening', 'simulation', v_session, 60000);
+    raise exception 'AI generation remained admitted after the opening';
+  exception when others then
+    if sqlerrm <> 'Invalid simulation session' then raise; end if;
+  end;
 
   v_result := public.commit_simulation_opening(v_tenant, v_seller, v_session, v_persona, '{"id":"exercise"}', '{"text":"Outra","model":"fixture"}');
   perform pg_temp.check(v_result ->> 'kind' = 'opened' and v_result #>> '{attempt,messages,0,content}' = 'Oi, vocês montam PC?'

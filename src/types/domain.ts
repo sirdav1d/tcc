@@ -61,11 +61,15 @@ export type BossFightDefinition = {
 
 export type LevelBriefing = {
   expectedBehavior: string;
-  concepts?: Array<{ term: string; definition: string }>;
+  steps: Array<{ title: string; description: string }>;
+  concepts: Array<{ term: string; definition: string }>;
 };
 
-// One criterion of a level, or one item of company context, as the seller reads it in the briefing.
+// One item of company context, as the seller reads it in the briefing.
 export type LevelCriterionRow = { id: string; label: string; value: string | string[] };
+
+// The manager's ICP as level one shows it: what the lead must match and what blocks the sale.
+export type LevelOneFit = { accepted: string[]; blockers: string[] };
 
 export type CompanyContextSummary = Pick<TenantConfig, "productPainPoints" | "commonObjections" | "averageTicket" | "decisionCriteria"> & {
   market: string;
@@ -168,6 +172,8 @@ export type SimulationEvaluation = {
   aiFailureModels?: string[];
   intents?: import("./pedagogy").LevelOneIntents;
   disclosedFactIds?: string[];
+  disclosures?: Array<{ factId: string; quote: string }>;
+  levelOne?: { vagueFactId: string | null; decisionNotice?: import("./pedagogy").LevelOneDecisionNotice | null };
 };
 
 export type TelemetryRecord = {

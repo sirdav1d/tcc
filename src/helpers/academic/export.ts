@@ -31,6 +31,7 @@ const CSV_COLUMNS = [
   "persona_mood",
   "persona_disc",
   "boss_title",
+  "lead_opening",
   "created_at",
   "source_id",
   "evidence_version",
@@ -80,6 +81,7 @@ export function academicEvidenceToCsv(input: AcademicEvidenceExport) {
         success: session.status === "completed",
         attempt_seed: session.attemptSeed ?? "",
         ...flattenPersonaContext(session.personaContext),
+        lead_opening: session.leadOpening ?? "",
         created_at: session.completedAt ?? session.startedAt,
       })
     ),

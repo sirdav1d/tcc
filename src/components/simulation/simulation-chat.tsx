@@ -1,11 +1,11 @@
 "use client";
 
 import { ArrowUp, CircleAlert, Ellipsis, RotateCcw, Square, Swords, UserRound } from "lucide-react";
-import { useRef, type ReactNode } from "react";
+import { useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { BossCountdown } from "@/components/simulation/boss-countdown";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
@@ -16,28 +16,24 @@ import { Message, MessageContent, MessageHeader } from "@/components/ui/message"
 import { MessageScroller, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport } from "@/components/ui/message-scroller";
 import { Spinner } from "@/components/ui/spinner";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { LEAD_INBOUND_CHANNEL_LABEL } from "@/constants/personas";
+import { LEVEL_ONE_DECISION_NOTICES, PEDAGOGY_VIOLATION_FEEDBACK } from "@/constants/pedagogy";
+import { leadAvatarIdForPersona } from "@/helpers/game/personas";
 import type { GamePhase, LevelDefinition } from "@/types/domain";
+import type { LevelOneDecisionNotice } from "@/types/pedagogy";
 import type { AttemptView } from "@/types/simulation";
 import type { ChatMessage, StreamState } from "@/types/simulation-ui";
 
 type ChatModel = {
-  bossLocked: boolean; feedback: string; input: string; isBusy: boolean; isStreaming: boolean;
+  bossLocked: boolean; feedback: string; failureCodes: string[]; decisionNotice: LevelOneDecisionNotice | null; input: string; isBusy: boolean; isStreaming: boolean;
   level: LevelDefinition; messages: ChatMessage[]; phase: GamePhase; streamState: StreamState;
   awaitingLead: boolean; lead: AttemptView["lead"]; remainingMs: number | null; onCancel: () => void; onInputChange: (value: string) => void; onSubmit: () => void;
+  introduction: string | null; onIntroduce: () => void;
   onSynchronize: () => void; onRestart: () => void; onReview: (origin?: HTMLElement) => void;
 };
 
-function levelOneHeading({ lead, level, phase }: Pick<ChatModel, "lead" | "level" | "phase">) {
-  const name = lead?.name ?? "Novo contato";
-  if (phase === "boss") return { title: level.boss?.title, subtitle: `${name} · via ${LEAD_INBOUND_CHANNEL_LABEL}` };
-  return { title: name, subtitle: `via ${LEAD_INBOUND_CHANNEL_LABEL}` };
-}
-
 function chatHeading({ lead, level, phase }: Pick<ChatModel, "lead" | "level" | "phase">) {
-  if (level.id === 1) return levelOneHeading({ lead, level, phase });
-  if (phase === "boss") return { title: level.boss?.title, subtitle: lead ? `${lead.name} · ${lead.role}` : "O tempo ativo do desafio é limitado" };
-  return { title: lead?.name ?? "Lead virtual", subtitle: lead?.role ?? "Conversa simulada com IA" };
+  if (phase === "boss") return { title: level.boss?.title ?? level.title, subtitle: lead?.name ?? "O tempo ativo do desafio é limitado" };
+  return { title: lead?.name ?? (level.id === 1 ? "Novo contato" : "Lead virtual"), subtitle: null };
 }
 
 function composerState(model: ChatModel) {
@@ -48,10 +44,12 @@ function composerState(model: ChatModel) {
 
 export function SimulationChat({ model, backAction }: { model: ChatModel; backAction?: ReactNode }) {
   const heading = chatHeading(model);
+  const avatarId = model.lead ? leadAvatarIdForPersona({ name: model.lead.name, role: model.lead.role }) : null;
   const { inputDisabled, sendDisabled, placeholder } = composerState(model);
+  const showTrainingFeedback = model.level.id !== 1 || model.streamState.status === "error" || model.streamState.status === "interrupted";
   return <Card variant="arena" aria-label="Conversa simulada">
     <CardHeader className={model.phase === "boss" ? "surface-inverted" : undefined}>
-      <div className="flex min-w-0 items-center gap-2.5"><Avatar><AvatarFallback>{model.phase === "boss" ? <Swords /> : <UserRound />}</AvatarFallback></Avatar><div className="flex min-w-0 flex-col gap-0.5"><h2 className="font-heading text-[15px] font-semibold">{heading.title}</h2><p className="text-[11px] text-muted-foreground">{heading.subtitle}</p></div></div>
+      <div className="flex min-w-0 items-center gap-2.5"><Avatar>{avatarId && <AvatarImage src={`/illustrations/avatars/${avatarId}.webp`} alt="" />}<AvatarFallback>{model.phase === "boss" ? <Swords /> : <UserRound />}</AvatarFallback></Avatar><div className="flex min-w-0 flex-col gap-0.5"><h2 className="font-heading text-[15px] font-semibold">{heading.title}</h2>{heading.subtitle && <p className="text-[11px] text-muted-foreground">{heading.subtitle}</p>}</div></div>
       <div className="flex items-center gap-4">{model.remainingMs !== null && <BossCountdown remainingMs={model.remainingMs} />}<ConversationActions model={model} /></div>
     </CardHeader>
     <CardContent>
@@ -61,14 +59,36 @@ export function SimulationChat({ model, backAction }: { model: ChatModel; backAc
       </MessageScrollerContent></MessageScrollerViewport></MessageScroller></MessageScrollerProvider>
     </CardContent>
     <CardFooter>
-      <ScrollArea className="max-h-48 **:data-[slot=scroll-area-viewport]:max-h-48" role="region" aria-label="Feedback do treino"><TrainingFeedback model={model} /></ScrollArea>
-      <InputGroup controlSize="composer">
-        <InputGroupTextarea className="max-h-40 resize-none overflow-y-auto" aria-label="Mensagem ao lead" disabled={inputDisabled} placeholder={placeholder} rows={2} value={model.input} onChange={(event) => model.onInputChange(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); if (!sendDisabled && !model.isStreaming) model.onSubmit(); } }} />
-        <InputGroupAddon align="block-end"><span className="text-xs text-muted-foreground">Ctrl + Enter para enviar</span><InputGroupButton className="ml-auto" size="icon-sm" variant="default" aria-label={model.isStreaming ? "Interromper resposta" : "Enviar mensagem"} disabled={sendDisabled} onClick={model.isStreaming ? model.onCancel : model.onSubmit}>{model.isStreaming ? <Square /> : <ArrowUp />}</InputGroupButton></InputGroupAddon>
-      </InputGroup>
+      {showTrainingFeedback && <ScrollArea className="max-h-48 **:data-[slot=scroll-area-viewport]:max-h-48" role="region" aria-label="Feedback do treino"><TrainingFeedback model={model} /></ScrollArea>}
+      {model.level.id === 1 && <ViolationAlert failureCodes={model.failureCodes} decisionNotice={model.decisionNotice} />}
+      <ComposerArea model={model} inputDisabled={inputDisabled} sendDisabled={sendDisabled} placeholder={placeholder} />
       {backAction && <div className="flex w-full">{backAction}</div>}
     </CardFooter>
   </Card>;
+}
+
+function ComposerArea({ model, inputDisabled, sendDisabled, placeholder }: { model: ChatModel; inputDisabled: boolean; sendDisabled: boolean; placeholder: string }) {
+  const [introducing, setIntroducing] = useState(false);
+  if (model.introduction !== null) return <IntroductionPrompt introduction={model.introduction} disabled={model.isBusy || model.bossLocked || model.awaitingLead} isStreaming={model.isStreaming} onCancel={model.onCancel} onIntroduce={() => { setIntroducing(true); model.onIntroduce(); }} />;
+  return <InputGroup controlSize="composer">
+    <InputGroupTextarea className="max-h-40 resize-none overflow-y-auto" aria-label="Mensagem ao lead" autoFocus={introducing} disabled={inputDisabled} placeholder={placeholder} rows={2} value={model.input} onChange={(event) => model.onInputChange(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); if (!sendDisabled && !model.isStreaming) model.onSubmit(); } }} />
+    <InputGroupAddon align="block-end"><span className="text-xs text-muted-foreground">Ctrl + Enter para enviar</span><InputGroupButton className="ml-auto" size="icon-sm" variant="default" aria-label={model.isStreaming ? "Interromper resposta" : "Enviar mensagem"} disabled={sendDisabled} onClick={model.isStreaming ? model.onCancel : model.onSubmit}>{model.isStreaming ? <Square /> : <ArrowUp />}</InputGroupButton></InputGroupAddon>
+  </InputGroup>;
+}
+
+function IntroductionPrompt({ introduction, disabled, isStreaming, onCancel, onIntroduce }: { introduction: string; disabled: boolean; isStreaming: boolean; onCancel: () => void; onIntroduce: () => void }) {
+  const previewId = useId();
+  // The second click of a double click (detail > 1) must not cancel the reply it just started; keyboard clicks have detail 0.
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (!isStreaming) onIntroduce();
+    else if (event.detail <= 1) onCancel();
+  };
+  return <div className="flex w-full flex-col gap-3">
+    <Bubble size="lg" variant="tinted" align="end" className={isStreaming ? "invisible" : undefined}><BubbleContent><span id={previewId}>{introduction}</span></BubbleContent></Bubble>
+    <Button className="w-full" variant={isStreaming ? "outline" : "default"} disabled={!isStreaming && disabled} aria-describedby={isStreaming ? undefined : previewId} onClick={handleClick} onKeyDown={(event) => { if (event.repeat) event.preventDefault(); }}>
+      {isStreaming ? <><Square data-icon="inline-start" />Interromper resposta</> : "Apresentar-se"}
+    </Button>
+  </div>;
 }
 
 function SimulationMessage({ leadName, message, streaming }: { leadName?: string; message: ChatMessage; streaming: boolean }) {
@@ -80,14 +100,23 @@ function SimulationMessage({ leadName, message, streaming }: { leadName?: string
 function ConversationActions({ model }: { model: ChatModel }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   return <DropdownMenu><DropdownMenuTrigger asChild><Button ref={triggerRef} size="icon-compact" variant="ghost" aria-label="Ações da conversa"><Ellipsis /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuGroup>
-    <DropdownMenuItem disabled={model.isBusy} onSelect={() => model.onReview(triggerRef.current ?? undefined)}>Revisar fundamentos</DropdownMenuItem>
-    <DropdownMenuItem disabled={model.isBusy} onSelect={model.onSynchronize}>Sincronizar tentativa</DropdownMenuItem>
-    <DropdownMenuItem disabled={model.isBusy} onSelect={model.onRestart}><RotateCcw />Reiniciar sessão</DropdownMenuItem>
+    <DropdownMenuItem onSelect={() => model.onReview(triggerRef.current ?? undefined)}>Revisar fundamentos</DropdownMenuItem>
+    <DropdownMenuItem disabled={model.isBusy} onSelect={model.onSynchronize}>Atualizar conversa</DropdownMenuItem>
+    <DropdownMenuItem disabled={model.isBusy} onSelect={model.onRestart}><RotateCcw />Reiniciar conversa</DropdownMenuItem>
   </DropdownMenuGroup></DropdownMenuContent></DropdownMenu>;
 }
 
 function TrainingFeedback({ model }: { model: ChatModel }) {
   const { streamState } = model;
-  if (streamState.status === "error" || streamState.status === "interrupted") return <Alert variant="destructive"><CircleAlert /><AlertTitle>{streamState.status === "interrupted" ? "Envio não confirmado" : "Não foi possível continuar"}</AlertTitle><AlertDescription><p>{streamState.message}</p><Button size="sm" variant="outline" disabled={model.isBusy} onClick={model.onSynchronize}>Sincronizar tentativa</Button></AlertDescription></Alert>;
+  if (streamState.status === "error" || streamState.status === "interrupted") return <Alert variant="destructive"><CircleAlert /><AlertTitle>{streamState.status === "interrupted" ? "Envio não confirmado" : "Não foi possível continuar"}</AlertTitle><AlertDescription><p>{streamState.message}</p><Button size="sm" variant="outline" disabled={model.isBusy} onClick={model.onSynchronize}>Atualizar conversa</Button></AlertDescription></Alert>;
+  if (model.level.id === 1) return null;
   return <Alert variant="muted" role={model.isStreaming ? "status" : undefined}><AlertTitle className="text-[10px] uppercase">Feedback do treino</AlertTitle><AlertDescription>{model.isStreaming ? "Lead respondendo…" : model.feedback}</AlertDescription></Alert>;
+}
+
+function ViolationAlert({ failureCodes, decisionNotice }: { failureCodes: string[]; decisionNotice: LevelOneDecisionNotice | null }) {
+  const messages = [...new Set(failureCodes.filter((code) => code.startsWith("violated:"))
+    .map((code) => PEDAGOGY_VIOLATION_FEEDBACK[code.slice("violated:".length)]).filter(Boolean))];
+  if (decisionNotice) messages.push(LEVEL_ONE_DECISION_NOTICES[decisionNotice]);
+  if (!messages.length) return null;
+  return <Alert variant="destructive" className="py-2.5"><CircleAlert /><AlertDescription>{messages.join(" ")}</AlertDescription></Alert>;
 }

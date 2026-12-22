@@ -28,12 +28,12 @@ const completeItems: AcademicExportItem[] = [
     xapi_statement: { verb: { id: "evaluated-turn" } }, created_at: "2026-01-01T00:00:00.000Z",
   } },
   { ordinal: 2, source: "aiUsage", data: {
-    id: "usage-1", session_id: "session-1", related_session_id: "session-1", provider: "groq", model: "m",
+    id: "usage-1", session_id: "session-1", related_session_id: "session-1", evidence_version: "session-link-v2", provider: "groq", model: "m",
     prompt_tokens: 3, completion_tokens: 2, estimated_cost_usd: 0, ttfb_ms: 100,
   } },
   { ordinal: 3, source: "sessions", data: {
     id: "session-1", user_id: "user-1", level_id: 1, phase: "simulation", status: "completed",
-    active_elapsed_ms: 75000, attempt_seed: "seed", persona_context: {},
+    active_elapsed_ms: 75000, attempt_seed: "seed", persona_context: {}, lead_opening: "Oi, como posso ajudar?",
     completed_at: "2026-01-01T00:00:00.000Z", started_at: "2026-01-01T00:00:00.000Z",
   } },
   { ordinal: 4, source: "journeys", data: {
@@ -55,6 +55,8 @@ it("assembles every academic source only after totals and token accounting agree
     sessions: evidence.sessions.length,
     journeys: evidence.journeys.length,
   }).toEqual({ telemetry: 1, aiUsage: 1, sessions: 1, journeys: 1 });
+  expect(evidence.sessions[0]).toMatchObject({ leadOpening: "Oi, como posso ajudar?" });
+  expect(evidence.aiUsage[0]).toMatchObject({ sessionId: "session-1", relatedSessionId: "session-1", evidenceVersion: "session-link-v2" });
 });
 it("rejects per-source, row-total and token-total inconsistencies", () => {
   expect(() => assembleAcademicEvidence("tenant-1", {

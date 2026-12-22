@@ -8,6 +8,7 @@ import { AiUsageError } from "@/lib/ai/usage-error";
 import { SimulationStateConflict } from "@/lib/supabase/simulation-store";
 import { buildSdrActor } from "./support/actors";
 import { buildAttempt } from "./support/attempt";
+import { buildJourney } from "./support/simulation";
 
 const actor = buildSdrActor();
 const sessionId = "11111111-1111-4111-8111-111111111111";
@@ -17,7 +18,8 @@ function build() {
   const preparation = { kind: "pending" as const, attempt: buildAttempt({ levelId: 1 }), context: { scenarioSnapshot: { seed: "opening-seed", levelId: 1 as const, phase: "simulation" as const,
     tenantConfig: { ...demoTenantConfig, productPainPoints: ["Editar vídeo"], icpCriteria: { segments: ["B2C" as const], size: null, redFlags: [] }, version: "v" }, persona: null } } };
   const deps = { prepareSimulationOpening: vi.fn().mockResolvedValue(preparation), commitSimulationOpening: vi.fn().mockResolvedValue(buildAttempt({ levelId: 1, stateVersion: 1 })),
-    getPreviousSimulationLead: vi.fn().mockResolvedValue(null), generateLevelOneOpening: vi.fn().mockResolvedValue({ leadReplyText: "Oi!", model: "primary", usage }) };
+    getPreviousSimulationLead: vi.fn().mockResolvedValue(null), readJourneyV2: vi.fn().mockResolvedValue(buildJourney({ currentLevel: 1, phase: "simulation" })),
+    generateLevelOneOpening: vi.fn().mockResolvedValue({ leadReplyText: "Oi!", model: "primary", usage }) };
   return deps;
 }
 let deps: ReturnType<typeof build>;
@@ -28,6 +30,8 @@ describe("level one opening orchestration", () => {
   afterEach(() => vi.restoreAllMocks());
 
   it("draws a consumer lead for a B2C segment, streams the AI opening and commits all three", async () => {
+    // With a single-segment ICP, a mismatched draw flips the segment, so this journey's win must draw an approvable lead.
+    deps.readJourneyV2.mockResolvedValue(buildJourney({ currentLevel: 1, phase: "simulation", consecutiveSimulationWins: 1 }));
     const generate = deps.generateLevelOneOpening;
     generate.mockImplementation(async (_input, options) => { await options.onPartial?.({ leadReplyText: "Oi!" }); return { leadReplyText: "Oi! Vocês montam PC?", model: "primary", usage }; });
     const onLead = vi.fn(); const onPartial = vi.fn();
@@ -37,6 +41,7 @@ describe("level one opening orchestration", () => {
     expect(commit.scenario.identity.contact.name).toBe(commit.persona.persona.name);
     expect(commit.scenario.context.need).toBe("Editar vídeo");
     expect(commit.opening).toEqual({ text: "Oi! Vocês montam PC?", model: "primary" });
+    expect(generate).toHaveBeenCalledWith(expect.objectContaining({ sessionId }), expect.objectContaining({ actor }));
     expect(onLead).toHaveBeenCalledWith({ name: commit.persona.persona.name });
     expect(onLead.mock.invocationCallOrder[0]).toBeLessThan(generate.mock.invocationCallOrder[0]);
     expect(onPartial).toHaveBeenCalledWith({ leadReplyText: "Oi!" });
@@ -62,6 +67,20 @@ describe("level one opening orchestration", () => {
     const { persona } = deps.commitSimulationOpening.mock.calls[0][1].persona;
     expect(persona.disc).not.toBe(drawn.disc);
     expect(persona.name.split(" ")[0]).not.toBe(drawn.name.split(" ")[0]);
+  });
+  it("draws two mismatched leads over four wins and keeps persona and segment coherent", async () => {
+    const preparation = await deps.prepareSimulationOpening();
+    preparation.context.scenarioSnapshot.tenantConfig.icpCriteria = { segments: ["B2B"], size: null, redFlags: [] };
+    const consumerRoles = LEVEL_ONE_CONSUMER_ROLES.map((role) => role.title);
+    const mismatched: boolean[] = [];
+    for (const consecutiveSimulationWins of [0, 1, 2, 3]) {
+      deps.readJourneyV2.mockResolvedValue(buildJourney({ currentLevel: 1, phase: "simulation", consecutiveSimulationWins }));
+      await run();
+      const { scenario, persona } = deps.commitSimulationOpening.mock.calls.at(-1)![1];
+      expect(consumerRoles.includes(persona.persona.role)).toBe(scenario.icp.segment === "B2C");
+      mismatched.push(scenario.icp.failing !== null);
+    }
+    expect(mismatched.filter(Boolean)).toHaveLength(2);
   });
   it("returns the committed opening when another write won the race", async () => {
     const message = { id: `${sessionId}:opening`, role: "assistant" as const, content: "Texto de outra aba" };

@@ -15,7 +15,7 @@ import { buildJourney } from "./support/simulation";
 const rpc = vi.fn();
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase/admin-client", () => ({ createAdminSupabaseClient: () => ({ rpc }) }));
-const view = { id: payload.sessionId, levelId: 1, phase: "simulation", status: "active", stateVersion: 0, crmVersion: 0, crm: { company: "", contactName: "", authority: "", pain: "", budget: "", timing: "", nextStep: "", scheduledAt: "", notes: "" }, messages: [], serverNow: "2026-09-07T00:00:00Z", activeElapsedMs: 0, clockPaused: false, bossTimeLimitMs: 480_000, terminationReason: null, lead: null, observedCriteria: [] };
+const view = { id: payload.sessionId, levelId: 1, phase: "simulation", status: "active", stateVersion: 0, crmVersion: 0, crm: { company: "", contactName: "", authority: "", pain: "", budget: "", timing: "", nextStep: "", scheduledAt: "", notes: "" }, messages: [], serverNow: "2026-09-07T00:00:00Z", activeElapsedMs: 0, clockPaused: false, bossTimeLimitMs: 480_000, terminationReason: null, lead: null, observedCriteria: [], checklist: [] };
 beforeEach(() => rpc.mockReset());
 it("rejects authority and overrides in start, restart and CRM", () => {
   const start = { requestId: payload.requestId, expectedJourneyVersion: 0, phase: "simulation" };

@@ -11,7 +11,7 @@ import type { AttemptView, CrmPatchRequest, RestartAttemptRequest, SimulationClo
 
 export class SimulationStateConflict extends Error {
   readonly code = "state-conflict";
-  constructor(readonly attempt: AttemptView | null, readonly journeyVersion?: number) { super("Estado alterado. Sincronize a tentativa."); }
+  constructor(readonly attempt: AttemptView | null, readonly journeyVersion?: number) { super("A conversa mudou desde a sua última mensagem. Atualize a conversa para continuar."); }
 }
 function parseAttempt(value: unknown): AttemptView { return attemptViewSchema.parse(value) as AttemptView; }
 function actorParameters(actor: CurrentActor) {

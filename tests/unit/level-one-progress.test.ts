@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import { buildLevelOneIntroduction, buildLevelOneProgress, levelOneSupport } from "@/helpers/game/level-one-progress";
+import type { AttemptChecklistItem } from "@/types/simulation";
+
+const checklist: AttemptChecklistItem[] = [
+  { id: "segment", label: "Segmento", state: "pending" },
+  { id: "size", label: "Porte mínimo", state: "pending" },
+  { id: "red-flag:0", label: "Orçamento abaixo de R$ 800", state: "pending" },
+];
+
+describe("buildLevelOneProgress", () => {
+  it("prioritizes the vague fact from this turn and maps evidence IDs to checklist IDs", () => {
+    expect(buildLevelOneProgress(checklist, "customer-segment").currentStep).toMatchObject({
+      factId: "segment", label: "Segmento", instruction: expect.any(String),
+    });
+    expect(buildLevelOneProgress(checklist, "sales-team-size").currentStep?.factId).toBe("size");
+    expect(buildLevelOneProgress(checklist, "red-flag:0").currentStep?.factId).toBe("red-flag:0");
+  });
+
+  it("falls back to the first pending criterion when there is no pending vague fact", () => {
+    const items = checklist.map((item, index) => ({ ...item, state: index === 0 ? "verified-ok" as const : item.state }));
+    expect(buildLevelOneProgress(items, "customer-segment").currentStep?.factId).toBe("size");
+    expect(buildLevelOneProgress(checklist, null).currentStep?.factId).toBe("segment");
+  });
+
+  it("marks the decision ready when every applicable criterion is verified", () => {
+    const items = checklist.map((item) => ({ ...item, state: "verified-ok" as const }));
+    expect(buildLevelOneProgress(items, null)).toMatchObject({ currentStep: null, decisionReady: true });
+  });
+
+  it("traz um exemplo de pergunta para cada critério pendente", () => {
+    for (const id of ["customer-segment", "sales-team-size", "red-flag:0"])
+      expect(buildLevelOneProgress(checklist, id).currentStep?.example).toMatch(/\?$/);
+  });
+
+  it("vai direto para a decisão quando uma red flag se confirma, mesmo com critérios pendentes", () => {
+    const items = checklist.map((item) => item.id === "red-flag:0" ? { ...item, state: "verified-blocking" as const } : item);
+    const progress = buildLevelOneProgress(items, null, "guided");
+    expect(progress).toMatchObject({ currentStep: null, decisionReady: true });
+    expect(progress.decisionExamples?.disqualify).toContain("Orçamento abaixo de R$ 800");
+  });
+
+  it("libera o jogador das outras perguntas quando um impedimento já apareceu", () => {
+    const blocking = checklist.map((item) => item.id === "red-flag:0" ? { ...item, state: "verified-blocking" as const } : item);
+    const complete = checklist.map((item) => ({ ...item, state: "verified-ok" as const }));
+    expect(buildLevelOneProgress(blocking, null).decisionInstruction).not.toBe(buildLevelOneProgress(complete, null).decisionInstruction);
+  });
+
+  it("avisa que é preciso perguntar de novo só no critério que ficou sem resposta clara", () => {
+    const asked = buildLevelOneProgress(checklist, "red-flag:0").currentStep!;
+    const items = checklist.filter((item) => item.id === "red-flag:0");
+    const first = buildLevelOneProgress(items, null).currentStep!;
+    expect(asked.instruction).toContain(first.instruction);
+    expect(asked.instruction).not.toBe(first.instruction);
+  });
+
+  it("não dá exemplos de decisão no desafio", () => {
+    const items = checklist.map((item) => ({ ...item, state: "answered" as const }));
+    expect(buildLevelOneProgress(items, null, "assisted")).toMatchObject({ currentStep: null, decisionReady: true, decisionExamples: null });
+  });
+});
+
+describe("levelOneSupport", () => {
+  it.each([
+    ["simulation", "active", null, "guided"], ["boss", "active", 240_001, "independent"], ["boss", "active", 240_000, "assisted"],
+    ["boss", "active", null, "independent"], ["simulation", "completed", null, "ended"], ["boss", "game_over", 0, "ended"],
+  ] as const)("%s %s com %s ms restantes usa o apoio %s", (phase, status, remainingMs, support) => {
+    expect(levelOneSupport({ phase, status, bossTimeLimitMs: 480_000 }, remainingMs)).toBe(support);
+  });
+});
+
+describe("buildLevelOneIntroduction", () => {
+  it.each([
+    [{ leadName: "Renata Lima", seller: { name: "David  Souza", company: "Cernify" } }, "Oi, Renata! Aqui é David, da Cernify. "],
+    [{ seller: { name: "", company: "Cernify" } }, "Oi! Aqui é da Cernify. "],
+    [{ leadName: "Renata", seller: { name: "David", company: " " } }, "Oi, Renata! Aqui é David. "],
+    [{ leadName: "Renata" }, "Oi, Renata! "],
+    [{ leadName: "Renata", seller: { name: "David", company: "gmail.com" } }, "Oi, Renata! Aqui é David. "],
+    [{ leadName: "Renata", seller: { name: "David", company: "Loja 2.0 Tech" } }, "Oi, Renata! Aqui é David, da Loja 2.0 Tech. "],
+  ])("monta a apresentação sem as partes ausentes", (input, start) => {
+    expect(buildLevelOneIntroduction(input)).toBe(`${start}Para te indicar a melhor opção, posso fazer algumas perguntas rápidas?`);
+  });
+});

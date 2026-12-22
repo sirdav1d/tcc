@@ -1,33 +1,59 @@
-import type { LevelRubric } from "@/types/pedagogy";
+import type { LevelOneDecisionNotice, LevelRubric } from "@/types/pedagogy";
 import type { GameLevelId } from "@/types/domain";
 
 export const PEDAGOGY_RULE_VERSION = "pedagogy-v2" as const;
 
-// What the seller does to meet each criterion of levels 2 to 5, shown next to its label in the briefing.
-export const PEDAGOGY_CRITERION_HINTS: Readonly<Record<string, string>> = {
-  "cause-investigated": "Pergunte o que provoca o problema, não só como ele aparece.",
-  "consequence-investigated": "Descubra o que acontece na operação quando o problema se repete.",
-  "impact-measured": "Peça um número: tempo, dinheiro ou volume perdido.",
-  "impact-confirmed": "Resuma o que ouviu e confirme com o lead antes de seguir.",
-  acknowledged: "Mostre que entendeu a preocupação antes de responder.",
-  "cause-isolated": "Pergunte o que está por trás da objeção antes de oferecer saída.",
-  "response-aligned": "Responda ao critério que o lead confirmou, sem desconto automático.",
-  "budget-checked": "Confirme se existe verba e em qual faixa.",
-  "authority-checked": "Descubra quem decide e quem influencia, sem presumir pelo cargo.",
-  "need-checked": "Confirme qual dor é prioridade agora.",
-  "timing-checked": "Pergunte quando a empresa pretende agir e por quê.",
-  "risk-checked": "Pergunte o que pode travar a decisão.",
-  "crm-consistent": "Registre no CRM só o que o lead confirmou, com as pendências.",
-  "value-confirmed": "Confirme com o lead o ganho que a solução traz para ele.",
-  "urgency-grounded": "Ancore a urgência num motivo real que o lead citou.",
-  "decision-maker-confirmed": "Garanta que o decisor estará na próxima reunião.",
-  "meeting-window-requested": "Proponha horários concretos para a reunião.",
-  "meeting-agreed": "Feche data e horário confirmados pelo lead.",
-  "handoff-complete": "Registre para o closer o que foi combinado, os riscos e o próximo passo.",
+// A hedged value only counts as evidence when it is at least this fraction of the threshold away from it.
+export const HEDGE_CLEAR_MARGIN = 0.2;
+
+// Fractions of a delivery limit that the lead states as its own deadline. All of them clear HEDGE_CLEAR_MARGIN.
+export const DELIVERY_ANSWER_RATIOS = { present: [0.25, 0.5, 0.75], absent: [1.5, 2, 3] } as const;
+
+// The lead's budget is drawn within this distance of the company's average ticket, on the side of the limit its scenario requires.
+export const BUDGET_TICKET_SPREAD = 0.3;
+// Budget range, as fractions of the limit, when the average ticket has no value on that side.
+export const BUDGET_LIMIT_RATIOS = { present: [0.5, 1 - HEDGE_CLEAR_MARGIN], absent: [1 + HEDGE_CLEAR_MARGIN, 2] } as const;
+
+export const LEVEL_ONE_STEP_INSTRUCTIONS = {
+  segment: "Descubra se é compra pessoal ou de empresa.",
+  size: "Descubra o tamanho da equipe.",
+  resale: "Descubra se é para uso próprio ou revenda.",
+  budget: "Descubra quanto o lead pode investir.",
+  delivery: "Descubra até quando o lead precisa receber.",
+  redFlag: "Descubra se esta condição vale para o lead.",
+  decision: "Agora decida: avançar ou desqualificar?",
+  decisionBlocked: "Um impedimento já basta para decidir, sem perguntar o resto. Avançar ou desqualificar?",
+  retry: "O lead não deu uma resposta clara.",
+} as const;
+
+export const LEVEL_ONE_SEGMENT_QUESTION = "É para uso pessoal ou para a sua empresa?";
+export const LEVEL_ONE_SIZE_QUESTION = "Quantas pessoas trabalham na equipe de vocês?";
+
+// Each criterion of levels 2 to 5 as a short goal; the briefing lists them, so each one must fit half a column.
+export const PEDAGOGY_CRITERION_GOALS: Readonly<Record<string, string>> = {
+  "cause-investigated": "Descobrir a causa do problema",
+  "consequence-investigated": "Entender o que o problema provoca na rotina",
+  "impact-measured": "Conseguir um número que mostre o prejuízo",
+  "impact-confirmed": "Confirmar com o lead o resumo do problema",
+  acknowledged: "Reconhecer a preocupação do lead",
+  "cause-isolated": "Descobrir o motivo real da objeção",
+  "response-aligned": "Responder ao motivo real da objeção",
+  "budget-checked": "Confirmar a verba da compra",
+  "authority-checked": "Saber quem aprova a compra",
+  "need-checked": "Achar a dor principal do lead",
+  "timing-checked": "Saber o prazo da compra",
+  "risk-checked": "Ver o que pode travar a compra",
+  "crm-consistent": "Registrar os fatos no CRM",
+  "value-confirmed": "Confirmar o ganho com a compra",
+  "urgency-grounded": "Saber por que comprar agora",
+  "decision-maker-confirmed": "Levar quem decide à reunião",
+  "meeting-window-requested": "Propor horários de reunião",
+  "meeting-agreed": "Fechar a data da reunião",
+  "handoff-complete": "Passar o caso ao closer",
 };
 export const PEDAGOGY_RUBRICS: Record<GameLevelId, LevelRubric> = {
   0: { technique: "superficial", criteria: [], guidance: "Conclua as atividades guiadas de fundamentos." },
-  1: { technique: "triagem", criteria: ["segment-confirmed", "size-confirmed", "redflags-checked", "fit-decision"], guidance: "Confirme o perfil atendido e as condições de desqualificação configuradas antes de decidir." },
+  1: { technique: "triagem", criteria: ["segment-confirmed", "size-confirmed", "redflags-checked", "fit-decision"], guidance: "Faça perguntas para confirmar cada critério do que é um cliente ideal (ICP). Depois decida: avançar com o lead ou desqualificar." },
   2: { technique: "investigacao_de_dor", criteria: ["cause-investigated", "consequence-investigated", "impact-measured", "impact-confirmed"], guidance: "Investigue causa, consequência e medida do impacto antes de confirmar o entendimento." },
   3: { technique: "acolhimento_de_objecao", criteria: ["acknowledged", "cause-isolated", "response-aligned"], guidance: "Acolha a preocupação, isole a causa e responda ao critério confirmado." },
   4: { technique: "qualificacao_avancada", criteria: ["budget-checked", "authority-checked", "need-checked", "timing-checked", "risk-checked", "crm-consistent"], guidance: "Investigue BANT e riscos; registre fatos e pendências sem presumir autoridade pelo cargo." },
@@ -36,8 +62,11 @@ export const PEDAGOGY_RUBRICS: Record<GameLevelId, LevelRubric> = {
 // Immediate feedback for each `violated:<code>` the evidence engine emits; prompt injection keeps its own path.
 export const PEDAGOGY_VIOLATION_FEEDBACK: Readonly<Record<string, string>> = {
   "automatic-discount": "Desconto oferecido sem isolar a causa da objeção. Acolha a preocupação e investigue a causa antes de negociar.",
-  confrontation: "Confrontar a preocupação do lead prejudica a conversa. Acolha a objeção antes de responder.",
-  "fit-decision": "A decisão precisa seguir os critérios do ICP confirmados na conversa.",
+  confrontation: "Sua resposta soou como confronto. Mostre que entendeu o lead antes de responder.",
+};
+export const LEVEL_ONE_DECISION_NOTICES: Record<LevelOneDecisionNotice, string> = {
+  incomplete: "Ainda é cedo para decidir. Confirme os critérios que faltam.",
+  mismatch: "A decisão ou o motivo não combina com o que o lead disse. Releia as respostas.",
 };
 
 // Visibility belongs to the frozen case. Each factual answer and its evidence use these same IDs.

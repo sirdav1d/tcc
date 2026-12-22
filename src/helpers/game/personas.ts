@@ -21,6 +21,7 @@ import {
   LEVEL_ONE_MOOD_DIRECTIVES,
   MOOD_DIRECTIVES,
 } from "@/constants/personas";
+import { PROFILE_AVATARS } from "@/constants/profile-avatars";
 
 export function buildSimulationPersonaContext(input: {
   seed: string;
@@ -92,6 +93,18 @@ export function buildLeadIdentity(input: {
     role: role.title,
     disc: pick(profiles, stableHash(`${input.seed}:disc`)),
   };
+}
+
+export function leadAvatarIdForPersona(persona: { name: string; role: string | null }): string | null {
+  const firstName = persona.name.trim().split(/\s+/)[0];
+  const gender = LEAD_FIRST_NAMES.female.includes(firstName as (typeof LEAD_FIRST_NAMES.female)[number])
+    ? "female"
+    : LEAD_FIRST_NAMES.male.includes(firstName as (typeof LEAD_FIRST_NAMES.male)[number]) ? "male" : null;
+  if (!gender) return null;
+  const avatars = PROFILE_AVATARS.filter((avatar) => avatar.gender === gender);
+  // The role is hidden while the attempt is active; hashing only the stable name avoids changing avatars when it is revealed.
+  const hash = stableHash(persona.name);
+  return avatars[hash % avatars.length]?.id ?? null;
 }
 
 export function pick<T>(values: readonly T[], hash: number) {

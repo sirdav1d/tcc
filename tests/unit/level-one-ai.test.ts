@@ -91,6 +91,18 @@ describe("level one lead reply", () => {
     expect(build(["sales-team-size"]).prompt).toContain(String(HIDDEN_SIZE));
   });
 
+  it("tells only a reseller that it buys to resell, and only after that fact is revealed", () => {
+    const scenario = buildScenario();
+    const criteria = { ...scenario.icp.criteria, redFlags: ["Revenda buscando preço de atacado"] };
+    const system = (failing: "redFlag:0" | null, revealed: string[]) => {
+      const current = { ...scenario, icp: { ...scenario.icp, criteria, segment: "B2B" as const, failing } };
+      return buildLevelOneReplyPrompt({ persona: personaContext, scenario: current, facts: revealedIcpFacts(current, revealed), history: [], message: "Oi" }).system;
+    };
+    expect(system("redFlag:0", ["red-flag:0"])).toMatch(/revender/);
+    expect(system("redFlag:0", ["customer-segment"])).not.toMatch(/revend|atacado/i);
+    expect(system(null, ["red-flag:0"])).not.toMatch(/revender/);
+  });
+
   it("leaves the drawn need out of the reply, so the lead keeps the motive of its own opening", () => {
     const scenario = buildScenario();
     const reply = (segment: "B2B" | "B2C") => buildLevelOneReplyPrompt({ persona: personaContext,
@@ -147,6 +159,41 @@ describe("level one lead reply", () => {
     expect(result.disclosedFactIds).toEqual(["customer-segment"]);
   });
 
+  it("promotes an unclear disclosure when the quoted phrase confirms the fact", async () => {
+    const leadReplyText = "Somos uma empresa B2B.";
+    stream.mockReturnValueOnce(streamed([leadReplyText], leadReplyText, [
+      { factId: "customer-segment", state: "unclear", quote: "empresa B2B" },
+    ]));
+    const { generateLevelOneReply } = await import("@/lib/ai/level-one");
+    const missedQuestion: LevelOneIntents = { asked: [], decision: "none", reason: "none", respectful: true };
+    const result = await generateLevelOneReply(buildInput({ intents: missedQuestion }), { actor, personaContext,
+      revealedFactIds: ["customer-segment"], admitReply: async (model) => admission(model) });
+    expect(result.disclosedFactIds).toEqual(["customer-segment"]);
+  });
+
+  it("keeps the fact pending when an unclear disclosure quotes a vague phrase", async () => {
+    const leadReplyText = "Não sei ainda.";
+    stream.mockReturnValueOnce(streamed([leadReplyText], leadReplyText, [
+      { factId: "customer-segment", state: "unclear", quote: "não sei ainda" },
+    ]));
+    const { generateLevelOneReply } = await import("@/lib/ai/level-one");
+    const result = await generateLevelOneReply(buildInput({ intents }), { actor, personaContext,
+      revealedFactIds: ["customer-segment"], admitReply: async (model) => admission(model) });
+    expect(result.disclosedFactIds).toEqual([]);
+  });
+
+  it("returns a feedback-only fact for an embedded vague answer without making it evidence", async () => {
+    const leadReplyText = "Meu orçamento é por volta de R$ 800 por máquina.";
+    stream.mockReturnValueOnce(streamed([leadReplyText], leadReplyText, [
+      { factId: "red-flag:0", state: "unclear", quote: "por volta de R$ 800 por máquina" },
+    ]));
+    const { generateLevelOneReply } = await import("@/lib/ai/level-one");
+    const result = await generateLevelOneReply(buildInput({ intents: { ...intents, asked: [] } }), { actor, personaContext,
+      revealedFactIds: ["red-flag:0"], admitReply: async (model) => admission(model) });
+    expect(result.feedbackOnlyFactIds).toEqual(["red-flag:0"]);
+    expect(result.disclosedFactIds).toEqual([]);
+  });
+
   it("keeps the segment pending when the quote does not name the lead's segment", async () => {
     const leadReplyText = "Isso mesmo, fazemos isso.";
     stream.mockReturnValueOnce(streamed([leadReplyText], leadReplyText, [
@@ -156,6 +203,23 @@ describe("level one lead reply", () => {
     const result = await generateLevelOneReply(buildInput({ intents }), { actor, personaContext,
       revealedFactIds: ["customer-segment"], admitReply: async (model) => admission(model) });
     expect(result.disclosedFactIds).toEqual([]);
+  });
+
+  it.each([
+    ["accepts", "a lone question whose answer was cited from an earlier turn", ["segment"], "Sim, para a empresa.", ["customer-segment"]],
+    ["rejects", "a lone question whose current answer does not confirm the fact", ["segment"], "Já respondi isso.", []],
+    ["accepts", "a double question when the reply names the segment", ["segment", "redFlag:0"], "Sim, para a empresa.", ["customer-segment"]],
+    ["rejects", "a double question when the reply does not name the segment", ["segment", "redFlag:0"], "Sim, é isso mesmo.", []],
+    ["rejects", "an earlier answer about a criterion that was not asked", [], "Sim, para a empresa.", []],
+  ] as const)("%s %s", async (_verb, _case, asked, leadReplyText, expected) => {
+    stream.mockReturnValueOnce(streamed([leadReplyText], leadReplyText, [
+      { factId: "customer-segment", state: "confirmed", quote: "Somos uma empresa." },
+    ]));
+    const { generateLevelOneReply } = await import("@/lib/ai/level-one");
+    const result = await generateLevelOneReply(buildInput({ intents: { ...intents, asked: [...asked] } }), { actor, personaContext,
+      revealedFactIds: ["customer-segment"], admitReply: async (model) => admission(model) });
+    expect(result.disclosedFactIds).toEqual(expected);
+    if (expected.length) expect(result.disclosures).toEqual([{ factId: "customer-segment", state: "confirmed", quote: leadReplyText }]);
   });
 
   it("moves to the next model with a new admission when the first fails", async () => {
@@ -218,10 +282,20 @@ describe("level one simulator path", () => {
     expect(evaluation.failureCodes).not.toContain("missing:n1.segment-confirmed");
     expect(evaluation.evidenceIds?.some((id) => id.includes("n1.segment-confirmed:observed"))).toBe(true);
   });
+
+  it("keeps only the validated quotes of the lead in the evaluation", async () => {
+    const reply = "Compro para a minha empresa. Sobre orçamento, não sei ainda.";
+    stream.mockReturnValueOnce(streamed([reply], reply, [
+      { factId: "customer-segment", state: "confirmed", quote: " Compro para a minha empresa. " },
+      { factId: "red-flag:0", state: "unclear", quote: "não sei ainda" }]));
+    const { simulateLeadResponse } = await import("@/lib/ai/simulator");
+    const evaluation = await simulateLeadResponse(buildInput({ intents }), { actor, admitReply: async (model) => admission(model) });
+    expect(evaluation.disclosures).toEqual([{ factId: "customer-segment", quote: "Compro para a minha empresa." }]);
+  });
 });
 
 describe("level one opening", () => {
-  const openingInput = () => ({ scenario: buildScenario(), personaContext });
+  const openingInput = () => ({ scenario: buildScenario(), personaContext, sessionId: "session-n1-opening" });
 
   it("streams the opening with its own admission and forwards partials", async () => {
     stream.mockReturnValueOnce(streamed(["Oi!", "Oi! Vocês montam PC?"]));

@@ -1,7 +1,14 @@
+import type { GameLevelId } from "@/types/domain";
+
 export const MAX_SIMULATION_MESSAGE_LENGTH = 4_000;
 export const MAX_CRM_FIELD_LENGTH = 5_000;
 export const MIN_LEARNING_CRM_FIELD_LENGTH = 3;
 export const RECOVERY_WINS_REQUIRED = 2;
+export const SIMULATION_WINS_TO_UNLOCK: Readonly<Record<GameLevelId, number>> = { 0: 1, 1: 4, 2: 1, 3: 1, 4: 1, 5: 1 };
+// Only for texts: the database enforces the limit in private.boss_time_limit_ms().
+export const BOSS_TIME_LIMIT_MINUTES = 8;
 export const BOSS_TIME_ANNOUNCEMENTS_MS = [120_000, 60_000, 30_000] as const;
 export const BOSS_TIME_WARNING_MS = 60_000;
 export const MAX_SIMULATION_CLOCK_SNAPSHOT_AGE_MS = 1_000;
+// The challenge gives help once the remaining time is at or below this share of its limit.
+export const BOSS_HELP_REMAINING_RATIO = 0.5;

@@ -2,7 +2,7 @@ import "server-only";
 import { generateText, Output } from "ai";
 import { z } from "zod";
 import { buildLevelOneIntentPrompt, buildLevelOneOpeningPrompt, buildLevelOneReplyPrompt } from "@/helpers/ai/level-one-prompts";
-import { requestedIcpFactIds, revealedIcpFacts, validatedDisclosureFactIds } from "@/helpers/game/icp-evidence";
+import { requestedIcpFactIds, revealedIcpFacts, validatedDisclosureFactIds, withCurrentReplyQuote } from "@/helpers/game/icp-evidence";
 import { runGuardedAiAttempt } from "@/lib/ai/guarded-attempt";
 import { getAiMaxOutputTokens, getLiveAiModels } from "@/lib/ai/model";
 import { streamStructuredOutput } from "@/lib/ai/stream-structured-output";
@@ -72,26 +72,35 @@ export async function classifyLevelOneIntents(input: SimulationInput, options: C
   });
 }
 
-export async function generateLevelOneReply(input: SimulationInput, options: ReplyOptions): Promise<{ leadReplyText: string; disclosures: LevelOneDisclosure[]; disclosedFactIds: string[]; usage: AiAttemptUsage; model: string; ttfbMs: number | null }> {
+export async function generateLevelOneReply(input: SimulationInput, options: ReplyOptions): Promise<{ leadReplyText: string; disclosures: LevelOneDisclosure[]; disclosedFactIds: string[]; feedbackOnlyFactIds: string[]; usage: AiAttemptUsage; model: string; ttfbMs: number | null }> {
   const scenario = input.scenario as PedagogyScenario;
   const scenarioWithIcp = { ...scenario, icp: scenarioIcp(input) };
+  const requestedFactIds = requestedIcpFactIds(scenarioWithIcp.icp, input.intents?.asked ?? []);
   const { system, prompt } = buildLevelOneReplyPrompt({
     persona: options.personaContext, scenario: scenarioWithIcp,
-    facts: revealedIcpFacts(scenarioWithIcp, options.revealedFactIds),
+    facts: revealedIcpFacts(scenarioWithIcp, options.revealedFactIds, input.tenantConfig.averageTicket),
     history: input.confirmedHistory ?? [], message: input.message,
-    requestedFactIds: requestedIcpFactIds(scenarioWithIcp.icp, input.intents?.asked ?? []),
+    requestedFactIds,
   });
   return firstModelThatSucceeds(options.abortSignal, async (candidate) => {
     const result = await streamLeadText(candidate, { actor: options.actor, sessionId: input.sessionId, preadmitted: await options.admitReply(candidate.name),
       abortSignal: options.abortSignal, system, prompt, onPartial: options.onPartial });
+    const disclosures = withCurrentReplyQuote(scenarioWithIcp.icp, result.disclosures, result.leadReplyText, requestedFactIds);
     const disclosedFactIds = input.intents ? validatedDisclosureFactIds({ scenario: scenarioWithIcp, intents: input.intents,
-      disclosures: result.disclosures, leadReplyText: result.leadReplyText }) : [];
-    return { ...result, disclosedFactIds, ttfbMs: result.usage.ttfbMs };
+      disclosures, leadReplyText: result.leadReplyText }) : [];
+    const allowedFactIds = new Set(requestedIcpFactIds(scenarioWithIcp.icp,
+      ["segment", "size", "redFlag:0", "redFlag:1", "redFlag:2"]));
+    const disclosed = new Set(disclosedFactIds);
+    const feedbackOnlyFactIds = [...new Set(disclosures.filter((disclosure) => {
+      const quote = disclosure.quote.trim();
+      return quote.length > 0 && quote.length <= 240 && result.leadReplyText.includes(quote)
+        && allowedFactIds.has(disclosure.factId) && !disclosed.has(disclosure.factId);
+    }).map((disclosure) => disclosure.factId))];
+    return { ...result, disclosures, disclosedFactIds, feedbackOnlyFactIds, ttfbMs: result.usage.ttfbMs };
   });
 }
 
-// No session id: the admission RPC only accepts legacy sessions, so the opening is limited by the user's quota and single active operation.
-export async function generateLevelOneOpening(input: { scenario: PedagogyScenario; personaContext: SimulationPersonaContext }, options: { actor?: CurrentActor; onPartial?: ReplyOptions["onPartial"] }): Promise<{ leadReplyText: string; usage: AiAttemptUsage; model: string }> {
+export async function generateLevelOneOpening(input: { scenario: PedagogyScenario; personaContext: SimulationPersonaContext; sessionId: string }, options: { actor?: CurrentActor; onPartial?: ReplyOptions["onPartial"] }): Promise<{ leadReplyText: string; usage: AiAttemptUsage; model: string }> {
   const { system, prompt } = buildLevelOneOpeningPrompt({ persona: input.personaContext, scenario: input.scenario });
-  return firstModelThatSucceeds(undefined, (candidate) => streamLeadText(candidate, { actor: options.actor, system, prompt, onPartial: options.onPartial }));
+  return firstModelThatSucceeds(undefined, (candidate) => streamLeadText(candidate, { actor: options.actor, sessionId: input.sessionId, system, prompt, onPartial: options.onPartial }));
 }

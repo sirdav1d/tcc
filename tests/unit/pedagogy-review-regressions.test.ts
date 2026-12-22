@@ -20,14 +20,18 @@ it("N1 revela a resposta ao lead, mas mantém a pergunta sem evidência até a c
  expect(result.failureCodes).toContain("missing:n1.segment-confirmed");
  expect(result.revealedFactIds).toContain("customer-segment");
 });
-it("N1 ignora disclosures de fatos que não foram perguntados", () => {
+// Spec decision 2 (docs/superpowers/specs/2026-12-18-nivel-1-compreensao-design.md, "Decisões aprovadas", item 2):
+// classifier failures (lost embedded question, unclear disclosure) still count when the quoted phrase passes
+// quoteMatchesFact. disclosedFactIds reaching evaluation are already quote-gated upstream, so `asked` gates
+// only prompt revelation to the lead, never evidence acceptance.
+it("N1 aceita disclosure validada pela frase mesmo sem o fato em asked (decisão 2 da spec)", () => {
  const input = buildLevelCase(1, "simulation");
  const result = evaluateLevelEvidence({ levelId: 1, scenario: input.scenario!, previousEvidence: [],
   sourceTurnId: "unasked-answer", message: "Vocês atendem empresas?", crm: input.crmState,
   intents: { asked: ["segment"], decision: "none", reason: "none", respectful: true },
   disclosedFactIds: ["sales-team-size"] });
  expect(result.evidence.some((item) => item.criterionId === "n1.segment-confirmed" && item.kind === "observed")).toBe(false);
- expect(result.evidence.some((item) => item.criterionId === "n1.size-confirmed" && item.kind === "observed" && item.factIds.includes("sales-team-size"))).toBe(false);
+ expect(result.evidence.some((item) => item.criterionId === "n1.size-confirmed" && item.kind === "observed" && item.factIds.includes("sales-team-size"))).toBe(true);
 });
 const contradictions = [
   {levelId:1 as const,phase:"simulation" as const,valid:levelScripts[1][1],violation:"Não vou avançar esta oportunidade.",code:"fit-decision"},

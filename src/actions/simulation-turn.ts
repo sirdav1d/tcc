@@ -3,7 +3,7 @@ import { SALES_FRAMEWORK } from "@/constants/sales-framework";
 import { readJourneyV2 } from "@/lib/supabase/journey-store";
 import { SimulationStateConflict } from "@/lib/supabase/simulation-store";
 import { buildLeadIdentity, buildSimulationPersonaContext } from "@/helpers/game/personas";
-import { createPedagogyScenario } from "@/helpers/game/scenarios";
+import { createPedagogyScenario, drawLeadMismatch } from "@/helpers/game/scenarios";
 import { evaluateLevelEvidence } from "@/helpers/game/evidence";
 import { PEDAGOGY_RUBRICS, PEDAGOGY_RULE_VERSION } from "@/constants/pedagogy";
 import { applyOutcomeToJourney, evaluateSdrInput } from "@/helpers/game/pedagogy";
@@ -13,6 +13,7 @@ import { classifyLevelOneIntents } from "@/lib/ai/level-one";
 import { reserveSimulationTurn, getPreviousSimulationLead, freezeSimulationPersona, commitSimulationTurn, failSimulationTurn } from "@/lib/supabase/simulation-store";
 import { admitSimulationFallback, admitSimulationReply, cancelUninvokedAiAttempt } from "@/lib/supabase/ai-attempts";
 import { createXapiStatement } from "@/lib/telemetry/xapi";
+import { playerVisibleTurn } from "@/helpers/simulation/outcome";
 import type { CurrentActor } from "@/types/auth";
 import type { DiSCProfile, SimulationInput, SimulationEvaluation } from "@/types/domain";
 import type { ReservedSimulationTurn, TurnRequest, TurnResult, SimulationPersonaContext, AiTurnAdmission } from "@/types/simulation";
@@ -37,7 +38,7 @@ export async function prepareSimulationTurn(turn: { actor: CurrentActor; input: 
 export async function runSimulationTurn(prepared: Prepared, dependencies = defaults,
   onPartial?: (partial: { leadReplyText?: string }) => void | Promise<void>, abortSignal?: AbortSignal
 ): Promise<{ kind: "committed"; result: TurnResult }> {
-  if (prepared.kind === "replay") return { kind: "committed", result: prepared.result };
+  if (prepared.kind === "replay") return { kind: "committed", result: playerVisibleTurn(prepared.result) };
   const { actor, reservation: turn } = prepared;
   const state = { invocationStarted: false };
   try {
@@ -57,7 +58,7 @@ export async function runSimulationTurn(prepared: Prepared, dependencies = defau
       evaluation, journey: applyOutcomeToJourney(turn.journey, input.levelId, evaluation), pedagogyState: nextPedagogyState(committedInput, turn, evaluation, committedAssessment),
       telemetry: ["evaluated-turn", ...evaluation.telemetryVerbs].map((verb) => buildTurnTelemetry(prepared, evaluation, verb, personaContext.persona.disc)),
     });
-    return { kind: "committed", result };
+    return { kind: "committed", result: playerVisibleTurn(result) };
   } catch (error) {
     if (!state.invocationStarted) await dependencies.cancelUninvokedAiAttempt(attemptContext(prepared)).catch(() => undefined);
     await dependencies.failSimulationTurn(actor, turn.turnId).catch(() => undefined);
@@ -105,7 +106,8 @@ function buildInput(prepared: Extract<Prepared, { kind: "ready" }>, contact: { n
   const scenario = turn.context.scenarioSnapshot;
   const state = turn.context.pedagogyState;
   const exercise = state.scenario ?? createPedagogyScenario({ seed: scenario.seed, levelId: turn.attempt.levelId,
-    phase: turn.attempt.phase, tenantConfig: scenario.tenantConfig, createdAt: turn.attempt.serverNow, contact });
+    phase: turn.attempt.phase, mismatch: drawLeadMismatch({ seed: scenario.seed, phase: turn.attempt.phase, journey: turn.journey }),
+    tenantConfig: scenario.tenantConfig, createdAt: turn.attempt.serverNow, contact });
   return { tenant: actor.tenant, user: actor.user, tenantConfig: { ...scenario.tenantConfig,
     tenantId: actor.tenant.id, salesFramework: SALES_FRAMEWORK, updatedAt: scenario.tenantConfig.version },
     journey: turn.journey, levelId: turn.attempt.levelId, phase: turn.attempt.phase,

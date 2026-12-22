@@ -40,6 +40,8 @@ describe("academic analytics exports", () => {
       aiUsage: [
         {
           sessionId: "550e8400-e29b-41d4-a716-446655440000",
+          relatedSessionId: "550e8400-e29b-41d4-a716-446655440000",
+          evidenceVersion: "session-link-v2",
           provider: "groq",
           model: "llama-3.3-70b-versatile",
           promptTokens: 120,
@@ -57,13 +59,20 @@ describe("academic analytics exports", () => {
       "event_id", "verb_id", "object_id", "success", "score", "technique", "message_count",
       "active_elapsed_ms", "ai_provider", "ai_model", "prompt_tokens", "completion_tokens",
       "total_tokens", "estimated_cost_usd", "ttfb_ms", "model_latency_ms", "crm_field",
-      "crm_required", "attempt_seed", "persona_name", "persona_mood", "persona_disc", "boss_title", "created_at",
+      "crm_required", "attempt_seed", "persona_name", "persona_mood", "persona_disc", "boss_title", "lead_opening", "created_at",
       "source_id", "evidence_version", "provenance", "related_session_id",
     ]);
     expect(csv).toContain("telemetry_xapi");
     expect(csv).toContain("ai_usage");
     expect(csv).toContain("ai_provider,ai_model,prompt_tokens,completion_tokens,total_tokens");
     expect(csv).toContain("groq,llama-3.3-70b-versatile,120,48,168");
+    const [header, ...rows] = csv.trimEnd().split("\n");
+    const columns = header.split(",");
+    const usageRow = rows.find((row) => row.startsWith("ai_usage,"))!;
+    const cell = (column: string) => usageRow.split(",")[columns.indexOf(column)];
+    expect([cell("related_session_id"), cell("estimated_cost_usd")]).toEqual([
+      "550e8400-e29b-41d4-a716-446655440000", "0.018",
+    ]);
     expect(csv).toContain("filled-crm-field");
     expect(csv).not.toContain("rawValue");
   });
@@ -83,6 +92,7 @@ describe("academic analytics exports", () => {
       sessions: [{
         id: sessionId, userId: "user-demo", levelId: 4, phase: "boss", status: "completed", activeElapsedMs: 318000,
         attemptSeed: "seed", personaContext: { persona: { name: "Ana Souza", mood: "apressado", disc: "S" } },
+        leadOpening: "Oi, vocês montam computadores para empresas?",
         completedAt: "2026-06-27T00:10:00.000Z", startedAt: "2026-06-27T00:00:00.000Z",
       }],
     });
@@ -95,6 +105,7 @@ describe("academic analytics exports", () => {
     expect(columns.filter((column) => column.includes("patience"))).toEqual([]);
     expect([cell(turn, "message_count"), cell(turn, "active_elapsed_ms"), cell(turn, "persona_disc")]).toEqual(["4", "93000", "I"]);
     expect([cell(session, "message_count"), cell(session, "active_elapsed_ms"), cell(session, "persona_disc")]).toEqual(["", "318000", "S"]);
+    expect(session).toContain('"Oi, vocês montam computadores para empresas?"');
   });
 
   it("flattens serializable persona context and safely ignores malformed session context", () => {

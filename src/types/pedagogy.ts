@@ -16,6 +16,9 @@ export type LevelOneIntents = {
   asked: IcpCriterionRef[]; decision: "none" | "advance" | "disqualify";
   reason: IcpCriterionRef | "none"; respectful: boolean;
 };
+// Why a level one decision was not accepted, without revealing whether the lead is approvable.
+export type LevelOneDecisionNotice = "incomplete" | "mismatch";
+export type LevelOneSupport = "guided" | "independent" | "assisted" | "ended";
 export type LevelOneDisclosure = {
   factId: string; state: "confirmed" | "denied" | "unclear"; quote: string;
 };

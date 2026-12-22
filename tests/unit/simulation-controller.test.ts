@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSimulationController } from "@/hooks/use-simulation-controller";
-import { buildAttempt } from "./support/attempt";
+import { buildAttempt, buildTurnResult } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
 
 const mocks = vi.hoisted(() => ({ sync: vi.fn(), restart: vi.fn(), crm: vi.fn() }));
@@ -84,6 +84,33 @@ describe("simulation controller recovery", () => {
     await act(async () => { finish(new Response("")); await pending; });
     const terminal = controller(buildAttempt({ status: "completed" }));
     await send(terminal); expect(fetch).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("explicit introduction message", () => {
+  it("sends an explicit message once when it is submitted twice in the same tick", async () => {
+    let finish!: (value: Response) => void;
+    const fetch = vi.fn().mockImplementation(() => new Promise<Response>(resolve => { finish = resolve; }));
+    vi.stubGlobal("fetch", fetch);
+    const result = controller();
+    let first!: Promise<void>, second!: Promise<void>;
+    await act(async () => { first = result.current.submitMessage("Oi, sou David."); second = result.current.submitMessage("Oi, sou David."); await Promise.resolve(); });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await act(async () => { finish(new Response("")); await Promise.all([first, second]); });
+  });
+
+  it("sends the explicit message and neither sends nor loses the typed draft", async () => {
+    const fetch = vi.fn().mockImplementation(async (_url, init) => {
+      const request = JSON.parse(init.body);
+      return new Response(`event: final\ndata: ${JSON.stringify(buildTurnResult(request.requestId, buildAttempt({ stateVersion: 1, messages: [{ id: "u", role: "user", content: request.message }] })))}\n\n`);
+    });
+    vi.stubGlobal("fetch", fetch);
+    const result = controller();
+    act(() => result.current.session.setInput("Rascunho do SDR"));
+    await act(() => result.current.submitMessage("Oi, sou David, da Cernify."));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetch.mock.calls[0][1].body).message).toBe("Oi, sou David, da Cernify.");
+    expect(result.current.session.input).toBe("Rascunho do SDR");
   });
 });
 

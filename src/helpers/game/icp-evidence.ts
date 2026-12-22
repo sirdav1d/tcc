@@ -1,6 +1,8 @@
-import { PEDAGOGY_FACT_REVEAL_RULES, PEDAGOGY_RUBRICS } from "@/constants/pedagogy";
+import { BUDGET_LIMIT_RATIOS, BUDGET_TICKET_SPREAD, DELIVERY_ANSWER_RATIOS, HEDGE_CLEAR_MARGIN, PEDAGOGY_FACT_REVEAL_RULES, PEDAGOGY_RUBRICS } from "@/constants/pedagogy";
+import { pick, stableHash } from "@/helpers/game/personas";
+import { normalizeText, redFlagKind, RESALE_WORDS } from "@/helpers/game/red-flags";
 import type { IcpSegment } from "@/types/domain";
-import type { IcpCriterionRef, IcpScenarioFacts, LevelEvidenceInput, LevelOneDisclosure, LevelOneIntents, PedagogyScenario } from "@/types/pedagogy";
+import type { IcpCriterionRef, IcpScenarioFacts, LevelEvidenceInput, LevelOneDecisionNotice, LevelOneDisclosure, LevelOneIntents, PedagogyScenario } from "@/types/pedagogy";
 
 type IcpScenario = PedagogyScenario & { icp: IcpScenarioFacts };
 export type IcpEvidenceInput = LevelEvidenceInput & { intents: LevelOneIntents; scenario: IcpScenario };
@@ -11,6 +13,15 @@ const RED_FLAG_PREFIX = "red-flag:";
 const RED_FLAG_REF = /^redFlag:(\d+)$/;
 const CRITERIA_FACT: Record<string, string> = { segment: "customer-segment", size: "sales-team-size" };
 const FAILING_CRITERION: Record<string, string> = { segment: "segment-confirmed", size: "size-confirmed" };
+
+// Matched against normalized text. "o pessoal" means a group of people, not a personal purchase.
+const SEGMENT_TERMS: Record<IcpSegment, RegExp> = {
+  B2B: /b2b|empresa|pessoa juridica|pj/g,
+  B2C: /b2c|consumidor|pessoas? fisicas?|uso (?:proprio|meu)|(?<!\b(?:o|ao|do|no|pro) )\bpessoal\b|\b(?:para|pra) mim mesm[oa]\b|\be (?:so )?(?:para|pra) mim\b/g,
+};
+
+const OWN_USE = /\b(?:uso|consumo) (?:interno|proprio|pessoal|meu)\b|\bconsumidora? final\b/;
+const TEAM_WORDS = /\b(?:pessoas?|vendedor(?:es|as?)?|funcionari[oa]s?|colaborador(?:es|as?)?|equipe|time|somos)\b/;
 
 function redFlagFact(index: number) { return `${RED_FLAG_PREFIX}${index}`; }
 function redFlagIndexes(icp: IcpScenarioFacts) { return icp.criteria.redFlags.map((_, index) => index); }
@@ -44,64 +55,148 @@ function expectedDisclosureState(icp: IcpScenarioFacts, factId: string): LevelOn
   return icp.failing === `redFlag:${match[1]}` ? "confirmed" : "denied";
 }
 
+// The AI sometimes cites an earlier answer. The quote then becomes the sentence of the current reply that answers the criterion.
+export function withCurrentReplyQuote(icp: IcpScenarioFacts, disclosures: LevelOneDisclosure[], leadReplyText: string, requestedFactIds: string[]) {
+  const requested = new Set(requestedFactIds);
+  const sentences = leadReplyText.split(/(?<=[.!?])\s+|\n+/);
+  return disclosures.map((disclosure) => {
+    if (!requested.has(disclosure.factId) || leadReplyText.includes(disclosure.quote)) return disclosure;
+    const expected = expectedDisclosureState(icp, disclosure.factId);
+    const quote = expected && sentences.find((sentence) => (requested.size === 1 || namesCriterion(icp, disclosure.factId, sentence))
+      && quoteMatchesFact(icp, disclosure.factId, expected, sentence));
+    return quote ? { ...disclosure, quote } : disclosure;
+  });
+}
+
+// After a question about several criteria, "não tenho pressa" must not also answer the resale one.
+function namesCriterion(icp: IcpScenarioFacts, factId: string, sentence: string) {
+  if (factId === CRITERIA_FACT.segment) return true;
+  const text = normalizeText(sentence);
+  if (factId === CRITERIA_FACT.size) return TEAM_WORDS.test(text);
+  const kind = redFlagKind(redFlagText(icp, factId));
+  return kind === "resale" ? RESALE_WORDS.test(text) || OWN_USE.test(text) : kind !== "other";
+}
+
+function redFlagText(icp: IcpScenarioFacts, factId: string) {
+  return normalizeText(icp.criteria.redFlags[Number(factId.slice(RED_FLAG_PREFIX.length))] ?? "");
+}
+
 export function validatedDisclosureFactIds(input: {
   scenario: PedagogyScenario & { icp: IcpScenarioFacts }; intents: LevelOneIntents; disclosures: LevelOneDisclosure[]; leadReplyText: string;
 }) {
-  const allowed = new Set(askedFacts(input.scenario.icp, input.intents.asked));
   const counts = new Map<string, number>();
   for (const disclosure of input.disclosures) counts.set(disclosure.factId, (counts.get(disclosure.factId) ?? 0) + 1);
   return [...new Set(input.disclosures.filter((disclosure) => {
     const quote = disclosure.quote.trim();
-    return allowed.has(disclosure.factId)
+    const expected = expectedDisclosureState(input.scenario.icp, disclosure.factId);
+    // The AI label is not the gatekeeper: the literal quote must match the state the frozen scenario implies.
+    return expected !== undefined
       && counts.get(disclosure.factId) === 1
-      && disclosure.state === expectedDisclosureState(input.scenario.icp, disclosure.factId)
-      && disclosure.state !== "unclear"
       && quote.length > 0
       && quote.length <= 240
       && input.leadReplyText.includes(quote)
-      && quoteMatchesFact(input.scenario.icp, disclosure.factId, disclosure.state, quote);
+      && (disclosure.state === "unclear" || disclosure.state === expected)
+      && quoteMatchesFact(input.scenario.icp, disclosure.factId, expected, quote);
   }).map((disclosure) => disclosure.factId))];
 }
 
 function quoteMatchesFact(icp: IcpScenarioFacts, factId: string, state: LevelOneDisclosure["state"], quote: string) {
-  const text = normalizeQuote(quote);
+  const text = normalizeText(quote);
   if (factId === CRITERIA_FACT.segment) {
-    const terms = icp.segment === "B2B" ? ["b2b", "empresa", "empresas", "pessoa juridica", "pj"]
-      : ["b2c", "consumidor", "consumidores", "pessoa fisica", "pessoas fisicas", "uso pessoal", "uso proprio"];
-    return containsAffirmedTerm(text, terms);
+    return affirmedMentions(text, SEGMENT_TERMS[icp.segment]).some(Boolean);
   }
   if (factId === CRITERIA_FACT.size) return icp.size !== null && new RegExp(`(?:^|\\D)${icp.size}(?:\\D|$)`).test(text);
-  const index = /^red-flag:(\d+)$/.exec(factId)?.[1];
-  const flag = index === undefined ? "" : normalizeQuote(icp.criteria.redFlags[Number(index)] ?? "");
-  const resaleFlag = /revend|distribu|atacado/.test(flag);
-  if (resaleFlag) {
-    if (state === "confirmed") return /\b(revend|distribu|atacado)\w*\b/.test(text) && !/\b(?:nao|nunca)\b/.test(text);
-    if (state === "denied") return /\b(nao|nao se aplica|nao fazemos|nao temos|nao entregamos|nao acontece)\b/.test(text)
-      || /\b(?:uso|consumo)\s+(?:interno|proprio|pessoal)\b|\bconsumidor(?:a)? final\b/.test(text);
-    return false;
-  }
-  if (/orcamento|preco|valor/.test(flag)) return matchesBudgetDisclosure(flag, text, state);
-  if (/entrega|prazo/.test(flag)) return matchesDeliveryDisclosure(flag, text, state);
+  const flag = redFlagText(icp, factId);
+  const kind = redFlagKind(flag);
+  if (kind === "resale") return matchesResaleDisclosure(text, state);
+  if (kind === "budget") return matchesBudgetDisclosure(flag, text, state);
+  if (kind === "delivery") return matchesDeliveryDisclosure(flag, text, state);
   if (state === "confirmed") return /\b(sim|isso mesmo|exatamente|se aplica|aplica-se|temos|fazemos|precisamos|entregamos)\b/.test(text);
-  if (state === "denied") return /\b(nao|nao se aplica|nao fazemos|nao temos|nao entregamos|nao acontece)\b/.test(text);
+  if (state === "denied") return !isUncertaintyNonAnswer(text)
+    && /\b(nao|nao se aplica|nao fazemos|nao temos|nao entregamos|nao acontece)\b/.test(text);
   return false;
+}
+
+function matchesResaleDisclosure(text: string, state: LevelOneDisclosure["state"]) {
+  const withoutResale = /\bsem (?:revend|distribu|atacado)/.test(text);
+  if (state === "confirmed") {
+    const mentions = affirmedMentions(text, /revend|distribu|atacado/g);
+    return mentions.length > 0 && !withoutResale && mentions.every(Boolean);
+  }
+  return state === "denied" && !isUncertaintyNonAnswer(text) && (withoutResale || /\bnao\b/.test(text) || OWN_USE.test(text));
+}
+
+// A vague non-answer ("não sei ainda", "talvez") must never satisfy a denial branch.
+function isUncertaintyNonAnswer(text: string) {
+  return /\bnao\s+sei\b/.test(text) || /\btalvez\b/.test(text);
+}
+
+function hasUncertaintyMarker(text: string) {
+  return /\b(?:talvez|acho|penso|mais ou menos|por volta|em torno de|aproximadamente|cerca de|coisa de|nao sei|sem definicao|ainda nao definido)\b/.test(text)
+    || /\b(?:uns|umas|perto de) (?:r\$ ?)?\d/.test(text);
+}
+
+// Exact values use the threshold itself; hedged values must clear it by HEDGE_CLEAR_MARGIN.
+function matchesThresholdSide(value: number, threshold: number, state: LevelOneDisclosure["state"], hedged: boolean) {
+  if (hedged) {
+    return state === "confirmed" ? value <= threshold * (1 - HEDGE_CLEAR_MARGIN)
+      : state === "denied" && value >= threshold * (1 + HEDGE_CLEAR_MARGIN);
+  }
+  return state === "confirmed" ? value < threshold : state === "denied" && value >= threshold;
 }
 
 function matchesBudgetDisclosure(flag: string, text: string, state: LevelOneDisclosure["state"]) {
   const threshold = firstNumber(flag);
   const amount = firstNumber(text);
   const hasBudgetContext = /\b(?:orcamento|invest(?:ir|imento)|gastar|valor|pagar|por maquina)\b|r\$|\breais\b/.test(text);
-  const uncertain = /\b(?:talvez|acho|penso|mais ou menos|por volta|cerca de|nao sei|sem definicao|ainda nao definido)\b/.test(text);
-  if (threshold === null || amount === null || !hasBudgetContext || uncertain) return false;
-  return state === "confirmed" ? amount < threshold : state === "denied" && amount >= threshold;
+  if (threshold === null || amount === null || !hasBudgetContext) return false;
+  return matchesThresholdSide(amount, threshold, state, hasUncertaintyMarker(text));
 }
 
 function matchesDeliveryDisclosure(flag: string, text: string, state: LevelOneDisclosure["state"]) {
-  const threshold = firstNumber(flag);
+  const threshold = deliveryHours(flag) ?? firstNumber(flag);
   const duration = deliveryHours(text);
   if (threshold === null) return false;
-  if (duration !== null) return state === "confirmed" ? duration < threshold : state === "denied" && duration >= threshold;
+  if (duration !== null) return matchesThresholdSide(duration, threshold, state, hasUncertaintyMarker(text));
   return state === "denied" && /\b(?:nao\b.{0,50}\b(?:urgencia|urgente|rapido|pressa|imediato|as pressas)\b|sem pressa)\b/.test(text);
+}
+
+// Limits that firstNumber cannot read as "below this value".
+const UNREADABLE_LIMIT = /\d\s*(?:mil|k\b)|\b(?:acima|mais de|maior|superior)\b/;
+
+// Left to the AI, the lead tends to repeat the limit itself ("uns R$ 800"), which proves nothing and leaves the criterion pending.
+// Drawn from the scenario id, so the lead keeps the same answer for the whole conversation.
+function redFlagAnswer(flag: string, present: boolean, scenarioId: string, averageTicket: number) {
+  if (UNREADABLE_LIMIT.test(flag)) return undefined;
+  const kind = redFlagKind(flag);
+  const hash = stableHash(`${scenarioId}:${kind}`);
+  if (kind === "budget") return budgetAnswer(firstNumber(flag), present, hash, averageTicket);
+  return kind === "delivery" ? deliveryAnswer(deliveryHours(flag), present, hash) : undefined;
+}
+
+function budgetAnswer(limit: number | null, present: boolean, hash: number, averageTicket: number) {
+  if (limit === null) return undefined;
+  const [low, high] = budgetRange(limit, present, averageTicket);
+  const step = high >= 1_000 ? 50 : high >= 100 ? 10 : 1;
+  const first = Math.ceil(low / step);
+  const count = Math.floor(high / step) - first + 1;
+  return count > 0 ? `R$ ${((first + Math.abs(hash) % count) * step).toLocaleString("pt-BR")}` : undefined;
+}
+
+function budgetRange(limit: number, present: boolean, averageTicket: number) {
+  const [nearLow, nearHigh] = BUDGET_LIMIT_RATIOS[present ? "present" : "absent"].map((ratio) => limit * ratio);
+  const ticketLow = averageTicket * (1 - BUDGET_TICKET_SPREAD);
+  const ticketHigh = averageTicket * (1 + BUDGET_TICKET_SPREAD);
+  const low = present ? ticketLow : Math.max(ticketLow, nearLow);
+  const high = present ? Math.min(ticketHigh, nearHigh) : ticketHigh;
+  return averageTicket > 0 && low <= high ? [low, high] : [nearLow, nearHigh];
+}
+
+function deliveryAnswer(limit: number | null, present: boolean, hash: number) {
+  if (limit === null) return undefined;
+  const hours = limit * pick(DELIVERY_ANSWER_RATIOS[present ? "present" : "absent"], hash);
+  const round = present ? Math.floor : Math.ceil;
+  return hours < 48 ? `${round(hours)} horas` : `${round(hours / 24)} dias`;
 }
 
 function firstNumber(text: string) {
@@ -122,20 +217,12 @@ function deliveryHours(text: string) {
   return value;
 }
 
-function containsAffirmedTerm(text: string, terms: string[]) {
-  return terms.some((term) => {
-    let position = text.indexOf(term);
-    while (position >= 0) {
-      const prefix = text.slice(Math.max(0, position - 45), position);
-      if (!/\b(?:nao|nunca)\b/.test(prefix)) return true;
-      position = text.indexOf(term, position + term.length);
-    }
-    return false;
+// A negation only counts inside the same clause: "não, é para uso pessoal" affirms the term.
+function affirmedMentions(text: string, terms: RegExp) {
+  return [...text.matchAll(terms)].map(({ index }) => {
+    const clause = text.slice(Math.max(0, index - 45), index).split(/[,.;:!?]/).at(-1) ?? "";
+    return !/\b(?:nao|nunca)\b/.test(clause);
   });
-}
-
-function normalizeQuote(value: string) {
-  return value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 }
 
 function checkedRedFlagIds(icp: IcpScenarioFacts, facts: Set<string>) {
@@ -156,6 +243,16 @@ function isDecisionCorrect(icp: IcpScenarioFacts, intents: LevelOneIntents, fact
     return icp.failing === null && informationCriteria(icp, factsBefore).length === 3;
   }
   return icp.failing !== null && intents.reason === icp.failing && factsBefore.has(factForRef(icp.failing));
+}
+
+// Uses only the facts known before the message, like isDecisionCorrect. "mismatch" means the decision contradicts what is already known.
+export function icpDecisionNotice(input: IcpEvidenceInput): LevelOneDecisionNotice | null {
+  const { icp } = input.scenario;
+  const factsBefore = previousFacts(input);
+  if (input.intents.decision === "none" || isDecisionCorrect(icp, input.intents, factsBefore)) return null;
+  const failingKnown = icp.failing !== null && factsBefore.has(factForRef(icp.failing));
+  const allCriteriaKnown = informationCriteria(icp, factsBefore).length === 3;
+  return failingKnown || allCriteriaKnown ? "mismatch" : "incomplete";
 }
 
 function decisionViolations(icp: IcpScenarioFacts, intents: LevelOneIntents, factsBefore: Set<string>) {
@@ -188,7 +285,13 @@ export function evaluateIcpEvidence(input: IcpEvidenceInput): IcpEvidenceResult 
   const factsBefore = previousFacts(input);
   const requestedFactIds = askedFacts(icp, input.intents.asked);
   const disclosed = new Set(input.disclosedFactIds ?? []);
-  const newFacts = requestedFactIds.filter((fact) => disclosed.has(fact) && !factsBefore.has(fact));
+  const applicableFactIds = new Set([
+    CRITERIA_FACT.segment,
+    ...(icp.size === null ? [] : [CRITERIA_FACT.size]),
+    ...redFlagIndexes(icp).map(redFlagFact),
+  ]);
+  // disclosedFactIds arrive quote-gated by validatedDisclosureFactIds; asked only gates prompt revelation.
+  const newFacts = [...disclosed].filter((fact) => applicableFactIds.has(fact) && !factsBefore.has(fact));
   const factsAfter = new Set([...factsBefore, ...newFacts]);
   const violations = decisionViolations(icp, input.intents, factsBefore);
   const decided = input.intents.decision !== "none" && violations.length === 0 && isDecisionCorrect(icp, input.intents, factsBefore);
@@ -204,7 +307,7 @@ export function icpEvidenceFactIds(criterion: string, newFactIds: Set<string>): 
   return own.filter((fact) => newFactIds.has(fact));
 }
 
-export function revealedIcpFacts(scenario: IcpScenario, revealedFactIds: string[]) {
+export function revealedIcpFacts(scenario: IcpScenario, revealedFactIds: string[], averageTicket = 0) {
   const { icp } = scenario;
   const revealed = new Set(revealedFactIds);
   const segment: { factId: string; value: IcpSegment } | undefined = revealed.has(CRITERIA_FACT.segment)
@@ -212,6 +315,10 @@ export function revealedIcpFacts(scenario: IcpScenario, revealedFactIds: string[
   const size = revealed.has(CRITERIA_FACT.size) && icp.criteria.size && icp.size !== null
     ? { factId: CRITERIA_FACT.size, label: icp.criteria.size.label, value: icp.size } : undefined;
   const redFlags = redFlagIndexes(icp).filter((index) => revealed.has(redFlagFact(index)))
-    .map((index) => ({ factId: redFlagFact(index), text: icp.criteria.redFlags[index], present: icp.failing === `redFlag:${index}` }));
+    .map((index) => {
+      const present = icp.failing === `redFlag:${index}`;
+      const answer = redFlagAnswer(normalizeText(icp.criteria.redFlags[index]), present, scenario.id, averageTicket);
+      return { factId: redFlagFact(index), text: icp.criteria.redFlags[index], present, ...(answer ? { answer } : {}) };
+    });
   return { ...(segment ? { segment } : {}), ...(size ? { size } : {}), redFlags };
 }

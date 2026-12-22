@@ -27,6 +27,7 @@ export default async function SimulatorPage() {
     <main className="private-page">
       <SimulationWorkspace
         canTestAllLevels={actor.user.role === "admin"}
+        seller={{ name: actor.user.fullName, company: actor.tenant.name }}
         initialJourney={journey}
         initialAttempt={activeAttempt}
         companyContext={{

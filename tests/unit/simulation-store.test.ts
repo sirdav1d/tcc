@@ -30,6 +30,11 @@ describe("simulation store contracts", () => {
     rpc.mockResolvedValueOnce({ data: { code: "state-conflict", attempt }, error: null });
     await expect(commitSimulationOpening(actor, input)).rejects.toBeInstanceOf(SimulationStateConflict);
   });
+  it("preserves the server checklist for an active attempt", async () => {
+    const checklist = [{ id: "red-flag:0", label: "Orçamento", state: "pending" }];
+    rpc.mockResolvedValue({ data: buildAttempt({ levelId: 1, checklist } as never), error: null });
+    expect((await getActiveAttempt(actor))?.checklist).toEqual(checklist);
+  });
   it("accepts a hidden lead role while the attempt is active", async () => {
     rpc.mockResolvedValue({ data: buildAttempt({ lead: { name: "Carla Dias", role: null, disc: null } }), error: null });
     expect((await getActiveAttempt(actor))?.lead?.role).toBeNull();

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SimulationPreparation } from "@/components/simulation/simulation-preparation";
 import { SimulationStageTabs } from "@/components/simulation/simulation-stage-tabs";
 import { LEVELS } from "@/constants/levels";
+import { PEDAGOGY_RUBRICS } from "@/constants/pedagogy";
 import { COMPANY_CONTEXT_PATH } from "@/constants/tenant-config";
 import { buildAttempt } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
@@ -99,7 +100,8 @@ it("uses the server-confirmed warmup version when advancing to simulation", asyn
   mocks.warmup.mockResolvedValue({ ok: true, grade: { complete: true, incorrectIds: [] }, explanations: {}, journey: { ...completed, warmupCompletedLevels: [1] } });
   mocks.phase.mockResolvedValue({ ok: true, journey: { ...completed, warmupCompletedLevels: [1], phase: "simulation", version: 5 } });
   const view = render(<SimulationPreparation journey={journey} {...props} />);
-  fireEvent.click(screen.getByRole("button", { name: "Conferir respostas" }));
+  fireEvent.click(screen.getAllByRole("radio")[0]);
+  fireEvent.click(screen.getByRole("button", { name: "Conferir resposta" }));
   await waitFor(() => expect(props.onJourneyChanged).toHaveBeenCalledOnce());
   view.rerender(<SimulationPreparation journey={{ ...completed, warmupCompletedLevels: [1] }} {...props} />);
   fireEvent.click(screen.getByRole("button", { name: "Avançar" }));
@@ -140,30 +142,35 @@ it("does not gate other levels on ICP criteria", () => {
   expect(screen.getByRole("button", { name: "Iniciar simulação" })).toHaveProperty("disabled", false);
 });
 
-it("introduces level one with its ICP criteria and keeps the concepts collapsed", () => {
-  const props = callbacks();
+it("introduces level one with its steps, what the company accepts, what blocks the sale and the concepts in view", () => {
+  const base = callbacks();
+  const props = { ...base, companyContext: { ...base.companyContext, icpCriteria: { segments: ["B2B" as const, "B2C" as const], size: null, redFlags: ["Revenda"] } } };
   const { rerender } = render(<SimulationPreparation journey={buildJourney({ currentLevel: 1, phase: "briefing" })} {...props} />);
-  const briefing = screen.getByRole("region", { name: "Briefing do nível" });
-  const criteria = within(briefing).getByRole("group", { name: "Critérios do nível" });
-  expect(within(criteria).getAllByRole("term")).toHaveLength(4);
-  expect(within(briefing).queryByRole("note")).toBeNull();
-  expect(within(briefing).queryByLabelText("Exemplo ilustrativo de conversa")).toBeNull();
-  const concepts = within(briefing).getByRole("button", { name: /Relembrar conceitos/ });
-  expect(concepts.getAttribute("aria-expanded")).toBe("false");
-  fireEvent.click(concepts);
-  expect(concepts.getAttribute("aria-expanded")).toBe("true");
+  const briefing = within(screen.getByRole("region", { name: "Briefing do nível" }));
+  expect(within(briefing.getByRole("list", { name: "Sua missão" })).getAllByRole("listitem")).toHaveLength(LEVELS[1].briefing!.steps.length);
+  expect(within(briefing.getByRole("list", { name: "Quem a empresa atende" })).getAllByRole("listitem")).toHaveLength(2);
+  expect(within(briefing.getByRole("list", { name: "O que impede o atendimento (red flags)" })).getAllByRole("listitem")).toHaveLength(1);
+  expect(briefing.getAllByRole("term")).toHaveLength(LEVELS[1].briefing!.concepts.length);
   rerender(<SimulationPreparation journey={buildJourney({ currentLevel: 1, phase: "simulation" })} {...props} />);
   expect(screen.getByRole("button", { name: "Iniciar simulação" })).toHaveProperty("disabled", false);
 });
 
-it("describes every level two criterion, shows the company's pains and omits the concepts block", () => {
-  render(<SimulationPreparation journey={buildJourney({ currentLevel: 2, phase: "briefing" })} {...callbacks()} />);
-  const briefing = screen.getByRole("region", { name: "Briefing do nível" });
-  const criteria = within(briefing).getByRole("group", { name: "Critérios do nível" });
-  expect(within(criteria).getAllByRole("definition")).toHaveLength(4);
-  const context = within(briefing).getByRole("group", { name: "Contexto da empresa" });
-  expect(within(context).getAllByRole("term")).toHaveLength(1);
-  expect(within(briefing).queryByRole("button", { name: /Relembrar conceitos/ })).toBeNull();
+it("says so when the manager has registered no red flags", () => {
+  render(<SimulationPreparation journey={buildJourney({ currentLevel: 1, phase: "briefing" })} {...callbacks()} />);
+  const briefing = within(screen.getByRole("region", { name: "Briefing do nível" }));
+  expect(briefing.queryByRole("list", { name: "O que impede o atendimento (red flags)" })).toBeNull();
+  expect(briefing.getByText("Nenhuma red flag cadastrada.")).toBeTruthy();
+});
+
+it.each([2, 3, 4, 5] as const)("introduces level %i with its steps, every goal of the rubric, the company context and the concepts", (levelId) => {
+  render(<SimulationPreparation journey={buildJourney({ currentLevel: levelId, phase: "briefing" })} {...callbacks()} />);
+  const briefing = within(screen.getByRole("region", { name: "Briefing do nível" }));
+  const items = (name: string) => within(briefing.getByRole("list", { name })).getAllByRole("listitem");
+  expect(items("Sua missão")).toHaveLength(LEVELS[levelId].briefing!.steps.length);
+  expect(items("O que não pode faltar")).toHaveLength(PEDAGOGY_RUBRICS[levelId].criteria.length);
+  const context = within(briefing.getByRole("group", { name: "Contexto da empresa" })).getAllByRole("term");
+  expect(briefing.getAllByRole("term")).toHaveLength(context.length + LEVELS[levelId].briefing!.concepts.length);
+  expect(briefing.queryByRole("list", { name: "Quem a empresa atende" })).toBeNull();
 });
 
 it("keeps the company context out of the level one briefing, which already shows the ICP", () => {
@@ -176,6 +183,16 @@ it("explains in the level one briefing why the level is blocked while the ICP is
   render(<SimulationPreparation journey={buildJourney({ currentLevel: 1, phase: "briefing" })} {...props} />);
   const briefing = screen.getByRole("region", { name: "Briefing do nível" });
   expect(within(briefing).getByRole("alert")).toBeTruthy();
-  const criteria = within(briefing).getByRole("group", { name: "Critérios do nível" });
-  expect(within(criteria).getAllByRole("definition")).toHaveLength(4);
+  expect(within(briefing).queryByRole("list", { name: "Quem a empresa atende" })).toBeNull();
+});
+
+it.each([[false, 1], [true, 0]] as const)("shows the level one progress only while the challenge is locked (unlocked: %s)", (unlocked, count) => {
+  const journey = buildJourney({ currentLevel: 1, phase: "simulation", consecutiveSimulationWins: 1, bossFightsUnlocked: { ...buildJourney().bossFightsUnlocked, 1: unlocked } });
+  render(<SimulationPreparation journey={journey} {...callbacks()} />);
+  expect(screen.queryAllByRole("progressbar", { name: "Simulações para liberar o desafio" })).toHaveLength(count);
+});
+
+it("shows the wins in a row that are left after a lost challenge", () => {
+  render(<SimulationPreparation journey={buildJourney({ currentLevel: 2, phase: "simulation", recoveryWinsNeeded: 1, consecutiveSimulationWins: 1 })} {...callbacks()} />);
+  expect(screen.getByRole("progressbar", { name: "Simulações para liberar o desafio" }).getAttribute("aria-valuenow")).toBe("50");
 });

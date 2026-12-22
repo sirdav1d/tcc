@@ -1,5 +1,6 @@
 import type { LeadPersona, CrmState, DiSCProfile, GameLevelId, GamePhase, SimulationEvaluation, UserJourney } from "./domain";
 export type ArenaPhase = Extract<GamePhase, "simulation" | "boss">;
+export type AttemptChecklistItem = { id: string; label: string; state: "pending" | "answered" | "verified-ok" | "verified-blocking"; answer?: string | null };
 export type AttemptView = {
   id: string; levelId: GameLevelId; phase: ArenaPhase;
   status: "active" | "completed" | "game_over" | "abandoned";
@@ -10,7 +11,10 @@ export type AttemptView = {
   // `disc` (and `role` in Level 1) stays null while the attempt is active; the server reveals it only at the end.
   lead: { name: string; role: string | null; disc: DiSCProfile | null } | null;
   observedCriteria: string[];
+  checklist: AttemptChecklistItem[];
+  decisionNotices?: { incomplete: number; mismatch: number } | null;
 };
+export type LevelOneSeller = { name: string; company: string };
 export type SimulationClockSyncResult = {
   attempt: AttemptView;
   journey: UserJourney;

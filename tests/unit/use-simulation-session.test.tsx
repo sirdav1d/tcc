@@ -22,3 +22,17 @@ it("rejects a stale synchronization for an older session even with a higher vers
  act(()=>result.current.hydrate(buildAttempt({stateVersion:99,messages:[{id:"old",role:"user",content:"Antiga"}]})));
  expect(result.current.attempt.id).toBe(newer.id);expect(result.current.messages).toEqual([]);expect(result.current.input).toBe("Rascunho novo");
 });
+it("retains failure codes and the vague fact from the last accepted turn", () => {
+ const { result } = renderHook(() => useSimulationSession(journey, buildAttempt({ levelId: 1 })));
+ act(() => result.current.setInput("Qual é o orçamento?"));
+ const request = result.current.prepareRequest();
+ const turn = buildTurnResult(request.requestId, buildAttempt({ levelId: 1, stateVersion: 1 }));
+ turn.evaluation.failureCodes = ["missing:n1.redflags-checked"];
+ turn.evaluation.levelOne = { vagueFactId: "red-flag:0", decisionNotice: "incomplete" };
+ act(() => result.current.applyResult(turn));
+ expect(result.current.failureCodes).toEqual(["missing:n1.redflags-checked"]);
+ expect(result.current.vagueFactId).toBe("red-flag:0");
+ expect(result.current.decisionNotice).toBe("incomplete");
+ act(() => result.current.restart(buildAttempt({ levelId: 1, stateVersion: 2 })));
+ expect(result.current.decisionNotice).toBeNull();
+});

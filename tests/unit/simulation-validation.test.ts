@@ -130,6 +130,23 @@ describe("simulation validation", () => {
       expect(attemptViewSchema.safeParse(view).success).toBe(true);
     });
 
+    it("accepts checklist items without answers and an attempt without decision notices", () => {
+      const view = buildAttempt({ levelId: 1, checklist: [{ id: "segment", label: "Segmento", state: "verified-ok" }] });
+
+      expect(attemptViewSchema.safeParse(view).success).toBe(true);
+    });
+
+    it("accepts an answered checklist item with the lead's quote and the decision notices", () => {
+      const view = buildAttempt({
+        levelId: 1,
+        status: "completed",
+        checklist: [{ id: "segment", label: "Segmento", state: "answered", answer: "É para a empresa." }],
+        decisionNotices: { incomplete: 1, mismatch: 0 },
+      });
+
+      expect(attemptViewSchema.safeParse(view).success).toBe(true);
+    });
+
     it("rejects a termination reason outside the known reasons", () => {
       const view = { ...buildAttempt(), terminationReason: "abandoned" };
 

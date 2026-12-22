@@ -22,18 +22,23 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
   1: {
     id: 1,
     title: "Nível 1: A Qualificação",
-    focus: "Identificar ICP e desqualificar red flags",
+    focus: "Confirmar se o lead tem o perfil de cliente ideal (ICP) e perceber os sinais de alerta (red flags).",
     purpose:
-      "Aprenda a confirmar se o lead atende aos critérios de ICP da empresa antes de seguir para diagnóstico, negociação ou proposta.",
+      "Nem todo interessado é um bom cliente. Aqui você aprende a descobrir isso logo no começo da conversa, antes de falar em proposta.",
     objective:
-      "Confirmar os critérios aplicáveis do ICP e decidir se é o momento de avançar ou desqualificar o lead.",
+      "Descobrir se o lead é um cliente que a empresa atende e decidir: avançar ou desqualificar.",
     briefing: {
       expectedBehavior:
-        "Confirme o perfil atendido e as condições de desqualificação configuradas. Avance quando os critérios aplicáveis estiverem claros; se uma red flag se confirmar, explique o motivo com respeito.",
+        "Confirme cada critério com perguntas. Se o lead atender a todos, avance. Se algo impedir o atendimento, desqualifique e explique o motivo com respeito.",
+      steps: [
+        { title: "Pergunte", description: "Faça uma pergunta para cada critério." },
+        { title: "Compare", description: "Veja se a resposta combina com o que a empresa atende." },
+        { title: "Decida", description: "Tudo certo? Avance. Algo impede? Desqualifique com respeito." },
+      ],
       concepts: [
-        { term: "ICP (Perfil de Cliente Ideal)", definition: "Os critérios que definem quais clientes a empresa atende, como segmento e porte quando aplicável." },
-        { term: "B2B e B2C", definition: "B2B (business to business) é quando uma empresa vende para outras empresas; B2C (business to consumer), quando vende para consumidores finais." },
-        { term: "Red flag", definition: "Uma condição configurada pela empresa que torna o lead incompatível com o atendimento, como um segmento não atendido ou um porte abaixo do mínimo definido." },
+        { term: "ICP (Perfil de Cliente Ideal)", definition: "O tipo de cliente que a empresa quer atender. É descrito por critérios, como PJ ou PF e tamanho da equipe." },
+        { term: "B2B e B2C", definition: "B2B é vender para outras empresas. B2C é vender para pessoas, para uso próprio." },
+        { term: "Red flag", definition: "Um sinal de alerta: algo que impede a empresa de atender o lead, como um orçamento abaixo do mínimo." },
       ],
     },
     warmup: [
@@ -62,6 +67,16 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     briefing: {
       expectedBehavior:
         "Aprofunde respostas vagas com perguntas de segunda camada e conecte o problema a um impacto operacional, financeiro ou de receita.",
+      steps: [
+        { title: "Investigue", description: "Pergunte o que causa o problema e o que o problema provoca na empresa." },
+        { title: "Meça", description: "Peça um número: tempo, dinheiro ou vendas perdidas." },
+        { title: "Confirme", description: "Resuma o problema e veja se o lead concorda com o resumo." },
+      ],
+      concepts: [
+        { term: "Sintoma e causa", definition: "Sintoma é a queixa do lead. Causa é o que provoca o problema." },
+        { term: "Consequência", definition: "O que o problema provoca na rotina, como atraso ou retrabalho." },
+        { term: "Impacto", definition: "O tamanho do prejuízo em número, como horas ou dinheiro perdidos." },
+      ],
     },
     warmup: [
       "Diferencie sintoma, causa e impacto financeiro.",
@@ -89,6 +104,16 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     briefing: {
       expectedBehavior:
         "Acolha sem confrontar, isole a causa da objeção e só então responda ao critério que o lead confirmou.",
+      steps: [
+        { title: "Acolha", description: "Mostre que entendeu a preocupação, sem discutir." },
+        { title: "Investigue", description: "Pergunte o que está por trás da objeção." },
+        { title: "Responda", description: "Responda ao motivo real da objeção, sem oferecer desconto logo de cara." },
+      ],
+      concepts: [
+        { term: "Objeção", definition: "O motivo que o lead dá para não avançar, como preço, prazo ou risco." },
+        { term: "Acolher", definition: "Reconhecer a preocupação do lead antes de responder." },
+        { term: "Motivo real", definition: "O que está por trás da objeção. “Está caro” pode ser dúvida sobre o resultado." },
+      ],
     },
     warmup: [
       "Classifique objeções de preço, prioridade e risco.",
@@ -116,6 +141,16 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     briefing: {
       expectedBehavior:
         "Valide autoridade, dor, timing e próximo passo, registrando no CRM somente informações realmente confirmadas pelo lead.",
+      steps: [
+        { title: "Investigue", description: "Pergunte sobre verba, quem decide, necessidade e prazo." },
+        { title: "Confira", description: "Pergunte quem aprova a compra, mesmo que o cargo seja alto." },
+        { title: "Registre", description: "Anote no CRM só o que o lead confirmou." },
+      ],
+      concepts: [
+        { term: "BANT", definition: "Quatro pontos para confirmar: orçamento, autoridade, necessidade e prazo." },
+        { term: "Autoridade", definition: "Quem aprova a compra. Nem sempre é a pessoa com quem você conversa." },
+        { term: "CRM", definition: "Onde ficam registrados os fatos confirmados e o que ainda falta saber." },
+      ],
     },
     warmup: [
       "Priorize campos de CRM que reduzem risco de passagem ruim.",
@@ -143,6 +178,16 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     briefing: {
       expectedBehavior:
         "Confirme o valor percebido, decisor, agenda, critério de sucesso e contexto que o closer precisa receber para continuar sem refazer a descoberta.",
+      steps: [
+        { title: "Confirme", description: "Veja o que o lead ganha com a compra e por que comprar agora." },
+        { title: "Agende", description: "Combine a data e o horário da reunião com quem decide." },
+        { title: "Repasse", description: "Registre para o closer o que foi combinado com o lead, os riscos e o próximo passo." },
+      ],
+      concepts: [
+        { term: "Closer", definition: "O vendedor que assume depois da reunião marcada e fecha a venda." },
+        { term: "Handoff", definition: "A passagem do caso para o closer, com tudo o que você descobriu." },
+        { term: "Urgência real", definition: "Um motivo do próprio lead para comprar agora, como um prazo da empresa." },
+      ],
     },
     warmup: [
       "Escolha o fechamento adequado para cada sinal de compra.",
@@ -164,3 +209,11 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
 export const LEVEL_IDS = Object.keys(LEVELS).map(Number) as GameLevelId[];
 // Fundamentos (nível 0) não conta como módulo da arena.
 export const ARENA_LEVEL_COUNT = LEVEL_IDS.length - 1;
+
+// Shown when the previous level ends, in plain words: the player has not met the terms of the next level yet.
+export const NEXT_LEVEL_GOALS: Partial<Record<GameLevelId, string>> = {
+  2: "No Nível 2, você vai descobrir qual é o problema do lead, o que causa esse problema e quanto ele custa.",
+  3: "No Nível 3, você vai responder às objeções do lead depois de descobrir o motivo real de cada uma.",
+  4: "No Nível 4, você vai descobrir quem decide a compra e registrar no CRM o que o lead confirmar.",
+  5: "No Nível 5, você vai marcar a reunião com o lead e entregar o caso pronto ao closer.",
+};

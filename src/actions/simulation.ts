@@ -19,7 +19,7 @@ async function runSimulationAction<T, R, S extends object>(
     return { ok: true as const, ...success(await operation(actor, parsed.data)) };
   } catch (error) {
     if (error instanceof SimulationStateConflict) return { ok: false as const, code: error.code, attempt: error.attempt, journeyVersion: error.journeyVersion };
-    return actionErrorResult(error, "Não foi possível sincronizar a tentativa.");
+    return actionErrorResult(error, "Não foi possível atualizar a conversa.");
   }
 }
 const attemptResult = <T,>(attempt: T) => ({ attempt });

@@ -87,6 +87,11 @@ export const crmPatchSchema = z.object({
   expectedCrmVersion: z.number().int().nonnegative(), patch: crmStateSchema.strict(),
 }).strict();
 
+export const attemptChecklistItemSchema = z.object({
+  id: z.string().regex(/^(?:segment|size|red-flag:[0-2])$/), label: z.string(),
+  state: z.enum(["pending", "answered", "verified-ok", "verified-blocking"]), answer: z.string().nullable().optional(),
+}).strict();
+
 export const attemptViewSchema = z.object({
   id: z.string().uuid(), levelId: z.number().int().min(1).max(5),
   phase: z.enum(["simulation", "boss"]), status: z.enum(["active", "completed", "game_over", "abandoned"]),
@@ -98,6 +103,8 @@ export const attemptViewSchema = z.object({
   terminationReason: z.enum(["time_expired", "prompt_injection"]).nullable(),
   lead: z.object({ name: z.string(), role: z.string().nullable(), disc: z.enum(["D", "I", "S", "C"]).nullable() }).strict().nullable(),
   observedCriteria: z.array(z.string()),
+  checklist: z.array(attemptChecklistItemSchema),
+  decisionNotices: z.object({ incomplete: z.number().int().nonnegative(), mismatch: z.number().int().nonnegative() }).strict().nullable().optional(),
 }).strict();
 
 export const simulationTurnRejectionSchema = z.object({
@@ -110,6 +117,7 @@ export const levelOneIntentsSchema = z.object({
   asked: z.array(icpCriterionRefSchema).max(5), decision: z.enum(["none", "advance", "disqualify"]),
   reason: z.union([icpCriterionRefSchema, z.literal("none")]), respectful: z.boolean(),
 }).strict();
+const disclosedFactIdSchema = z.string().regex(/^(?:customer-segment|sales-team-size|red-flag:[0-2])$/);
 export const simulationEvaluationSchema = z.object({
   ruleVersion: z.enum(["pedagogy-v2", "attempt-v2-unconfigured"]).optional(), failureCodes: z.array(z.string()).optional(), evidenceIds: z.array(z.string()).optional(),
   leadReplyText: z.string(),
@@ -120,7 +128,9 @@ export const simulationEvaluationSchema = z.object({
   promptTokens: z.number().int().nonnegative().optional(), completionTokens: z.number().int().nonnegative().optional(),
   totalTokens: z.number().int().nonnegative().optional(), estimatedCostUsd: z.number().nonnegative().optional(),
   aiFallbackReason: z.literal("live-ai-provider-or-schema-error").optional(), aiFailureModels: z.array(z.string()).optional(), intents: levelOneIntentsSchema.optional(),
-  disclosedFactIds: z.array(z.string().regex(/^(?:customer-segment|sales-team-size|red-flag:[0-2])$/)).max(5).optional(),
+  disclosedFactIds: z.array(disclosedFactIdSchema).max(5).optional(),
+  disclosures: z.array(z.object({ factId: disclosedFactIdSchema, quote: z.string().min(1).max(240) }).strict()).max(5).optional(),
+  levelOne: z.object({ vagueFactId: z.string().min(1).nullable(), decisionNotice: z.enum(["incomplete", "mismatch"]).nullable().optional() }).strict().optional(),
 }).strict().superRefine((value, context) => {
   if (value.ruleVersion !== "pedagogy-v2") return;
   for (const field of ["failureCodes", "evidenceIds"] as const) {

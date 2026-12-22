@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { DISC_DIRECTIVES, LEAD_COMPANY_NAMES, LEAD_FIRST_NAMES, LEAD_ROLES, LEAD_SURNAMES, LEVEL_ONE_BUYER_ROLES, LEVEL_ONE_CONSUMER_ROLES, LEVEL_ONE_DISC_DIRECTIVES, LEVEL_ONE_MOOD_DIRECTIVES, MOOD_DIRECTIVES } from "@/constants/personas";
+import { PROFILE_AVATARS } from "@/constants/profile-avatars";
 import { demoTenantConfig } from "@/constants/demo";
-import { buildLeadIdentity, buildSimulationPersonaContext } from "@/helpers/game/personas";
+import { buildLeadIdentity, buildSimulationPersonaContext, leadAvatarIdForPersona } from "@/helpers/game/personas";
 import { createPedagogyScenario, drawIcpSegment, needsLeadOpening } from "@/helpers/game/scenarios";
 import type { DiSCProfile, GameLevelId, IcpCriteria } from "@/types/domain";
 
@@ -19,6 +20,21 @@ function drawAll(
 function firstNameOf(name: string) {
   return name.split(" ")[0];
 }
+
+describe("leadAvatarIdForPersona", () => {
+  it("selects a matching gender avatar and stays stable for the same persona", () => {
+    const female = leadAvatarIdForPersona({ name: "Carolina Ribeiro", role: null });
+    const male = leadAvatarIdForPersona({ name: "Bruno Ribeiro", role: "Diretor" });
+    expect(PROFILE_AVATARS.find((avatar) => avatar.id === female)?.gender).toBe("female");
+    expect(PROFILE_AVATARS.find((avatar) => avatar.id === male)?.gender).toBe("male");
+    expect(leadAvatarIdForPersona({ name: "Carolina Ribeiro", role: null })).toBe(female);
+    expect(leadAvatarIdForPersona({ name: "Carolina Ribeiro", role: "Diretora" })).toBe(female);
+  });
+
+  it("returns null when the first name is not in the known persona lists", () => {
+    expect(leadAvatarIdForPersona({ name: "Alex Ribeiro", role: "Diretor" })).toBeNull();
+  });
+});
 
 describe("buildLeadIdentity", () => {
   it("returns the same lead for the same seed and level", () => {
@@ -91,7 +107,7 @@ describe("buildLeadIdentity", () => {
       const lead = buildLeadIdentity({ seed, levelId: 1 });
       const { persona } = buildSimulationPersonaContext({ seed, levelId: 1, phase: "boss", lead });
       const scenario = createPedagogyScenario({
-        seed, levelId: 1, phase: "boss", tenantConfig: demoTenantConfig,
+        seed, levelId: 1, phase: "boss", mismatch: true, tenantConfig: demoTenantConfig,
         createdAt: "2026-09-07T12:00:00Z", contact: lead,
       });
       const drawn = byRole.get(lead.role) ?? { discs: new Set(), constraints: new Set(), causes: new Set() };
@@ -147,7 +163,7 @@ describe("Level 1 ICP scenario", () => {
   const icpSeeds = Array.from({ length: 50 }, (_, index) => `icp-${index}`);
   const build = (seed: string, phase: "simulation" | "boss", icpCriteria: typeof criteria | { segments: ("B2B" | "B2C")[]; size: null; redFlags: string[] } | null, levelId: GameLevelId = 1) =>
     createPedagogyScenario({
-      seed, levelId, phase, tenantConfig: { ...demoTenantConfig, icpCriteria },
+      seed, levelId, phase, mismatch: phase === "boss", tenantConfig: { ...demoTenantConfig, icpCriteria },
       createdAt: "2026-09-07T12:00:00Z", contact: { name: "Ana Souza", role: "Gerente" },
     });
 
@@ -196,7 +212,7 @@ describe("Level 1 ICP scenario", () => {
 describe("Level 1 inbound lead", () => {
   const consumer: IcpCriteria = { segments: ["B2C"], size: null, redFlags: [] };
   const scenario = (seed: string, phase: "simulation" | "boss", icpCriteria: IcpCriteria, productPainPoints = ["Rodar jogos em alta resolução", "Editar vídeo"]) =>
-    createPedagogyScenario({ seed, levelId: 1, phase, tenantConfig: { ...demoTenantConfig, productPainPoints, icpCriteria },
+    createPedagogyScenario({ seed, levelId: 1, phase, mismatch: phase === "boss", tenantConfig: { ...demoTenantConfig, productPainPoints, icpCriteria },
       createdAt: "2026-11-01T12:00:00Z", contact: { name: "Ana Souza", role: "Cliente" } });
 
   it("draws roles only from the given list", () => {
@@ -215,9 +231,9 @@ describe("Level 1 inbound lead", () => {
     const criteria = { segments: ["B2B" as const], size: { label: "pessoas", minimum: 10 }, redFlags: ["x y"] };
     for (const seed of seeds) for (const phase of ["simulation", "boss"] as const) {
       const tenantConfig = { ...demoTenantConfig, icpCriteria: criteria };
-      expect(drawIcpSegment({ seed, phase, tenantConfig })).toBe(scenario(seed, phase, criteria).icp!.segment);
+      expect(drawIcpSegment({ seed, mismatch: phase === "boss", tenantConfig })).toBe(scenario(seed, phase, criteria).icp!.segment);
     }
-    expect(drawIcpSegment({ seed: "s", phase: "simulation", tenantConfig: { icpCriteria: null } })).toBeNull();
+    expect(drawIcpSegment({ seed: "s", mismatch: false, tenantConfig: { icpCriteria: null } })).toBeNull();
   });
 
   it("draws a deterministic need from the pain points only at Level 1", () => {
