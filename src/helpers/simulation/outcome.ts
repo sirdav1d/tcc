@@ -1,6 +1,5 @@
 import { RECOVERY_WINS_REQUIRED, SIMULATION_WINS_TO_UNLOCK } from "@/constants/game";
 import { PEDAGOGY_RUBRICS } from "@/constants/pedagogy";
-import { bossHelpStarted, calculateRemainingMs } from "@/helpers/game/clock";
 import type { GameLevelId, SimulationEvaluation, UserJourney } from "@/types/domain";
 import type { AttemptView, TurnResult } from "@/types/simulation";
 
@@ -38,13 +37,6 @@ export function playerVisibleTurn(result: TurnResult): TurnResult {
   delete visible.disclosedFactIds;
   delete visible.disclosures;
   return { ...result, evaluation: visible };
-}
-
-// A won Level 1 challenge counts as helped once the boss help had already started; null elsewhere.
-export function wonWithHelp(attempt: AttemptView): boolean | null {
-  if (attempt.levelId !== 1 || attempt.phase !== "boss" || attempt.status !== "completed") return null;
-  const remainingMs = calculateRemainingMs(attempt.bossTimeLimitMs, attempt.activeElapsedMs);
-  return bossHelpStarted(remainingMs, attempt.bossTimeLimitMs);
 }
 
 // Observed criteria are stored with the level prefix (`n1.fit-decision`); rubric ids are not.

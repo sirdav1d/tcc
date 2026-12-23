@@ -45,7 +45,7 @@ describe("continuation after terminal results", () => {
     render(<SimulationWorkspace companyContext={companyContext} initialJourney={journey} initialAttempt={buildAttempt({ levelId: 2, phase: "boss", status: "completed" })} canTestAllLevels />);
     fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: O Diagnóstico" }));
     expect(screen.getByRole("tab", { name: /Aquecimento/ })).toHaveProperty("disabled", true);
-    fireEvent.click(screen.getByRole("button", { name: "Avançar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ir para o Nível 3" }));
     expect(await screen.findByRole("region", { name: "Briefing do nível" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: /Aquecimento/ })).toHaveProperty("disabled", false);
   });

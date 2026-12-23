@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildLevelOneIntroduction, buildLevelOneProgress, levelOneSupport } from "@/helpers/game/level-one-progress";
+import { buildLevelOneIntroduction, buildLevelOneProgress, criterionView, levelOneSupport } from "@/helpers/game/level-one-progress";
 import type { AttemptChecklistItem } from "@/types/simulation";
 
 const checklist: AttemptChecklistItem[] = [
@@ -37,7 +37,15 @@ describe("buildLevelOneProgress", () => {
     const items = checklist.map((item) => item.id === "red-flag:0" ? { ...item, state: "verified-blocking" as const } : item);
     const progress = buildLevelOneProgress(items, null, "guided");
     expect(progress).toMatchObject({ currentStep: null, decisionReady: true });
-    expect(progress.decisionExamples?.disqualify).toContain("Orçamento abaixo de R$ 800");
+  });
+
+  it("dá um exemplo de desqualificação próprio para cada impedimento conhecido e cita a condição nos outros", () => {
+    const example = (label: string) => buildLevelOneProgress([{ id: "red-flag:0", label, state: "verified-blocking" }], null).decisionExamples!.disqualify;
+    const known = ["Orçamento abaixo de R$ 800", "Entrega em menos de 48 horas", "Revenda ou distribuidor"];
+    const examples = known.map(example);
+    expect(new Set(examples).size).toBe(known.length);
+    known.forEach((label, index) => expect(examples[index]).not.toContain(label));
+    expect(example("CNPJ irregular")).toContain("CNPJ irregular");
   });
 
   it("libera o jogador das outras perguntas quando um impedimento já apareceu", () => {
@@ -57,6 +65,17 @@ describe("buildLevelOneProgress", () => {
   it("não dá exemplos de decisão no desafio", () => {
     const items = checklist.map((item) => ({ ...item, state: "answered" as const }));
     expect(buildLevelOneProgress(items, null, "assisted")).toMatchObject({ currentStep: null, decisionReady: true, decisionExamples: null });
+  });
+});
+
+describe("criterionView", () => {
+  const flag = (label: string, state: AttemptChecklistItem["state"]) => criterionView({ id: "red-flag:0", label, state });
+  it("mostra o limite enquanto o jogador ainda precisa dele", () => {
+    for (const state of ["pending", "answered", "verified-blocking"] as const) expect(flag("Orçamento abaixo de R$ 800", state).limit).toContain("R$ 800");
+    expect(flag("Orçamento abaixo de R$ 800", "verified-ok").limit).toBeNull();
+  });
+  it("nunca esconde uma condição sem título próprio nem altera uma sigla", () => {
+    expect(flag("CNPJ irregular", "verified-ok").limit).toContain("CNPJ irregular");
   });
 });
 

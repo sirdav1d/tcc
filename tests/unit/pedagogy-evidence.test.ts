@@ -41,7 +41,7 @@ describe("versioned level evidence", () => {
     expect(evaluation.feedback).toContain("desqualific");
   });
 
-  it("resultado N1 resume as evidências que sustentam o avanço", () => {
+  it("resultado N1 confirma o avanço sem repetir os critérios, que já aparecem ao lado", () => {
     const base = buildLevelCase(1, "simulation");
     const flag = "Revenda ou distribuidor";
     const scenario = { ...base.scenario!, icp: { criteria: { segments: ["B2B", "B2C"], size: null, redFlags: [flag] },
@@ -53,8 +53,7 @@ describe("versioned level evidence", () => {
     const evaluation = evaluateSdrInput({ ...base, scenario, previousEvidence: evidence, sourceTurnId: "decision", message: "Podemos avançar.",
       intents: { asked: [], decision: "advance", reason: "none", respectful: true } });
     expect(evaluation.failureCodes).toEqual([]);
-    expect(evaluation.feedback).toContain("Empresas (B2B)");
-    expect(evaluation.feedback).toContain(flag);
+    expect(evaluation.feedback).not.toContain(flag);
     expect(evaluation.feedback).toContain("avançar foi a decisão certa");
   });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { evaluateLevelEvidence } from "@/helpers/game/evidence";
-import { icpDecisionNotice, revealedIcpFacts, validatedDisclosureFactIds, withCurrentReplyQuote } from "@/helpers/game/icp-evidence";
+import { icpDecisionNotice, purchaseUseAnswers, revealedIcpFacts, validatedDisclosureFactIds, withCurrentReplyQuote } from "@/helpers/game/icp-evidence";
 import { createPedagogyScenario, drawLeadMismatch } from "@/helpers/game/scenarios";
 import { demoTenantConfig } from "@/constants/demo";
 import type { IcpCriteria } from "@/types/domain";
@@ -504,4 +504,34 @@ describe("aviso de decisão do nível 1", () => {
   ] as const)("%s não gera aviso", (_name, failing, facts, patch) => {
     expect(notice(failing, [...facts], patch)).toBeNull();
   });
+});
+
+describe("purchaseUseAnswers", () => {
+  const resale: IcpCriteria = { segments: ["B2B", "B2C"], size: null, redFlags: ["Orçamento abaixo de R$ 800", "Revenda ou distribuidor buscando preço de atacado"] };
+  const personal = buildScenario({ segment: "B2C", size: null, failing: null }, resale).icp;
+  const company = buildScenario({ segment: "B2B", size: null, failing: null }, resale).icp;
+  const reseller = buildScenario({ segment: "B2B", size: null, failing: "redFlag:1" }, resale).icp;
+  const reply = "Oi! É para o time de vendas. Vocês entregam?";
+  const quote = "É para o time de vendas.";
+  const stated = { topic: "who-will-use", tone: "stated" } as const;
+  const segment = { factId: "customer-segment", state: "confirmed", quote };
+  const ownUse = { factId: "red-flag:1", state: "denied", quote };
+
+  it.each([
+    ["uso da empresa responde segmento e revenda", company, "company-use", [segment, ownUse]],
+    ["uso pessoal responde segmento e revenda", personal, "personal-use", [segment, ownUse]],
+    ["compra para a empresa responde só o segmento", company, "company", [segment]],
+    ["nada dito não responde nada", company, "not-said", []],
+    ["uso pessoal contradiz um lead empresa", company, "personal-use", []],
+    ["uso da empresa contradiz um consumidor final", personal, "company-use", []],
+    ["um revendedor nunca tem a revenda negada", reseller, "company-use", [segment]],
+  ] as const)("%s", (_name, icp, use, expected) => expect(purchaseUseAnswers(icp, { ...stated, use, quote }, reply)).toEqual(expected));
+
+  it.each([
+    { topic: "delivery" }, { topic: "who-decides" }, { topic: "other" }, { tone: "question" }, { tone: "hypothesis" }, { tone: "doubt" },
+  ] as const)("só aceita uma afirmação sobre a compra: %o", (patch) =>
+    expect(purchaseUseAnswers(company, { ...stated, use: "company-use", quote, ...patch }, reply)).toEqual([]));
+
+  it.each(["", "  ", "É para o time comercial."])("recusa o trecho que não está na fala: “%s”", (invalid) =>
+    expect(purchaseUseAnswers(company, { ...stated, use: "company-use", quote: invalid }, reply)).toEqual([]));
 });

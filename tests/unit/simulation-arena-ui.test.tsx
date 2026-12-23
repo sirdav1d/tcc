@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { useLevelZeroReview } from "@/hooks/use-level-zero-review";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BossCountdown } from "@/components/simulation/boss-countdown";
 import { SimulationChat } from "@/components/simulation/simulation-chat";
 import { SimulationCrm } from "@/components/simulation/simulation-crm";
@@ -21,7 +21,7 @@ function chatModel() {
   return { bossLocked: false, feedback: "Investigue a prioridade", failureCodes: [], input: "Qual é o impacto?", isBusy: false, isStreaming: false,
     level: LEVELS[4], phase: "simulation" as const, remainingMs: null as number | null, lead: null as typeof lead | null | { name: string; role: string | null; disc: null }, awaitingLead: false,
     messages: [{ id: "lead", role: "assistant" as const, content: "Precisamos de continuidade" }, { id: "sdr", role: "user" as const, content: "Quem aprova?" }],
-    decisionNotice: null as LevelOneDecisionNotice | null, streamState: { status: "idle" as const }, introduction: null, onIntroduce: vi.fn(), onCancel: vi.fn(), onInputChange: vi.fn(), onSubmit: vi.fn(), onSynchronize: vi.fn(), onRestart: vi.fn(), onReview: vi.fn() };
+    decisionNotice: null as LevelOneDecisionNotice | null, streamState: { status: "idle" as const }, introduction: null, onIntroduce: vi.fn(), onInputChange: vi.fn(), onSubmit: vi.fn(), onSynchronize: vi.fn(), onRestart: vi.fn(), onReview: vi.fn() };
 }
 
 function FoundationsDrawerHarness({ phase = "simulation" as const, isBusy = false }: { phase?: "simulation" | "boss"; isBusy?: boolean }) {
@@ -89,15 +89,14 @@ describe("simulator conversation surfaces", () => {
     expect(screen.getByLabelText("Conversa simulada").textContent).not.toContain(LEVEL_ZERO_CARD_LABELS["disc-d"].title);
   });
 
-  it("offers cancellation while streaming without disabling the message draft", () => {
+  it("keeps the draft editable while the lead replies, but blocks sending", () => {
     const model = { ...chatModel(), isBusy: true, isStreaming: true, streamState: { status: "streaming" as const, message: "Respondendo" } };
     render(<SimulationChat model={model} />);
     const input = screen.getByLabelText("Mensagem ao lead");
     expect(input).toHaveProperty("disabled", false);
     fireEvent.change(input, { target: { value: "Próxima pergunta" } });
     expect(model.onInputChange).toHaveBeenCalledWith("Próxima pergunta");
-    fireEvent.click(screen.getByRole("button", { name: "Interromper resposta" }));
-    expect(model.onCancel).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Enviar mensagem" })).toHaveProperty("disabled", true);
     fireEvent.keyDown(input, { key: "Enter", ctrlKey: true });
     expect(model.onSubmit).not.toHaveBeenCalled();
   });
@@ -147,6 +146,12 @@ describe("level one criteria map", () => {
     expect(screen.getByText("Prazo de entrega").parentElement?.textContent).toContain("Pendente");
   });
 
+  it("gives each state its own name for screen readers", () => {
+    const states = ["pending", "answered", "verified-ok", "verified-blocking"] as const;
+    render(<ConversationSupport level={LEVELS[1]} phase="simulation" support="ended" checklist={states.map((state, index) => ({ id: `red-flag:${index}`, label: "CNPJ irregular", state }))} vagueFactId={null} onReview={vi.fn()} />);
+    expect(new Set(screen.getAllByRole("listitem").map((item) => item.textContent)).size).toBe(states.length);
+  });
+
   it("shows the decision instruction when all applicable criteria are verified", () => {
     const verified = checklist.map((item) => ({ ...item, state: "verified-ok" as const }));
     render(<ConversationSupport level={LEVELS[1]} phase="simulation" support="guided" checklist={verified} vagueFactId={null} onReview={vi.fn()} />);
@@ -166,10 +171,10 @@ describe("level one criteria map", () => {
   it("keeps the challenge alert of other levels unchanged when the help starts", () => {
     const panel = (support: LevelOneSupport) => <ConversationSupport level={LEVELS[2]} phase="boss" support={support} checklist={[]} vagueFactId={null} onReview={vi.fn()} />;
     const { rerender } = render(panel("independent"));
-    const live = screen.getByRole("region", { name: "Apoio à conversa" }).querySelector('[aria-live="polite"]')!;
-    const before = live.textContent;
+    const region = screen.getByRole("region", { name: "Apoio à conversa" });
+    const before = region.textContent;
     rerender(panel("assisted"));
-    expect(live.textContent).toBe(before);
+    expect(region.textContent).toBe(before);
   });
 
   it("suggests a question in the challenge only when the help starts, and announces it", () => {
@@ -179,13 +184,12 @@ describe("level one criteria map", () => {
     const { rerender } = render(panel("independent"));
     const region = screen.getByRole("region", { name: "Apoio à conversa" });
     const live = region.querySelector('[aria-live="polite"]')!;
-    const before = live.textContent;
     expect(region.textContent).not.toContain(example);
     rerender(panel("assisted"));
-    expect(region.textContent).toContain(example);
-    expect(live.textContent).not.toBe(before);
+    expect(region.querySelector('[aria-live="polite"]')).toBe(live);
+    expect(live.textContent).toContain(example);
     expect(screen.getAllByTitle("É para a empresa.").length).toBeGreaterThan(0);
-    expect(region.textContent).not.toContain("Não atende");
+    expect(screen.queryByText("Não atende")).toBeNull();
   });
 });
 
@@ -263,5 +267,33 @@ describe("level 1 inbound conversation", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Fundamentos" })).toBeNull());
     expect(screen.getByLabelText("Mensagem ao lead")).toHaveProperty("value", "Qual é o impacto?");
     await waitFor(() => expect(document.activeElement).toBe(menuTrigger));
+  });
+});
+
+describe("latest message visibility", () => {
+  const scrollTo = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollTo");
+  beforeEach(() => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(200);
+    vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(1_000);
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 100, 1_000));
+    Object.defineProperty(HTMLElement.prototype, "scrollTo", { configurable: true, value: function (this: HTMLElement, { top }: ScrollToOptions) { this.scrollTop = top ?? 0; } });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    if (scrollTo) Object.defineProperty(HTMLElement.prototype, "scrollTo", scrollTo);
+    else Reflect.deleteProperty(HTMLElement.prototype, "scrollTo");
+  });
+
+  it("shows the lead's reply when the notice above the composer goes away", async () => {
+    const model = { ...chatModel(), level: LEVELS[1], decisionNotice: "incomplete" as LevelOneDecisionNotice | null };
+    const { rerender } = render(<SimulationChat model={model} />);
+    const viewport = screen.getByRole("region", { name: "Mensagens" });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 250))); // the scroller ignores its own scroll for 180 ms
+    // The browser itself pulls scrollTop back when the chat grows; the scroller reads it as the player scrolling up.
+    for (const top of [800, 700]) { viewport.scrollTop = top; fireEvent.scroll(viewport); }
+    rerender(<SimulationChat model={{ ...model, decisionNotice: null, messages: [...model.messages, { id: "reply", role: "assistant", content: "Preciso em 24 horas." }] }} />);
+    await waitFor(() => expect(viewport.scrollTop).toBeGreaterThan(700));
   });
 });

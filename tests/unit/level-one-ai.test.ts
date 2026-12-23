@@ -1,12 +1,14 @@
 import "./support/ai-quota-mocks";
 import { NoObjectGeneratedError } from "ai";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
 import { buildLeadIdentity, buildSimulationPersonaContext } from "@/helpers/game/personas";
 import { createPedagogyScenario } from "@/helpers/game/scenarios";
 import { buildLevelOneIntentPrompt, buildLevelOneOpeningFallback, buildLevelOneOpeningPrompt, buildLevelOneReplyPrompt } from "@/helpers/ai/level-one-prompts";
 import { revealedIcpFacts } from "@/helpers/game/icp-evidence";
 import { createInitialJourney } from "@/helpers/game/pedagogy";
+import { levelOneIntentsSchema } from "@/lib/validation/simulation";
 import { buildAdminActor } from "./support/actors";
 import type { IcpCriteria, SimulationInput } from "@/types/domain";
 import type { IcpScenarioFacts, LevelOneIntents, PedagogyScenario } from "@/types/pedagogy";
@@ -36,10 +38,10 @@ function buildInput(overrides: Partial<SimulationInput> = {}): SimulationInput {
 const personaContext = buildSimulationPersonaContext({ seed: "n1", levelId: 1, phase: "simulation", lead: buildLeadIdentity({ seed: "n1", levelId: 1 }) });
 const admission = (model: string) => ({ turnId: "turn", attemptId: crypto.randomUUID(), model });
 
-function streamed(partials: string[], final = partials.at(-1), disclosures?: Array<{ factId: string; state: "confirmed" | "denied" | "unclear"; quote: string }>) {
+function streamed(partials: string[], final = partials.at(-1), disclosures?: Array<{ factId: string; state: "confirmed" | "denied" | "unclear"; quote: string }>, purchase?: Record<string, string>) {
   return {
     partialOutputStream: (async function* () { for (const leadReplyText of partials) yield { leadReplyText }; })(),
-    output: final ? Promise.resolve({ leadReplyText: final, ...(disclosures ? { disclosures } : {}) }) : Promise.reject(new Error("invalid")),
+    output: final ? Promise.resolve({ leadReplyText: final, ...(disclosures ? { disclosures } : {}), ...(purchase ? { purchase } : {}) }) : Promise.reject(new Error("invalid")),
     totalUsage: Promise.resolve(usage),
   };
 }
@@ -52,6 +54,11 @@ beforeEach(() => {
 afterEach(() => { vi.unstubAllEnvs(); vi.clearAllMocks(); vi.restoreAllMocks(); generate.mockReset(); stream.mockReset(); });
 
 describe("level one intent classification", () => {
+  it("descreve o motivo como uma lista única de valores, que todo provedor aceita", () => {
+    const { reason } = z.toJSONSchema(levelOneIntentsSchema).properties as Record<string, unknown>;
+    expect(reason).toEqual({ type: "string", enum: ["segment", "size", "redFlag:0", "redFlag:1", "redFlag:2", "none"] });
+  });
+
   it("returns parsed intents and admits only the fallback model after a failure", async () => {
     generate.mockRejectedValueOnce(new NoObjectGeneratedError({ message: "invalid", text: "", response: {} as never, usage: { ...usage, totalTokens: 15 } as never, finishReason: "stop" })).mockResolvedValueOnce({ output: intents, usage });
     const admitFallback = vi.fn(async (model: string) => admission(model));
@@ -220,6 +227,46 @@ describe("level one lead reply", () => {
       revealedFactIds: ["customer-segment"], admitReply: async (model) => admission(model) });
     expect(result.disclosedFactIds).toEqual(expected);
     if (expected.length) expect(result.disclosures).toEqual([{ factId: "customer-segment", state: "confirmed", quote: leadReplyText }]);
+  });
+
+  describe("quem vai usar a compra, dito sem ninguém perguntar", () => {
+    const quote = "É para o time de vendas.";
+    async function replyWith(purchase: { use: string; quote: string }, disclosures: Parameters<typeof streamed>[2] = []) {
+      stream.mockReturnValueOnce(streamed([quote], quote, disclosures, { topic: "who-will-use", tone: "stated", ...purchase }));
+      const scenario = buildScenario();
+      const icp = { ...scenario.icp, segment: "B2B" as const, failing: null, criteria: { ...criteria, redFlags: ["Revenda ou distribuidor"] } };
+      const { generateLevelOneReply } = await import("@/lib/ai/level-one");
+      return generateLevelOneReply(buildInput({ intents: { ...intents, asked: [] }, scenario: { ...scenario, icp } }),
+        { actor, personaContext, revealedFactIds: [], admitReply: async (model) => admission(model) });
+    }
+
+    it("responde o segmento e a revenda com a fala do lead", async () => {
+      const result = await replyWith({ use: "company-use", quote });
+      expect(result.disclosedFactIds).toEqual(["customer-segment", "red-flag:0"]);
+      expect(result.disclosures.map((item) => item.quote)).toEqual([quote, quote]);
+    });
+
+    it("substitui a resposta que a validação literal recusou, sem marcá-la como vaga", async () => {
+      const result = await replyWith({ use: "company-use", quote }, [{ factId: "customer-segment", state: "unclear", quote }]);
+      expect(result.disclosures).toHaveLength(2);
+      expect(result.disclosedFactIds).toEqual(["customer-segment", "red-flag:0"]);
+      expect(result.feedbackOnlyFactIds).toEqual([]);
+    });
+
+    it("não perde a fala do lead quando a IA devolve um valor desconhecido", async () => {
+      const result = await replyWith({ use: "outro", quote });
+      expect(result).toMatchObject({ leadReplyText: quote, disclosedFactIds: [], model: "primary" });
+    });
+  });
+
+  it("pede ao provedor um formato em que todo campo é obrigatório, como a Groq exige", async () => {
+    stream.mockReturnValueOnce(streamed(["Certo."]));
+    const { generateLevelOneReply } = await import("@/lib/ai/level-one");
+    await generateLevelOneReply(buildInput(), { actor, personaContext, revealedFactIds: [], admitReply: async (model) => admission(model) });
+    type Node = { properties?: Record<string, Node>; items?: Node; required?: string[] };
+    const { schema } = await stream.mock.calls[0][0].output.responseFormat as { schema: Node };
+    const nodes = [schema, schema.properties!.purchase, schema.properties!.disclosures.items!];
+    for (const { properties, required } of nodes) expect(new Set(required)).toEqual(new Set(Object.keys(properties!)));
   });
 
   it("moves to the next model with a new admission when the first fails", async () => {

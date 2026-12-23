@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { describe, expect, it } from "vitest";
 import { SIMULATION_STREAM_FAILURE_MESSAGE } from "@/constants/simulation";
 import { buildTurnResult } from "./support/attempt";
@@ -22,14 +22,14 @@ function StreamHarness({ response }: { response: Response }) {
   const [events, setEvents] = useState<string[]>([]);
   const [terminal, setTerminal] = useState("pending");
   const stream = useSimulationStream({
-    onError: (message, status, aiUsage) => setEvents((current) => [
-      ...current,
-      `${status}:${message}:${aiUsage?.limit ?? "unknown"}:${aiUsage?.used ?? "unknown"}:${aiUsage?.renewsAt ?? "unknown"}`,
-    ]),
     onFinal: (payload) => setEvents((current) => [...current, `final:${payload.evaluation.leadReplyText}`]),
     onReplace: (text) => setEvents((current) => [...current, `replace:${text}`]),
     onToken: (text) => setEvents((current) => [...current, `token:${text}`]),
   });
+
+  const { status, message, aiUsage } = stream.streamState;
+  const failure = status === "error" || status === "interrupted"
+    ? [`${status}:${message}:${aiUsage?.limit ?? "unknown"}:${aiUsage?.used ?? "unknown"}:${aiUsage?.renewsAt ?? "unknown"}`] : [];
 
   return (
     <div>
@@ -41,7 +41,7 @@ function StreamHarness({ response }: { response: Response }) {
       >
         Ler stream
       </button>
-      <output aria-label="eventos">{events.join("|")}</output>
+      <output aria-label="eventos">{[...events, ...failure].join("|")}</output>
       <output aria-label="terminal">{terminal}</output>
       <output aria-label="estado">{stream.streamState.status}</output>
       <output aria-label="detalhes da cota">{JSON.stringify(stream.streamState.aiUsage)}</output>
@@ -49,12 +49,8 @@ function StreamHarness({ response }: { response: Response }) {
   );
 }
 
-function StreamControllerHarness() {
-  const firstController = useRef<AbortController | null>(null);
-  const secondController = useRef<AbortController | null>(null);
-  const [aborted, setAborted] = useState("pending");
+function StreamControllerHarness({ onStart, readFirst }: { onStart: (controller: AbortController) => void; readFirst: () => AbortController }) {
   const stream = useSimulationStream({
-    onError: () => undefined,
     onFinal: () => undefined,
     onReplace: () => undefined,
     onToken: () => undefined,
@@ -64,7 +60,7 @@ function StreamControllerHarness() {
     <div>
       <button
         onClick={() => {
-          firstController.current = stream.start();
+          onStart(stream.start());
         }}
         type="button"
       >
@@ -72,7 +68,7 @@ function StreamControllerHarness() {
       </button>
       <button
         onClick={() => {
-          secondController.current = stream.start();
+          onStart(stream.start());
         }}
         type="button"
       >
@@ -80,25 +76,12 @@ function StreamControllerHarness() {
       </button>
       <button
         onClick={() => {
-          if (firstController.current) stream.clearController(firstController.current);
+          stream.clearController(readFirst());
         }}
         type="button"
       >
         Limpar primeira
       </button>
-      <button
-        onClick={() => {
-          stream.cancel();
-          setAborted(
-            `${firstController.current?.signal.aborted}:${secondController.current?.signal.aborted}`
-          );
-        }}
-        type="button"
-      >
-        Cancelar
-      </button>
-      <output aria-label="estado controlador">{stream.streamState.status}</output>
-      <output aria-label="cancelamento">{aborted}</output>
     </div>
   );
 }
@@ -212,16 +195,16 @@ describe("useSimulationStream", () => {
     });
   });
 
-  it("keeps the latest controller active when an older request finishes", () => {
-    render(<StreamControllerHarness />);
+  it("aborts only the latest request on unmount, even after an older one finishes", () => {
+    const controllers: AbortController[] = [];
+    const { unmount } = render(<StreamControllerHarness onStart={(controller) => controllers.push(controller)} readFirst={() => controllers[0]} />);
 
     fireEvent.click(screen.getByRole("button", { name: "Iniciar primeira" }));
     fireEvent.click(screen.getByRole("button", { name: "Iniciar segunda" }));
     fireEvent.click(screen.getByRole("button", { name: "Limpar primeira" }));
-    fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
+    unmount();
 
-    expect(screen.getByLabelText("estado controlador").textContent).toBe("interrupted");
-    expect(screen.getByLabelText("cancelamento").textContent).toBe("false:true");
+    expect(controllers.map(({ signal }) => signal.aborted)).toEqual([false, true]);
   });
 });
 

@@ -11,6 +11,14 @@ const CHECKLIST_ID_BY_FACT_ID: Readonly<Record<string, string>> = {
   "sales-team-size": "size",
 };
 
+const RED_FLAG_TITLES = { resale: "Uso próprio ou revenda", budget: "Orçamento", delivery: "Prazo de entrega", other: "Outra condição" };
+
+const DISQUALIFY_EXAMPLES = {
+  resale: "Obrigado por explicar. Hoje não atendemos compras para revenda.",
+  budget: "Obrigado por explicar. Hoje não temos uma opção que caiba no seu orçamento.",
+  delivery: "Obrigado por explicar. Hoje não conseguimos entregar no prazo de que você precisa.",
+};
+
 const ADVANCE_EXAMPLE = "Conseguimos te atender! Posso te apresentar a um especialista?";
 
 // The attempt only receives its checklist with the lead's first message. Until then the panel shows the same items, all
@@ -22,6 +30,22 @@ export function buildPendingChecklist(icp: IcpCriteria | null): AttemptChecklist
     ...(icp.size ? [{ id: "size", label: "Porte mínimo", state: "pending" as const }] : []),
     ...icp.redFlags.map((label, index) => ({ id: `red-flag:${index}`, label, state: "pending" as const })),
   ];
+}
+
+// A red flag names a problem ("Orçamento abaixo de R$ 800"), so it reads as a limit under a neutral title. The limit goes
+// away only when the game already said the answer is fine; without a title of its own, the condition is always in sight.
+export function criterionView({ id, label, state }: AttemptChecklistItem): { title: string; limit: string | null } {
+  if (!isRedFlag(id)) return { title: label, limit: null };
+  const kind = redFlagKind(label);
+  const limit = state === "verified-ok" && kind !== "other" ? null : `Não atendemos: ${lowerInitial(label)}`;
+  return { title: RED_FLAG_TITLES[kind], limit };
+}
+
+function isRedFlag(id: string) { return id.startsWith("red-flag:"); }
+
+// Keeps acronyms: "CNPJ irregular" stays as it is.
+export function lowerInitial(text: string) {
+  return /^\p{Lu}\p{Ll}/u.test(text) ? text[0].toLowerCase() + text.slice(1) : text;
 }
 
 export function levelOneSupport(attempt: Pick<AttemptView, "phase" | "status" | "bossTimeLimitMs">, remainingMs: number | null): LevelOneSupport {
@@ -64,7 +88,9 @@ function companyName(value?: string) {
 }
 
 function decisionExamples(blocking: AttemptChecklistItem | undefined) {
-  return { advance: ADVANCE_EXAMPLE, disqualify: `Obrigado por explicar. Hoje não conseguimos te atender por este motivo: ${reasonFor(blocking)}.` };
+  const kind = blocking && isRedFlag(blocking.id) ? redFlagKind(blocking.label) : "other";
+  const disqualify = kind === "other" ? `Obrigado por explicar. Hoje não conseguimos te atender por este motivo: ${reasonFor(blocking)}.` : DISQUALIFY_EXAMPLES[kind];
+  return { advance: ADVANCE_EXAMPLE, disqualify };
 }
 
 function reasonFor(item: AttemptChecklistItem | undefined): string {

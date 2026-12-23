@@ -12,6 +12,7 @@ import { openSimulationActions, selectSimulationAction } from "./support/simulat
 
 const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false, productPainPoints: [], commonObjections: [], averageTicket: 0, decisionCriteria: [] };
 const mocks=vi.hoisted(()=>({crm:vi.fn(),start:vi.fn(),restart:vi.fn(),sync:vi.fn(),phase:vi.fn()}));
+vi.mock("canvas-confetti",async()=>(await import("./support/level-zero-ui")).createConfettiMock());
 vi.mock("next/navigation",()=>({useRouter:()=>({refresh:vi.fn()})}));
 vi.mock("@/actions/crm",()=>({recordCrmFieldAction:mocks.crm}));
 vi.mock("@/actions/simulation",()=>({startSimulationAttemptAction:mocks.start,restartSimulationAttemptAction:mocks.restart,syncSimulationClockAction:mocks.sync}));
@@ -148,7 +149,7 @@ it.each(["restart","transition"])("preserves terminal CRM draft and allows %s wi
  send("Qual prioridade?");await waitFor(()=>expect(fetch).toHaveBeenCalledTimes(1));fireEvent.change(screen.getByLabelText("Dor"),{target:{value:"Rascunho durante resposta"}});
  const result=buildTurnResult(JSON.parse(fetch.mock.calls[0][1].body).requestId,buildAttempt({status:"completed",stateVersion:1}));result.journey={...journey,version:1,bossFightsUnlocked:{...journey.bossFightsUnlocked,4:true},recoveryWinsNeeded:0};
  await act(async()=>finish(new Response(`event: final\ndata: ${JSON.stringify(result)}\n\n`)));
- fireEvent.click(screen.getByRole("button",{name:departure==="restart"?"Repetir simulação":"Avançar"}));
+ fireEvent.click(screen.getByRole("button",{name:departure==="restart"?"Repetir simulação":"Ir para o desafio"}));
  await waitFor(()=>expect(departure==="restart"?mocks.restart:mocks.phase).toHaveBeenCalledTimes(1));
  expect(mocks.crm).not.toHaveBeenCalled();expect(screen.getByText("Rascunho durante resposta")).toBeTruthy();
 });
@@ -226,7 +227,7 @@ describe("one-click introduction", () => {
     render(<SimulationWorkspace companyContext={{ ...companyContext, icpCriteria }} initialJourney={levelOneJourney} initialAttempt={levelOneAttempt([], 0)} />);
     const items = within(screen.getByRole("list", { name: "Critérios do ICP" })).getAllByRole("listitem");
     expect(items).toHaveLength(3);
-    expect(items[2].textContent).toContain("Revenda");
+    expect(items[2].textContent).toMatch(/revenda/i);
     expect(screen.queryByText(LEVELS[1].warmup[0])).toBeNull();
   });
   it("sends one message even on a double click, then focuses the composer", async () => {
@@ -254,63 +255,63 @@ describe("one-click introduction", () => {
     expect(introduce()).toBeNull();
     expect(screen.getByLabelText("Mensagem ao lead")).not.toBe(document.activeElement);
   });
-  it("lets the player interrupt a stalled introduction and then retry it", async () => {
-    const fetch = vi.fn()
-      .mockImplementationOnce((_url, init) => Promise.resolve(new Response(new ReadableStream({
-        start(streamController) {
-          streamController.enqueue(new TextEncoder().encode('event: token\ndata: {"text":"Oi, "}\n\n'));
-          init.signal.addEventListener("abort", () => streamController.error(new DOMException("Aborted", "AbortError")));
-        },
-      }))))
+  it("moves the focus to the composer while the lead replies and keeps what the player types meanwhile", async () => {
+    let finish!: (value: Response) => void;
+    const fetch = vi.fn().mockImplementation(() => new Promise<Response>((resolve) => { finish = resolve; })); vi.stubGlobal("fetch", fetch);
+    open();
+    fireEvent.click(introduce()!);
+    const composer = await screen.findByLabelText("Mensagem ao lead");
+    expect(document.activeElement).toBe(composer);
+    expect(introduce()).toBeNull();
+    fireEvent.change(composer, { target: { value: "A compra é para você?" } });
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    await act(async () => finish(reply(JSON.parse(fetch.mock.calls[0][1].body))));
+    expect(await screen.findByText("Pode sim!")).toBeTruthy();
+    expect(screen.getByLabelText("Mensagem ao lead")).toBe(composer);
+    expect(composer).toHaveProperty("value", "A compra é para você?");
+  });
+  it("offers the introduction again, with the same request, when the reply stops halfway", async () => {
+    const fetch = vi.fn().mockResolvedValueOnce(new Response('event: token\ndata: {"text":"Oi, "}\n\n'))
       .mockImplementationOnce(async (_url, init) => reply(JSON.parse(init.body)));
     vi.stubGlobal("fetch", fetch);
     open();
     fireEvent.click(introduce()!);
-    const interrupt = await screen.findByRole("button", { name: "Interromper resposta" });
-    expect(interrupt).toHaveProperty("disabled", false);
-    expect(introduce()).toBeNull();
-    fireEvent.click(interrupt);
+    await screen.findByRole("alert");
     await waitFor(() => expect(introduce()).toHaveProperty("disabled", false));
-    expect(screen.queryByRole("button", { name: "Interromper resposta" })).toBeNull();
-    expect(document.getElementById(introduce()!.getAttribute("aria-describedby")!)?.textContent).toContain("Aqui é David, da Cernify.");
     fireEvent.click(introduce()!);
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(fetch.mock.calls[1][1].body).toBe(fetch.mock.calls[0][1].body);
   });
-  it("keeps the focus on the same button, now labelled as the interrupt action", async () => {
-    vi.stubGlobal("fetch", stalledReply());
-    open();
-    const button = introduce()!;
-    button.focus();
-    fireEvent.click(button, { detail: 1 });
-    const interrupt = await screen.findByRole("button", { name: "Interromper resposta" });
-    expect(interrupt).toBe(button);
-    expect(document.activeElement).toBe(interrupt);
+});
+
+describe("level completion confetti", () => {
+  const confetti = () => document.querySelector("canvas[aria-hidden]");
+  const wonJourney = buildJourney({ currentLevel: 4, phase: "briefing", completedLevels: [0, 1, 2, 3], version: 2 });
+  async function win(phase: "simulation" | "boss") {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async (_url, init) => {
+      const result = buildTurnResult(JSON.parse(init.body).requestId, buildAttempt({ levelId: 3, phase, status: "completed", stateVersion: 1 }));
+      result.journey = phase === "boss" ? wonJourney : { ...wonJourney, currentLevel: 3, phase, completedLevels: [0, 1, 2] };
+      return new Response(`event: final\ndata: ${JSON.stringify(result)}\n\n`);
+    }));
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={buildJourney({ currentLevel: 3, phase })} initialAttempt={buildAttempt({ levelId: 3, phase })} />);
+    send("Podemos seguir?");
+    await screen.findByRole("button", { name: "Ver conversa" });
+  }
+  it("celebrates a finished level once, even after reviewing the conversation", async () => {
+    await win("boss");
+    const canvas = confetti();
+    expect(canvas).not.toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Ver conversa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ver resultado da tentativa" }));
+    expect(confetti()).toBe(canvas);
   });
-  it("ignores the second click of a double click on the interrupt action", async () => {
-    const fetch = stalledReply(); vi.stubGlobal("fetch", fetch);
-    open();
-    fireEvent.click(introduce()!);
-    const interrupt = await screen.findByRole("button", { name: "Interromper resposta" });
-    fireEvent.click(interrupt, { detail: 2 });
-    expect(fetch.mock.calls[0][1].signal.aborted).toBe(false);
-    expect(screen.getByRole("button", { name: "Interromper resposta" })).toBe(interrupt);
+  it("does not celebrate a simulation win", async () => {
+    await win("simulation");
+    expect(confetti()).toBeNull();
   });
-  it.each([0, 1])("cancels the introduction on a click with detail %i", async (detail) => {
-    const fetch = stalledReply(); vi.stubGlobal("fetch", fetch);
-    open();
-    fireEvent.click(introduce()!);
-    const interrupt = await screen.findByRole("button", { name: "Interromper resposta" });
-    fireEvent.click(interrupt, { detail });
-    await waitFor(() => expect(introduce()).not.toBeNull());
-    expect(fetch.mock.calls[0][1].signal.aborted).toBe(true);
-  });
-  it("prevents only the key repeat of Enter, so a new key press still reaches the button", async () => {
-    vi.stubGlobal("fetch", stalledReply());
-    open();
-    fireEvent.click(introduce()!);
-    const interrupt = await screen.findByRole("button", { name: "Interromper resposta" });
-    expect(fireEvent.keyDown(interrupt, { key: "Enter", repeat: true })).toBe(false);
-    expect(fireEvent.keyDown(interrupt, { key: "Enter" })).toBe(true);
+  it("does not celebrate again when the page opens on a finished level", () => {
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={wonJourney} initialAttempt={buildAttempt({ levelId: 3, phase: "boss", status: "completed" })} />);
+    expect(screen.getByRole("button", { name: "Ver conversa" })).toBeTruthy();
+    expect(confetti()).toBeNull();
   });
 });

@@ -71,7 +71,7 @@ export function useSimulationSession(initialJourney: UserJourney, initialAttempt
     pendingRequest.current = null; confirmed.current = { ...confirmed.current, attempt: next }; setAuthority(confirmed.current);
     setMessages(next.messages); setFeedback(initialFeedback(next)); setFailureCodes([]); setVagueFactId(null); setDecisionNotice(null); setInput("");
   }
-  return { attempt, journey, messages, feedback, failureCodes, vagueFactId, decisionNotice, input, setInput, setFeedback, setJourney, prepareRequest, showPending, showOpening, updatePartial, hydrate, acceptAuthority, rejectRequest, applyResult, restart };
+  return { attempt, journey, messages, feedback, failureCodes, vagueFactId, decisionNotice, input, setInput, setJourney, prepareRequest, showPending, showOpening, updatePartial, hydrate, acceptAuthority, rejectRequest, applyResult, restart };
 }
 
 function initialFeedback(attempt: AttemptView) {
