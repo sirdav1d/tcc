@@ -13,7 +13,6 @@ import type { StreamState } from "@/types/simulation-ui";
 type StreamTerminal = "final" | "error" | null;
 
 type SimulationStreamHandlers = {
-  onError: (message: string, status: Extract<StreamState["status"], "error" | "interrupted">, aiUsage?: AiUsageErrorPayload) => void;
   onFinal: (payload: TurnResult) => void;
   onLead?: (name: string) => void;
   onOpened?: (attempt: AttemptView) => void;
@@ -37,7 +36,6 @@ export function useSimulationStream(
     aiUsage?: AiUsageErrorPayload
   ) {
     setStreamState({ status, message, aiUsage });
-    handlers.onError(message, status, aiUsage);
   }
 
   function handleSseEvent(raw: string): StreamTerminal {
@@ -140,11 +138,8 @@ export function useSimulationStream(
     return controller;
   }
 
-  function cancel() {
-    const controller = streamControllerRef.current;
-    streamControllerRef.current = null;
-    controller?.abort();
-    if (controller) failStream("Você interrompeu a resposta do lead. Atualize a conversa para continuar.", "interrupted");
+  function reset() {
+    setStreamState({ status: "idle" });
   }
 
   function clearController(controller: AbortController) {
@@ -154,10 +149,10 @@ export function useSimulationStream(
   }
 
   return {
-    cancel,
     clearController,
     failStream,
     readResponse,
+    reset,
     isCurrentController: (controller: AbortController) => streamControllerRef.current === controller,
     start,
     streamState,

@@ -37,7 +37,7 @@ export function SimulationPreflight({ level, journey, notice, permitted, pending
         </CardContent>
         <CardFooter className="flex-wrap border-0">
           {backAction}
-          <Button variant="ghost" disabled={pending} onClick={(event) => onReview(event.currentTarget)}>Rever fundamentos</Button>
+          <Button variant="ghost" disabled={pending} onClick={(event) => onReview(event.currentTarget)}>Revisar fundamentos</Button>
           <Button className="ml-auto" disabled={pending || !permitted || Boolean(notice)} onClick={onStart}>{boss ? "Iniciar desafio" : "Iniciar simulação"}<ArrowRight data-icon="inline-end" /></Button>
         </CardFooter>
       </Card>
@@ -77,7 +77,7 @@ const MESSAGE_TIP = "Depois de cada mensagem sua, uma dica orienta o próximo pa
 function bossReassurances(level: LevelDefinition): Reassurance[] {
   return [
     { icon: Clock3, text: `Você tem ${BOSS_TIME_LIMIT_MINUTES} minutos, e o relógio pausa enquanto o lead responde.` },
-    { icon: Lightbulb, text: level.id === 1 ? "Na metade do tempo, você começa a receber sugestões de perguntas." : MESSAGE_TIP },
+    ...(level.id === 1 ? [] : [{ icon: Lightbulb, text: MESSAGE_TIP }]),
     { icon: RotateCcw, text: "Se você não vencer o desafio, vença duas simulações seguidas e tente de novo." },
   ];
 }

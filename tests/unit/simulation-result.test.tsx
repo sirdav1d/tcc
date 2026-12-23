@@ -158,6 +158,27 @@ describe("simulation result", () => {
 });
 
 describe("level one review", () => {
+  it.each([
+    [[{ id: "segment", label: "Segmento", state: "verified-ok" as const }], "Você avançou o lead"],
+    [[{ id: "red-flag:0", label: "Orçamento abaixo de R$ 800", state: "verified-blocking" as const }], "Você desqualificou o lead"],
+  ])("mostra a decisão que venceu o Nível 1", (checklist, decision) => {
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 1, status: "completed", checklist })} />);
+    expect(screen.getByText(decision)).toBeTruthy();
+  });
+  it("não atribui uma decisão a quem perdeu", () => {
+    const checklist = [{ id: "red-flag:0", label: "Orçamento abaixo de R$ 800", state: "verified-blocking" as const }];
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 1, phase: "boss", status: "game_over", terminationReason: "time_expired", checklist })} />);
+    expect(screen.queryByText("Você desqualificou o lead")).toBeNull();
+  });
+  it("no tempo esgotado, só aponta critérios em aberto quando algum ficou sem resposta", () => {
+    const alertFor = (state: "pending" | "verified-ok") => {
+      const { unmount } = render(<SimulationResult {...resultProps()} feedback="" attempt={buildAttempt({ levelId: 1, phase: "boss", status: "game_over", terminationReason: "time_expired", checklist: [{ id: "segment", label: "Segmento", state }] })} />);
+      const text = screen.getByRole("alert").textContent;
+      unmount();
+      return text;
+    };
+    expect(alertFor("pending")).not.toBe(alertFor("verified-ok"));
+  });
   const checklist = [{ id: "segment", label: "Segmento", state: "verified-ok" as const, answer: "É para a empresa." },
     { id: "red-flag:0", label: "Orçamento abaixo de R$ 800", state: "verified-blocking" as const, answer: "Uns R$ 500." }];
   it("lists each criterion with the lead's words and the player's slips", () => {
@@ -171,7 +192,7 @@ describe("level one review", () => {
     const open = { id: "red-flag:1", label: "Entrega em menos de 48 horas", state: "pending" as const };
     const openState = (attempt: Partial<AttemptView>) => {
       const { unmount } = render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 1, checklist: [...checklist, open], ...attempt })} />);
-      const text = screen.getByText(open.label).parentElement!.textContent;
+      const text = screen.getAllByRole("listitem").find((item) => item.textContent?.includes("48 horas"))!.textContent;
       unmount();
       return text;
     };

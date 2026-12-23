@@ -23,7 +23,7 @@ export function levelOneFeedback(input: FeedbackInput) {
   const confirmed = confirmedCriteria(input.scenario!, facts);
   const pending = pendingCriteria(input.scenario!, facts);
   const decisionIssue = decisionFeedback(input, facts);
-  if (input.completed) return completionFeedback(input.scenario!, input.intents, confirmed);
+  if (input.completed) return completionFeedback(input.scenario!, input.intents);
 
   const parts = [decisionIssue, confirmed.length ? `Confirmado: ${confirmed.join("; ")}.` : "Ainda não há critérios confirmados."]
     .filter((part): part is string => Boolean(part));
@@ -71,8 +71,8 @@ function pendingCriteria(scenario: PedagogyScenario, facts: Set<string>): Criter
 
 export function redFlagQuestion(flag: string) {
   const kind = redFlagKind(flag);
-  if (kind === "resale") return "Os equipamentos são para uso de vocês ou para revenda?";
-  if (kind === "budget") return "Quanto vocês pretendem investir por máquina?";
+  if (kind === "resale") return "Os equipamentos são para uso próprio ou para revenda?";
+  if (kind === "budget") return "Quanto você pretende investir por máquina?";
   if (kind === "delivery") return "Em que prazo você precisa receber os equipamentos?";
   return `Preciso confirmar um ponto: ${flag}. É o seu caso?`;
 }
@@ -114,12 +114,11 @@ function decisionFeedback(input: FeedbackInput, facts: Set<string>) {
 
 const DISQUALIFIED_CRITERION_LABELS: Partial<Record<IcpCriterionRef, string>> = { segment: "segmento", size: "tamanho da equipe" };
 
-function completionFeedback(scenario: PedagogyScenario, intents: LevelOneIntents | undefined, confirmed: string[]) {
+function completionFeedback(scenario: PedagogyScenario, intents: LevelOneIntents | undefined) {
   const failingIndex = /^redFlag:(\d+)$/.exec(scenario.icp?.failing ?? "")?.[1];
   const flag = failingIndex === undefined ? "" : scenario.icp?.criteria.redFlags[Number(failingIndex)];
   if (intents?.decision === "disqualify" && flag) return `A condição “${flag}” foi confirmada. Você explicou por que ela impede o atendimento e desqualificou o lead com respeito.`;
   const criterionLabel = scenario.icp?.failing ? DISQUALIFIED_CRITERION_LABELS[scenario.icp.failing] : undefined;
   if (intents?.decision === "disqualify" && criterionLabel) return `O lead não atende ao critério de ${criterionLabel}. Você explicou o motivo e desqualificou com respeito.`;
-  const evidenceSummary = confirmed.length ? `Você confirmou ${confirmed.join("; ")}.` : "Os critérios aplicáveis foram confirmados.";
-  return `${evidenceSummary} Por isso, avançar foi a decisão certa.`;
+  return "Nenhuma resposta do lead impediu o atendimento. Por isso, avançar foi a decisão certa.";
 }

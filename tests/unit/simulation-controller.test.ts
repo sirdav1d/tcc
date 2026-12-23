@@ -56,15 +56,44 @@ describe("simulation controller recovery", () => {
     else mocks.sync.mockResolvedValueOnce({ ok: false });
     const result = controller(); await act(() => result.current.synchronize());
     expect(result.current.session.attempt).toEqual(buildAttempt());
-    expect(result.current.session.feedback).not.toBe("");
+    expect(result.current.stream.streamState.status).toBe("error");
     expect(result.current.pending).toBe(false);
+  });
+  it("limpa o erro do envio só quando a atualização funciona", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ error: "A conversa mudou" }, { status: 409 })));
+    const result = controller(); await send(result);
+    mocks.sync.mockResolvedValueOnce({ ok: false });
+    await act(() => result.current.synchronize());
+    expect(result.current.stream.streamState.status).toBe("error");
+    mocks.sync.mockResolvedValueOnce({ ok: true, journey, attempt: buildAttempt() });
+    await act(() => result.current.synchronize());
+    expect(result.current.stream.streamState.status).toBe("idle");
+  });
+  it("mostra a falha de conexão só no alerta, sem trocar o feedback do treino", async () => {
+    const result = controller();
+    const training = result.current.session.feedback;
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    await send(result);
+    expect(result.current.stream.streamState.status).toBe("interrupted");
+    expect(result.current.session.feedback).toBe(training);
+
+    for (const [mock, recover] of [[mocks.sync, () => result.current.synchronize()], [mocks.restart, () => result.current.restart()]] as const) {
+      mock.mockResolvedValueOnce({ ok: false });
+      await act(recover);
+      expect(result.current.stream.streamState.status).toBe("error");
+      expect(result.current.session.feedback).toBe(training);
+      mock.mockResolvedValueOnce({ ok: true, journey, attempt: buildAttempt() });
+      await act(recover);
+      expect(result.current.stream.streamState.status).toBe("idle");
+      expect(result.current.session.feedback).toBe(training);
+    }
   });
   it.each(["rejected", "offline"])("preserves the attempt when restart is %s", async (mode) => {
     if (mode === "offline") mocks.restart.mockRejectedValueOnce(new Error("offline"));
     else mocks.restart.mockResolvedValueOnce({ ok: false });
     const result = controller(); await act(() => result.current.restart());
     expect(result.current.session.attempt.id).toBe(buildAttempt().id);
-    expect(result.current.session.feedback).not.toBe("");
+    expect(result.current.stream.streamState.status).toBe("error");
     expect(result.current.pending).toBe(false);
   });
   it("prevents empty, terminal and duplicate pending submissions", async () => {
@@ -146,18 +175,23 @@ describe("simulation controller lead opening", () => {
     const fresh = levelOne({ id: "22222222-2222-4222-8222-222222222222" });
     mocks.restart.mockResolvedValue({ ok: true, attempt: fresh });
     mocks.crm.mockResolvedValue({ ok: true });
-    const fetch = vi.fn().mockResolvedValueOnce(new Response(body)).mockImplementation(() => new Promise<Response>(() => undefined)); vi.stubGlobal("fetch", fetch);
+    const answered = async (_url: string, init: RequestInit) => {
+      const turn = buildTurnResult(JSON.parse(String(init.body)).requestId, levelOne({ stateVersion: 2, messages: opened.messages }));
+      return new Response(`event: final\ndata: ${JSON.stringify({ ...turn, evaluation: { ...turn.evaluation, feedback: "Feedback da tentativa anterior" } })}\n\n`);
+    };
+    const fetch = vi.fn().mockResolvedValueOnce(new Response(body)).mockImplementationOnce(answered).mockImplementation(() => new Promise<Response>(() => undefined)); vi.stubGlobal("fetch", fetch);
     const result = controller(levelOne());
     await vi.waitFor(() => expect(result.current.lead?.name).toBe("Carla Dias"));
-    act(() => result.current.session.setFeedback("Feedback da tentativa anterior"));
+    await send(result);
+    expect(result.current.session.feedback).toBe("Feedback da tentativa anterior");
     await act(() => result.current.restart());
     expect(result.current.lead).toBeNull();
     expect(result.current.session.feedback).not.toContain("tentativa anterior");
     expect(result.current.session.feedback).toContain("Confirme o perfil do lead");
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(3));
     await act(() => new Promise((resolve) => setTimeout(resolve, 0)));
-    expect(fetch).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ sessionId: fresh.id });
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({ sessionId: fresh.id });
     expect(result.current.lead).toBeNull();
   });
 });

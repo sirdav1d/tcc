@@ -50,7 +50,7 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     crmRequired: false,
     hasBossFight: true,
     boss: {
-      title: "Desafio de Triagem",
+      title: "Desafio de Qualificação",
       bias: "Lead em cargo sênior que aparenta ser uma oportunidade valiosa.",
       failureTrap: "Oculta uma red flag inegociável e incentiva o SDR a ignorar critério.",
       successSignal: "SDR confirma critérios objetivos antes de avançar.",

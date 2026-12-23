@@ -100,7 +100,6 @@ describe("level zero review from the arena", () => {
     expect(screen.getByPlaceholderText("Digite a próxima abordagem do SDR")).toHaveProperty("value", "Qual o impacto?");
     fireEvent.keyDown(drawer, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    fireEvent.click(screen.getByRole("button", { name: "Interromper resposta" }));
     await openSimulationActions();
     expect(screen.getByRole("menuitem", { name: "Revisar fundamentos" }).getAttribute("aria-disabled")).not.toBe("true");
   });

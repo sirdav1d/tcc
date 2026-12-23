@@ -88,7 +88,7 @@ it("opens a manager-selected stage with the server-validated override", async ()
 it("reviews foundations from preparation without mutating the current journey", async () => {
   const props = callbacks();
   render(<SimulationPreparation journey={buildJourney({ currentLevel: 2, phase: "simulation" })} {...props} canTestAllLevels />);
-  fireEvent.click(screen.getByRole("button", { name: "Rever fundamentos" }));
+  fireEvent.click(screen.getByRole("button", { name: "Revisar fundamentos" }));
   expect(props.onReviewFoundations).toHaveBeenCalledOnce();
   expect(mocks.phase).not.toHaveBeenCalled();
 });

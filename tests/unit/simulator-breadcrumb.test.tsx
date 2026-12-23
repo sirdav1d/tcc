@@ -85,7 +85,7 @@ it("keeps the completed attempt level until its result is acknowledged", async (
   fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: O Diagnóstico" }));
   const breadcrumb = within(screen.getByRole("navigation", { name: "breadcrumb" }));
   await waitFor(() => expect(breadcrumb.getByRole("link", { current: "page" }).textContent).toBe("Nível 2"));
-  fireEvent.click(screen.getByRole("button", { name: "Avançar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ir para o Nível 3" }));
   await waitFor(() => expect(breadcrumb.getByRole("link", { current: "page" }).textContent).toBe("Nível 3"));
 });
 

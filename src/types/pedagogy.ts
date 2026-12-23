@@ -22,6 +22,11 @@ export type LevelOneSupport = "guided" | "independent" | "assisted" | "ended";
 export type LevelOneDisclosure = {
   factId: string; state: "confirmed" | "denied" | "unclear"; quote: string;
 };
+// What the lead's own sentence says about who will use the purchase.
+export type LevelOnePurchase = {
+  quote: string; topic: "who-will-use" | "delivery" | "who-decides" | "other"; tone: "stated" | "question" | "hypothesis" | "doubt";
+  use: "company-use" | "personal-use" | "company" | "not-said";
+};
 // Private exercise facts, never a claim about the tenant's actual customers.
 export type PedagogyScenario = {
   id: string; ruleVersion: "pedagogy-v2"; catalogVersion: 2;

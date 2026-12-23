@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getSimulationOutcome, getUnlockProgress, wonWithHelp } from "@/helpers/simulation/outcome";
+import { getSimulationOutcome, getUnlockProgress } from "@/helpers/simulation/outcome";
 import { buildAttempt } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
 
@@ -75,14 +75,5 @@ describe("simulation outcome authority", () => {
     expect(getUnlockProgress(buildJourney({ ...base, bossFightsUnlocked: { ...buildJourney().bossFightsUnlocked, 1: true } }), 1)).toBeNull();
     expect(getUnlockProgress(buildJourney({ ...base, recoveryWinsNeeded: 1 }), 1)).toBeNull();
     expect(getUnlockProgress(buildJourney({ ...base, currentLevel: 2 }), 2)).toBeNull();
-  });
-
-  it.each([[239_999, false], [240_000, true]] as const)("desafio vencido com %i ms ativos teve ajuda: %s", (activeElapsedMs, helped) => {
-    expect(wonWithHelp(buildAttempt({ levelId: 1, phase: "boss", status: "completed", activeElapsedMs }))).toBe(helped);
-  });
-
-  it("não classifica a ajuda fora do desafio vencido do nível 1", () => {
-    for (const attempt of [{ levelId: 1, phase: "simulation", status: "completed" }, { levelId: 1, phase: "boss", status: "game_over" }, { levelId: 2, phase: "boss", status: "completed" }] as const)
-      expect(wonWithHelp(buildAttempt(attempt))).toBeNull();
   });
 });
