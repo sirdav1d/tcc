@@ -17,6 +17,7 @@ export function useSimulationSession(initialJourney: UserJourney, initialAttempt
   const [decisionNotice, setDecisionNotice] = useState<LevelOneDecisionNotice | null>(null);
   const [input, setInput] = useState(initialInput);
   const pendingRequest = useRef<TurnRequest | null>(null);
+  const sentInput = useRef<string | null>(null);
   function prepareRequest(message = input): TurnRequest {
     const text = message.trim();
     const previous = pendingRequest.current;
@@ -27,7 +28,15 @@ export function useSimulationSession(initialJourney: UserJourney, initialAttempt
     return request;
   }
   function showPending(request: TurnRequest) {
+    sentInput.current = input.trim() === request.message ? request.message : null;
+    setInput((current) => current.trim() === request.message ? "" : current);
     setMessages([...confirmed.current.attempt.messages, { id: request.requestId, role: "user", content: request.message }, { id: "streaming", role: "assistant", content: "" }]);
+  }
+  // An unconfirmed message goes back to the field, ahead of whatever the player typed while waiting.
+  function restoreInput() {
+    const sent = sentInput.current;
+    sentInput.current = null;
+    if (sent) setInput((current) => current.startsWith(sent) ? current : [sent, current].filter(Boolean).join("\n"));
   }
   function showOpening() {
     setMessages([{ id: "streaming", role: "assistant", content: "" }]);
@@ -60,10 +69,10 @@ export function useSimulationSession(initialJourney: UserJourney, initialAttempt
     if (accepted) {
       setFeedback(result.evaluation.feedback);
       setFailureCodes(result.evaluation.failureCodes ?? []);
-      setVagueFactId(result.evaluation.levelOne?.vagueFactId ?? null);
+      setVagueFactId(result.evaluation.levelOne?.vagueFactId ?? result.evaluation.levelTwo?.vagueFactId ?? null);
       setDecisionNotice(result.evaluation.levelOne?.decisionNotice ?? null);
     }
-    pendingRequest.current = null;
+    pendingRequest.current = null; sentInput.current = null;
     setInput((current) => current.trim() === request.message ? "" : current);
     return accepted;
   }
@@ -71,12 +80,14 @@ export function useSimulationSession(initialJourney: UserJourney, initialAttempt
     pendingRequest.current = null; confirmed.current = { ...confirmed.current, attempt: next }; setAuthority(confirmed.current);
     setMessages(next.messages); setFeedback(initialFeedback(next)); setFailureCodes([]); setVagueFactId(null); setDecisionNotice(null); setInput("");
   }
-  return { attempt, journey, messages, feedback, failureCodes, vagueFactId, decisionNotice, input, setInput, setJourney, prepareRequest, showPending, showOpening, updatePartial, hydrate, acceptAuthority, rejectRequest, applyResult, restart };
+  return { attempt, journey, messages, feedback, failureCodes, vagueFactId, decisionNotice, input, setInput, setJourney, prepareRequest, showPending, restoreInput, showOpening, updatePartial, hydrate, acceptAuthority, rejectRequest, applyResult, restart };
 }
 
 function initialFeedback(attempt: AttemptView) {
   if (attempt.status !== "active") return "";
   if (attempt.levelId === 1) return "Confirme o perfil do lead e investigue condições que possam impedir o atendimento antes de decidir.";
+  // Level 2 never shows this text during the conversation, and on the result it would be the only, vague, feedback.
+  if (attempt.levelId === 2) return "";
   return "Execute o método do nível e conduza a conversa até cumprir os critérios.";
 }
 

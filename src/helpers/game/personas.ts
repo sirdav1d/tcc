@@ -22,6 +22,7 @@ import {
   MOOD_DIRECTIVES,
 } from "@/constants/personas";
 import { PROFILE_AVATARS } from "@/constants/profile-avatars";
+import { LEAD_OPENED_LEVELS } from "@/constants/game";
 
 export function buildSimulationPersonaContext(input: {
   seed: string;
@@ -31,7 +32,7 @@ export function buildSimulationPersonaContext(input: {
 }): SimulationPersonaContext {
   const hash = stableHash(input.seed);
   const blueprint = PERSONAS[input.levelId];
-  const mood = input.phase === "boss" ? pick(MOODS, hash) : blueprint.defaultMood;
+  const mood = input.phase === "boss" && input.levelId !== 2 ? pick(MOODS, hash) : blueprint.defaultMood;
   const hiddenConstraint =
     input.phase === "boss"
       ? pick(blueprint.bossConstraints, hash)
@@ -44,7 +45,7 @@ export function buildSimulationPersonaContext(input: {
     hiddenConstraint,
   };
   const level = getLevel(input.levelId);
-  const [discDirectives, moodDirectives] = input.levelId === 1
+  const [discDirectives, moodDirectives] = LEAD_OPENED_LEVELS.has(input.levelId)
     ? [LEVEL_ONE_DISC_DIRECTIVES, LEVEL_ONE_MOOD_DIRECTIVES]
     : [DISC_DIRECTIVES, MOOD_DIRECTIVES];
 
@@ -86,7 +87,10 @@ export function buildLeadIdentity(input: {
   const firstNames = LEAD_FIRST_NAMES[role.gender].filter((name) => name !== excludedFirstName);
   const profiles = LEAD_DISC_PROFILES.filter((disc) => disc !== input.exclude?.disc);
   const firstName = pick(firstNames, stableHash(`${input.seed}:first`));
-  const surname = pick(LEAD_SURNAMES, stableHash(`${input.seed}:last`));
+  // The portrait follows the full name, so the surname is what keeps two leads in a row from looking the same.
+  const previousAvatar = input.exclude?.name ? leadAvatarIdForPersona({ name: input.exclude.name, role: null }) : null;
+  const surnames = LEAD_SURNAMES.filter((name) => !previousAvatar || leadAvatarIdForPersona({ name: `${firstName} ${name}`, role: null }) !== previousAvatar);
+  const surname = pick(surnames.length ? surnames : LEAD_SURNAMES, stableHash(`${input.seed}:last`));
 
   return {
     name: `${firstName} ${surname}`,

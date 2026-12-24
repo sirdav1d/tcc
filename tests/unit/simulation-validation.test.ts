@@ -6,11 +6,14 @@ import {
 import { buildAttempt } from "./support/attempt";
 import { levelZeroEvidence } from "./support/level-zero";
 import { buildSimulationEvaluation } from "./support/simulation";
+import { diagnosisCase, classifiedIntents } from "./support/diagnosis";
 import {
   attemptViewSchema,
   completeLevelZeroPayloadSchema,
   crmStateSchema,
+  diagnosisCaseSchema,
   gameLevelIdSchema,
+  levelTwoIntentsSchema,
   setPhasePayloadSchema,
   simulationEvaluationSchema,
   simulationMessagePayloadSchema,
@@ -101,6 +104,31 @@ describe("simulation validation", () => {
     }
   );
 
+  it("accepts the Level 2 vague fact and disclosed diagnosis facts in an evaluation", () => {
+    const evaluation = buildSimulationEvaluation({
+      levelTwo: { vagueFactId: "pain-cause" },
+      disclosedFactIds: ["pain-cause", "pain-consequence", "pain-impact"],
+    });
+
+    expect(simulationEvaluationSchema.safeParse(evaluation).success).toBe(true);
+  });
+
+  it("accepts a valid diagnosis case and rejects impact values outside the range", () => {
+    expect(diagnosisCaseSchema.safeParse(diagnosisCase).success).toBe(true);
+    for (const value of [1, 10_000, 2.5]) {
+      expect(
+        diagnosisCaseSchema.safeParse({ ...diagnosisCase, impact: { ...diagnosisCase.impact, value } }).success
+      ).toBe(false);
+    }
+  });
+
+  it("accepts Level 2 intents with a non-negative summary value and rejects negative values", () => {
+    expect(levelTwoIntentsSchema.safeParse(classifiedIntents()).success).toBe(true);
+    expect(
+      levelTwoIntentsSchema.safeParse(classifiedIntents({ summary: { present: false, cause: "absent", consequence: "absent", value: -1, period: "not-said" } })).success
+    ).toBe(false);
+  });
+
   it("accepts the prompt-injection termination reason and rejects any other", () => {
     const evaluation = buildSimulationEvaluation({ gameOver: true });
 
@@ -145,6 +173,28 @@ describe("simulation validation", () => {
       });
 
       expect(attemptViewSchema.safeParse(view).success).toBe(true);
+    });
+
+    it("accepts a Level 2 attempt with diagnosis checklist items and notices", () => {
+      const view = buildAttempt({
+        levelId: 2,
+        checklist: [
+          { id: "cause", label: "Causa", state: "verified-ok" },
+          { id: "consequence", label: "Consequência", state: "answered", answer: "Forma fila." },
+          { id: "impact", label: "Impacto", state: "pending" },
+          { id: "summary", label: "Resumo", state: "pending" },
+        ],
+        diagnosisNotices: { earlyOffer: 1, earlySummary: 0, incompleteSummary: 0, wrongSummary: 0 },
+      });
+
+      expect(attemptViewSchema.safeParse(view).success).toBe(true);
+      expect(attemptViewSchema.safeParse({ ...view, diagnosisNotices: { ...view.diagnosisNotices, confrontation: 1 } }).success).toBe(true);
+    });
+
+    it("rejects a checklist item id outside the known criteria", () => {
+      const view = buildAttempt({ levelId: 2, checklist: [{ id: "budget", label: "Verba", state: "pending" }] });
+
+      expect(attemptViewSchema.safeParse(view).success).toBe(false);
     });
 
     it("rejects a termination reason outside the known reasons", () => {

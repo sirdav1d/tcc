@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { SimulationPreparation } from "@/components/simulation/simulation-preparation";
 import { SimulationStageTabs } from "@/components/simulation/simulation-stage-tabs";
+import { SIMULATION_WINS_TO_UNLOCK } from "@/constants/game";
 import { LEVELS } from "@/constants/levels";
 import { PEDAGOGY_RUBRICS } from "@/constants/pedagogy";
 import { COMPANY_CONTEXT_PATH } from "@/constants/tenant-config";
@@ -195,4 +196,22 @@ it.each([[false, 1], [true, 0]] as const)("shows the level one progress only whi
 it("shows the wins in a row that are left after a lost challenge", () => {
   render(<SimulationPreparation journey={buildJourney({ currentLevel: 2, phase: "simulation", recoveryWinsNeeded: 1, consecutiveSimulationWins: 1 })} {...callbacks()} />);
   expect(screen.getByRole("progressbar", { name: "Simulações para liberar o desafio" }).getAttribute("aria-valuenow")).toBe("50");
+});
+
+it("shows the level two progress toward the challenge after one win", () => {
+  render(<SimulationPreparation journey={buildJourney({ currentLevel: 2, phase: "simulation", consecutiveSimulationWins: 1 })} {...callbacks()} />);
+  const progress = screen.getByRole("progressbar", { name: "Simulações para liberar o desafio" });
+  expect(progress.getAttribute("aria-valuenow")).toBe(String(100 / SIMULATION_WINS_TO_UNLOCK[2]));
+  expect(progress.getAttribute("aria-valuetext")).toContain(`1 de ${SIMULATION_WINS_TO_UNLOCK[2]}`);
+});
+
+it("tells the level two player, before the challenge, that the suggestions are over", () => {
+  const notices = (levelId: 1 | 2) => {
+    const journey = buildJourney({ currentLevel: levelId, phase: "boss", bossFightsUnlocked: { ...buildJourney().bossFightsUnlocked, [levelId]: true } });
+    const { unmount } = render(<SimulationPreparation journey={journey} {...callbacks()} />);
+    const count = within(screen.getByRole("region", { name: "Antes da conversa" })).getAllByRole("listitem").length;
+    unmount();
+    return count;
+  };
+  expect(notices(2)).toBe(notices(1) + 1);
 });

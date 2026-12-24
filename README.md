@@ -103,7 +103,7 @@ SUPABASE_SERVICE_ROLE_KEY=
 AI_LIVE_MODE=false
 AI_MAX_OUTPUT_TOKENS=900
 NVIDIA_API_KEY=
-NVIDIA_MODEL=nvidia/nemotron-3-ultra-550b-a55b
+NVIDIA_MODEL=nvidia/nemotron-3.5-super-vl-120b-a12b
 OPENROUTER_API_KEY=
 OPENROUTER_MODEL=nvidia/nemotron-3.5-super-vl:free
 GROQ_API_KEY=
@@ -112,8 +112,8 @@ GROQ_MODEL=openai/gpt-oss-20b
 
 Com `AI_LIVE_MODE=true`, a aplicação tenta NVIDIA NIM, Groq e OpenRouter
 gratuito, nessa ordem, com admissão e registro por chamada. Se os provedores
-falharem, o simulador mantém o motor determinístico, exceto no Nível 1. O Nível 0 pode usar IA
-para preparar exemplos, mas a correção e a progressão continuam determinísticas.
+falharem, o simulador mantém o motor determinístico, exceto nos Níveis 1 e 2. O Nível 0
+pode usar IA para preparar exemplos, mas a correção e a progressão continuam determinísticas.
 A NVIDIA usa streaming nativo com contagem de tokens e raciocínio desativado;
 a saída estruturada do Groq usa resposta completa adaptada pelo SDK.
 As chaves permanecem no servidor.
@@ -124,11 +124,19 @@ nasce deles, a IA classifica a mensagem do SDR e o lead só revela fatos
 liberados; sem IA ao vivo o nível não roda. Tenants criados ou semeados antes
 dessa mudança não têm critérios: o gestor deve completá-los antes do início.
 
-Quatro vitórias em simulações liberam o desafio do Nível 1; nos demais níveis,
-uma basta. A cada quatro simulações, dois leads atendem ao ICP e dois não, em
-ordem sorteada. As simulações mostram o próximo passo e exemplos de pergunta; no
-desafio, essa ajuda só começa na metade do tempo. Durante o desafio, a resposta
-do servidor não informa qual critério reprova o lead.
+No Nível 2, o lead conversa livremente com o SDR e a IA ao vivo conduz a
+conversa. O caso é montado pela IA a partir das "Dores resolvidas" cadastradas
+pelo gestor; sem IA ao vivo o nível também não roda. Quando o resumo sai errado
+ou incompleto, o aviso diz qual parte corrigir, e basta escrever só essa parte.
+
+Quatro vitórias em simulações liberam o desafio do Nível 1, e duas liberam o do
+Nível 2; nos demais níveis, uma basta. No Nível 1, a cada quatro simulações,
+dois leads atendem ao ICP e dois não, em ordem sorteada.
+
+As simulações dos Níveis 1 e 2 mostram o próximo passo e exemplos de pergunta.
+No desafio do Nível 1, essa ajuda só começa na metade do tempo, e a resposta do
+servidor não informa qual critério reprova o lead. No desafio do Nível 2, não há
+sugestões de pergunta em nenhum momento.
 
 ## Supabase
 
@@ -145,6 +153,8 @@ supabase/migrations/20261015050722_preserve_simulation_attempts.sql
 supabase/migrations/20261015052524_reconcile_academic_exports_without_tam.sql
 supabase/migrations/20261025180000_icp_criteria_level_one.sql
 supabase/migrations/20261221120000_level_one_checklist_answers.sql
+supabase/migrations/20261223190000_level_two_diagnosis.sql
+supabase/migrations/20261223230000_level_two_notices_and_level_switch.sql
 ```
 
 A baseline cria dois enums e nove tabelas da aplicação, além de índices,
@@ -188,6 +198,22 @@ estiver pendente. O snapshot acadêmico inclui o texto dessa abertura e mantém
 o uso e custo de IA relacionado à tentativa; mensagens posteriores e texto
 livre do CRM continuam fora da exportação.
 
+A migration `20261223190000_level_two_diagnosis.sql` leva o Nível 2 para a
+conversa livre com IA ao vivo. Ela recria as funções que aceitavam só o Nível 1
+para aceitarem os Níveis 1 e 2: pausa do relógio, abertura do lead, recusa de
+mensagens antes da abertura, custo da abertura na tentativa e a visão da
+tentativa, que passa a trazer os quatro itens do diagnóstico. Tentativas do
+Nível 2 que estavam em andamento não têm caso gravado e não podem continuar: a
+migration as encerra como `abandoned`, com os campos que o botão de reiniciar
+grava, e marca como `failed` os turnos pendentes delas. As mensagens ficam
+salvas e a jornada não muda. A migration sobe junto com o app: com só uma das
+duas no ar, apenas o Nível 2 deixa de funcionar.
+
+A migration `20261223230000_level_two_notices_and_level_switch.sql` acrescenta
+as mensagens rudes aos "Pontos de atenção" do resultado do Nível 2 e zera as
+vitórias quando o gestor abre outro nível. O app funciona com ou sem ela. Suba o
+app antes: a versão anterior recusa o resultado do Nível 2 com o campo novo.
+
 As migrations de setembro posteriores a essa lista acrescentam ownership
 composto, tentativas/turnos v2, CRM versionado, transições de jornada, relógio
 passivo, aquecimento determinístico, analytics e snapshots acadêmicos. A ordem
@@ -204,8 +230,8 @@ flashcards e correção são determinísticos. Briefing e warmup N1–N5 não us
 nem pontuação. Cada tentativa sorteia um novo lead e não há mecânica de
 paciência. Todo boss tem limite de 8 minutos de tempo ativo, contado no servidor
 inclusive com a aba fechada; a espera por um turno reservado/incerto pausa o
-relógio, e o relógio do Nível 1 permanece pausado até a abertura do lead ser
-confirmada.
+relógio, e os relógios dos Níveis 1 e 2 permanecem pausados até a abertura do
+lead ser confirmada.
 
 RLS permanece habilitado e forçado em todas as tabelas públicas. Clientes
 autenticados leem suas evidências, mas não recebem escrita direta nas tabelas de

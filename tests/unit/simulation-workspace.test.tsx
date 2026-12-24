@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SimulationWorkspace } from "@/components/simulation/simulation-workspace";
 import { ANALYTICS_GAP_LABELS } from "@/constants/analytics";
 import { LEVELS } from "@/constants/levels";
-import { PEDAGOGY_RUBRICS } from "@/constants/pedagogy";
+import { LEVEL_TWO_INTRODUCTION_QUESTION, LEVEL_TWO_STEPS, PEDAGOGY_RUBRICS } from "@/constants/pedagogy";
+import { buildPendingDiagnosis } from "@/helpers/game/level-two-progress";
 import { buildAttempt, buildTurnResult } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
 import type { AttemptView } from "@/types/simulation";
@@ -213,6 +214,8 @@ describe("one-click introduction", () => {
   const reply = (request: { requestId: string; message: string }) => new Response(`event: final\ndata: ${JSON.stringify(buildTurnResult(request.requestId,
     levelOneAttempt([opening, { id: "u", role: "user", content: request.message }, { id: "a", role: "assistant", content: "Pode sim!" }], 2)))}\n\n`);
 
+  const levelTwoJourney = buildJourney({ currentLevel: 2, phase: "simulation" });
+  const levelTwoAttempt = (messages = [opening] as AttemptView["messages"], stateVersion = 1) => buildAttempt({ levelId: 2, stateVersion, messages, lead: { name: "Renata Lima", role: null, disc: null } });
   it("does not carry an unsent message to the conversation with the next lead", async () => {
     const talking = levelOneAttempt([opening, { id: "u", role: "user", content: "Oi!" }]);
     const { rerender } = open(talking);
@@ -281,6 +284,29 @@ describe("one-click introduction", () => {
     fireEvent.click(introduce()!);
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
     expect(fetch.mock.calls[1][1].body).toBe(fetch.mock.calls[0][1].body);
+  });
+  it("sends the level two introduction question with the lead's opening", async () => {
+    const levelTwoReply = (request: { requestId: string; message: string }) => new Response(`event: final\ndata: ${JSON.stringify(buildTurnResult(request.requestId,
+      levelTwoAttempt([opening, { id: "u", role: "user", content: request.message }, { id: "a", role: "assistant", content: "Pode sim!" }], 2)))}\n\n`);
+    const fetch = vi.fn().mockImplementation(async (_url, init) => levelTwoReply(JSON.parse(init.body))); vi.stubGlobal("fetch", fetch);
+    render(<SimulationWorkspace companyContext={companyContext} seller={{ name: "David Souza", company: "Cernify" }} initialJourney={levelTwoJourney} initialAttempt={levelTwoAttempt()} />);
+    fireEvent.click(introduce()!);
+    await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(fetch.mock.calls[0][1].body).message).toContain(LEVEL_TWO_INTRODUCTION_QUESTION);
+  });
+  it.each([["simulation", true], ["boss", false]] as const)("brings the level two suggestion next to the field in the %s: %s", (phase, suggests) => {
+    vi.stubGlobal("fetch", stalledReply());
+    const talking = { ...levelTwoAttempt([opening, { id: "u", role: "user", content: "Oi!" }, { id: "a", role: "assistant", content: "Pode sim!" }]), phase, checklist: buildPendingDiagnosis() };
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={{ ...levelTwoJourney, phase }} initialAttempt={talking} />);
+    const nearField = within(screen.getByLabelText("Conversa simulada")).queryByText(LEVEL_TWO_STEPS[0].instruction);
+    expect(Boolean(nearField)).toBe(suggests);
+  });
+  it("lists the four diagnosis items before the lead opens", () => {
+    vi.stubGlobal("fetch", stalledReply());
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={levelTwoJourney} initialAttempt={levelTwoAttempt([], 0)} />);
+    const items = within(screen.getByRole("list", { name: "O que descobrir" })).getAllByRole("listitem");
+    expect(items).toHaveLength(LEVEL_TWO_STEPS.length);
+    LEVEL_TWO_STEPS.forEach((step, index) => expect(items[index].textContent).toContain(step.label));
   });
 });
 

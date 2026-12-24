@@ -1,5 +1,5 @@
 import "./support/ai-quota-mocks";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
 import { buildLevelOneProgress } from "@/helpers/game/level-one-progress";
 import { createInitialJourney } from "@/helpers/game/pedagogy";
@@ -7,12 +7,9 @@ import { createPedagogyScenario } from "@/helpers/game/scenarios";
 import { buildSimulationPersonaContext, buildLeadIdentity } from "@/helpers/game/personas";
 import { classifyLevelOneIntents, generateLevelOneReply } from "@/lib/ai/level-one";
 import { buildAdminActor } from "./support/actors";
+import { CALLS_PER_CASE, PROVIDER_KEYS, pause, useOnlyProvider } from "./support/live-usage";
 import type { IcpCriteria, IcpSegment } from "@/types/domain";
 
-const PROVIDER_KEYS = { nvidia: "NVIDIA_API_KEY", groq: "GROQ_API_KEY", openrouter: "OPENROUTER_API_KEY" };
-const CALLS_PER_CASE = Number(process.env.LIVE_CALLS_PER_CASE ?? 2);
-// Groq counts tokens per minute, and each lead reply sends about 1,400.
-const PAUSE_MS = { nvidia: 2_500, groq: 13_000, openrouter: 2_500 };
 const MAX_REPLIES = CALLS_PER_CASE + 3;
 const criteria: IcpCriteria = { segments: ["B2B", "B2C"], size: null,
   redFlags: ["Orçamento abaixo de R$ 800 por máquina", "Precisa de entrega em menos de 48 horas", "Revenda ou distribuidor buscando preço de atacado"] };
@@ -51,14 +48,6 @@ const REPLIES: Array<[IcpSegment, string, string[]]> = [
   ["B2B", "Meu sócio precisa aprovar o valor antes.", []],
 ];
 
-afterEach(() => vi.unstubAllEnvs());
-
-function useOnlyProvider(provider: keyof typeof PROVIDER_KEYS) {
-  expect(process.env[PROVIDER_KEYS[provider]]).toBeTruthy();
-  vi.stubEnv("AI_LIVE_MODE", "true");
-  for (const [name, key] of Object.entries(PROVIDER_KEYS)) if (name !== provider) vi.stubEnv(key, "");
-}
-
 describe.skipIf(process.env.RUN_LEVEL_ONE_INTENTS_LIVE !== "true").each(Object.keys(PROVIDER_KEYS) as Array<keyof typeof PROVIDER_KEYS>)("%s", (provider) => {
   it.each(CASES)("classifica: $message", async ({ message, expected }) => {
     useOnlyProvider(provider);
@@ -71,7 +60,7 @@ describe.skipIf(process.env.RUN_LEVEL_ONE_INTENTS_LIVE !== "true").each(Object.k
       { actor: buildAdminActor(), admitFallback: async (model) => ({ turnId: "live", attemptId: crypto.randomUUID(), model }) });
       expect(result.model).toMatch(new RegExp(`^${provider}/`));
       expect(result.intents).toMatchObject(expected);
-      await new Promise((resolve) => setTimeout(resolve, PAUSE_MS[provider]));
+      await pause(provider);
     }
   }, 90_000);
 
@@ -98,7 +87,7 @@ describe.skipIf(process.env.RUN_LEVEL_ONE_INTENTS_LIVE !== "true").each(Object.k
         read += 1;
         expect(result.disclosedFactIds, JSON.stringify(result)).toEqual(expected);
       }
-      await new Promise((resolve) => setTimeout(resolve, PAUSE_MS[provider]));
+      await pause(provider);
     }
     expect(read, `última fala: ${reply}`).toBe(CALLS_PER_CASE);
   }, 90_000);

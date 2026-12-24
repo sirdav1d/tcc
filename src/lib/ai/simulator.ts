@@ -2,7 +2,9 @@ import { evaluateSdrInput } from "@/helpers/game/pedagogy";
 import { normalizeSimulationFeedback } from "@/helpers/ai/simulation-feedback";
 import { buildLeadIdentity, buildSimulationPersonaContext } from "@/helpers/game/personas";
 import { getLiveAiModels, hasLiveAiCredentials } from "@/lib/ai/model";
+import { LEAD_OPENED_LEVELS } from "@/constants/game";
 import { generateLevelOneReply } from "@/lib/ai/level-one";
+import { generateLevelTwoReply } from "@/lib/ai/level-two";
 import { generateSimulationAttempt } from "@/lib/ai/simulation-attempt";
 import { AiUsageError } from "@/lib/ai/usage-error";
 import type { CurrentActor } from "@/types/auth";
@@ -30,7 +32,7 @@ export async function simulateLeadResponse(
   assertOpenAiPhase(input);
   const deterministic = options.deterministicEvaluation ?? evaluateSdrInput(input);
   const personaContext = options.personaContext ?? defaultPersonaContext(input);
-  if (input.levelId === 1 && !deterministic.promptInjectionDetected) {
+  if (LEAD_OPENED_LEVELS.has(input.levelId) && !deterministic.promptInjectionDetected) {
     return simulateLevelOneResponse(input, deterministic, personaContext, options);
   }
   if (usesDeterministicEngine(input, deterministic)) {
@@ -95,15 +97,16 @@ async function simulateWithLiveModels(
   });
 }
 
-// Level 1 has no deterministic fallback: without live AI or after every model fails, the turn rejects.
+// Levels 1 and 2 have no deterministic fallback: without live AI or after every model fails, the turn rejects.
 async function simulateLevelOneResponse(
   input: SimulationInput,
   deterministic: SimulationEvaluation,
   personaContext: SimulationPersonaContext,
   options: SimulationStreamOptions
 ): Promise<SimulationEvaluation> {
-  if (!shouldUseLiveAi() || !options.admitReply) throw new Error("Level one requires live AI");
-  const reply = await generateLevelOneReply(input, {
+  if (!shouldUseLiveAi() || !options.admitReply) throw new Error("This level requires live AI");
+  const generateReply = input.levelId === 2 ? generateLevelTwoReply : generateLevelOneReply;
+  const reply = await generateReply(input, {
     actor: options.actor, personaContext, revealedFactIds: options.revealedFactIds ?? [], admitReply: options.admitReply,
     abortSignal: options.abortSignal, onPartial: options.onPartial,
   });
@@ -114,7 +117,8 @@ async function simulateLevelOneResponse(
   const finalEvaluation = evaluateSdrInput({ ...input, disclosedFactIds }, { feedbackOnlyFactIds: reply.feedbackOnlyFactIds });
   return {
     ...finalEvaluation,
-    intents: input.intents,
+    // The Level 2 classification stays out of the evaluation: its intents belong to Level 1 only.
+    ...(input.levelId === 1 ? { intents: input.intents } : {}),
     disclosedFactIds,
     disclosures,
     modelUsed: reply.model,

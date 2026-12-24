@@ -33,17 +33,9 @@ export const PERSONAS = {
     ],
   },
   2: {
-    defaultMood: "analitico",
-    regularConstraints: [
-      "Responde melhor a perguntas de impacto, causa e consequência.",
-      "Evita declarar dor explicitamente se a pergunta for superficial.",
-    ],
-    bossConstraints: [
-      "Só compartilha métricas após o SDR formular pergunta de segunda camada.",
-      "Responde de forma evasiva a perguntas genéricas de descoberta.",
-      "Exige evidência de entendimento antes de detalhar impacto financeiro.",
-      "Tenta desviar para especificações técnicas quando a dor não é investigada.",
-    ],
+    defaultMood: "curioso",
+    regularConstraints: ["Conta só a queixa e espera o SDR perguntar o resto."],
+    bossConstraints: ["Conta só a queixa e espera o SDR perguntar o resto."],
   },
   3: {
     defaultMood: "hostil",

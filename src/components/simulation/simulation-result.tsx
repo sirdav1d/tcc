@@ -13,10 +13,12 @@ import { Progress } from "@/components/ui/progress";
 import { ANALYTICS_GAP_LABELS } from "@/constants/analytics";
 import { LEVELS, NEXT_LEVEL_GOALS } from "@/constants/levels";
 import { LEVEL_ZERO_CARD_LABELS, LEVEL_ZERO_FLASHCARDS } from "@/constants/level-zero";
+import { LEVEL_TWO_STEPS } from "@/constants/pedagogy";
 import { SIMULATOR_MODULES } from "@/constants/simulator-modules";
 import { lowerInitial } from "@/helpers/game/level-one-progress";
 import { leadAvatarIdForPersona } from "@/helpers/game/personas";
 import { getSimulationOutcome, listMissingCriteria } from "@/helpers/simulation/outcome";
+import { briefingList } from "@/helpers/tenant-config/brief";
 import { cn } from "@/lib/utils";
 import type { UserJourney } from "@/types/domain";
 import type { AttemptView } from "@/types/simulation";
@@ -126,7 +128,14 @@ function nextStep(outcome: ResultOutcome, attempt: AttemptView) {
   if (outcome.nextLevel !== null) return NEXT_LEVEL_GOALS[outcome.nextLevel] ?? LEVELS[outcome.nextLevel].objective;
   if (outcome.kind !== "loss" && outcome.kind !== "boss_loss") return null;
   const level = LEVELS[attempt.levelId];
-  return `Na próxima conversa: ${lowerInitial(level.briefing?.expectedBehavior ?? level.objective)}`;
+  return `Na próxima conversa: ${openDiagnosisSteps(attempt) ?? lowerInitial(level.briefing?.expectedBehavior ?? level.objective)}`;
+}
+
+// At Level 2 the advice covers only what the player left open.
+function openDiagnosisSteps({ levelId, checklist }: AttemptView) {
+  const pending = new Set(checklist.filter((item) => item.state === "pending").map((item) => item.id));
+  const steps = levelId === 2 ? LEVEL_TWO_STEPS.filter((step) => pending.has(step.id)) : [];
+  return steps.length ? `${briefingList(steps.map((step) => lowerInitial(step.instruction)))}.` : null;
 }
 
 function ResultHeader({ titleId, content, outcome, attempt }: { titleId: string; content: ResultContent; outcome: ResultOutcome; attempt: AttemptView }) {
@@ -151,16 +160,16 @@ function WinProgress({ progress, label, ariaLabel }: { progress: { wins: number;
 }
 
 function ConversationReview({ attempt, feedback }: { attempt: AttemptView; feedback: string }) {
-  const reviewed = attempt.levelId === 1 && attempt.checklist.length > 0;
+  const reviewed = attempt.checklist.length > 0;
   // The time-expired alert already points to the criteria below.
   const explainedByAlert = reviewed && attempt.terminationReason === "time_expired" && !feedback.trim();
   return <div role="region" aria-label="Avaliação da tentativa" className="flex min-w-0 flex-col divide-y rounded-lg border *:px-5 *:py-4">
-    <LeadSummary lead={attempt.lead} decision={reviewed && attempt.status === "completed" ? decisionFor(attempt) : null} />
+    <LeadSummary lead={attempt.lead} decision={attempt.levelId === 1 && reviewed && attempt.status === "completed" ? decisionFor(attempt) : null} />
     <div className="flex min-w-0 flex-col gap-4">
       <TerminationCause attempt={attempt} reviewed={reviewed} />
       {!explainedByAlert && <AttemptFeedback feedback={feedback} reviewed={reviewed} />}
       {reviewed && <CriteriaAnswers attempt={attempt} />}
-      {reviewed && attempt.decisionNotices && <AttentionPoints notices={attempt.decisionNotices} />}
+      {reviewed && <AttentionPoints points={attentionPoints(attempt)} />}
     </div>
     <DiscTip disc={attempt.lead?.disc ?? null} />
   </div>;
@@ -196,11 +205,37 @@ function times(count: number) {
   return count === 1 ? "1 vez" : `${count} vezes`;
 }
 
-function AttentionPoints({ notices }: { notices: NonNullable<AttemptView["decisionNotices"]> }) {
-  const headingId = useId();
+type DiagnosisNotices = NonNullable<AttemptView["diagnosisNotices"]>;
+
+const DIAGNOSIS_NOTICE_TEXTS: ReadonlyArray<[keyof DiagnosisNotices, (count: string) => string]> = [
+  ["earlyOffer", (count) => `Você ofereceu a solução cedo demais ${count}. Antes de oferecer, descubra a causa, a consequência e o número do prejuízo.`],
+  ["earlySummary", (count) => `Você resumiu o problema cedo demais ${count}. Antes de resumir, espere o lead contar a causa, a consequência e o número do prejuízo.`],
+  ["incompleteSummary", (count) => `Seu resumo ficou incompleto ${count}. Inclua sempre a causa, a consequência e o número do prejuízo.`],
+  ["wrongSummary", (count) => `Seu resumo não combinou com o que o lead disse ${count}. Antes de resumir, releia as respostas dele.`],
+  ["confrontation", (count) => `Você foi rude com o lead ${count}. Mantenha o respeito, mesmo quando a conversa não vai bem.`],
+];
+
+function attentionPoints({ levelId, decisionNotices, diagnosisNotices }: AttemptView) {
+  if (levelId === 1) return decisionNotices ? decisionPoints(decisionNotices) : [];
+  return diagnosisNotices ? diagnosisPoints(diagnosisNotices) : [];
+}
+
+function decisionPoints(notices: NonNullable<AttemptView["decisionNotices"]>) {
   const points: string[] = [];
   if (notices.incomplete > 0) points.push(`Você decidiu cedo demais ${times(notices.incomplete)}. Antes de decidir, confirme todos os critérios ou encontre um que impeça o atendimento.`);
   if (notices.mismatch > 0) points.push(`Sua decisão não combinou com as respostas do lead ${times(notices.mismatch)}. Antes de decidir, compare cada resposta com o critério.`);
+  return points;
+}
+
+function diagnosisPoints(notices: DiagnosisNotices) {
+  return DIAGNOSIS_NOTICE_TEXTS.flatMap(([key, text]) => {
+    const count = notices[key] ?? 0;
+    return count > 0 ? [text(times(count))] : [];
+  });
+}
+
+function AttentionPoints({ points }: { points: string[] }) {
+  const headingId = useId();
   if (points.length === 0) return null;
   return <div className="flex min-w-0 flex-col gap-2">
     <h3 id={headingId} className="text-sm font-semibold">Pontos de atenção</h3>

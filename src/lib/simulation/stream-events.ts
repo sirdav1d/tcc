@@ -7,7 +7,7 @@ type LeadReplyPartial = {
   leadReplyText?: string;
 };
 
-export function createSseStream(run: (emit: SseEventEmitter) => Promise<void>) {
+export function createSseStream(run: (emit: SseEventEmitter) => Promise<void>, failureMessage = "Não foi possível concluir a simulação. Tente novamente.") {
   const encoder = new TextEncoder();
   let closed = false;
 
@@ -28,7 +28,7 @@ export function createSseStream(run: (emit: SseEventEmitter) => Promise<void>) {
         emit("error", error instanceof AiUsageError
           ? { error: error.message, aiUsage: error.payload }
           : error instanceof SimulationStateConflict ? { code: error.code, error: error.message, attempt: error.attempt }
-          : { error: "Não foi possível concluir a simulação. Tente novamente." });
+          : { error: failureMessage });
       } finally {
         close();
       }

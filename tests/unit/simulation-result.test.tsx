@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SimulationResult } from "@/components/simulation/simulation-result";
 import { ANALYTICS_GAP_LABELS } from "@/constants/analytics";
 import { LEVEL_ZERO_CARD_LABELS, LEVEL_ZERO_FLASHCARDS } from "@/constants/level-zero";
-import { PEDAGOGY_RUBRICS } from "@/constants/pedagogy";
+import { LEVEL_TWO_STEPS, PEDAGOGY_RUBRICS } from "@/constants/pedagogy";
 import { buildAttempt } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
 import type { AttemptView } from "@/types/simulation";
@@ -211,5 +211,68 @@ describe("level one review", () => {
   it("adds the conversation tip of the lead's DiSC profile", () => {
     render(<SimulationResult {...resultProps()} attempt={buildAttempt({ status: "completed", lead: { name: "Aline", role: "Gerente", disc: "C" } })} />);
     expect(screen.getByText(LEVEL_ZERO_FLASHCARDS.find(({ id }) => id === "disc-c")!.answer)).toBeTruthy();
+  });
+});
+
+describe("level two review", () => {
+  const checklist = LEVEL_TWO_STEPS.map(({ id, label }, index) => ({ id, label, state: index === 0 ? "answered" as const : "pending" as const }));
+  const notices = (overrides: Partial<NonNullable<AttemptView["diagnosisNotices"]>>) => ({ earlyOffer: 0, earlySummary: 0, incompleteSummary: 0, wrongSummary: 0, ...overrides });
+
+  it("lists every level two step the lead answered or left open", () => {
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 2, status: "completed", checklist })} />);
+    expect(within(screen.getByRole("list", { name: "O que o lead respondeu" })).getAllByRole("listitem")).toHaveLength(LEVEL_TWO_STEPS.length);
+  });
+
+  it("shows one attention point per kind of slip, repeated as many times as it happened", () => {
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 2, status: "completed", checklist, diagnosisNotices: notices({ earlyOffer: 1, wrongSummary: 2 }) })} />);
+    expect(within(screen.getByRole("list", { name: "Pontos de atenção" })).getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("counts a rude message as an attention point, also when the attempt has no count for it", () => {
+    const pointsFor = (extra: { confrontation?: number }) => {
+      const { unmount } = render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 2, status: "completed", checklist, diagnosisNotices: notices({ earlyOffer: 1, ...extra }) })} />);
+      const count = within(screen.getByRole("list", { name: "Pontos de atenção" })).getAllByRole("listitem").length;
+      unmount();
+      return count;
+    };
+    expect(pointsFor({ confrontation: 1 })).toBe(2);
+    expect(pointsFor({})).toBe(1);
+  });
+
+  it("hides the attention points when the level two slips are all zero", () => {
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 2, status: "completed", checklist, diagnosisNotices: notices({}) })} />);
+    expect(screen.queryByRole("list", { name: "Pontos de atenção" })).toBeNull();
+  });
+
+  it("gives level two no decision badge, even after every step was answered", () => {
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 2, status: "completed", checklist: checklist.map((item) => ({ ...item, state: "answered" as const })) })} />);
+    expect(screen.queryByText("Você avançou o lead")).toBeNull();
+    expect(screen.queryByText("Você desqualificou o lead")).toBeNull();
+  });
+
+  it("points a timed-out level two to the open steps instead of saying the answers were enough", () => {
+    const alertFor = (items: typeof checklist) => {
+      const { unmount } = render(<SimulationResult {...resultProps()} feedback="" attempt={buildAttempt({ levelId: 2, phase: "boss", status: "game_over", terminationReason: "time_expired", checklist: items })} />);
+      const text = screen.getByRole("alert").textContent;
+      unmount();
+      return text;
+    };
+    const answered = checklist.map((item) => ({ ...item, state: "answered" as const }));
+    expect(alertFor(checklist)).not.toBe(alertFor(answered));
+  });
+
+  it("advises a lost level two on the steps left open, not always the same text", () => {
+    const adviceFor = (answered: number) => {
+      const items = checklist.map((item, index) => ({ ...item, state: index < answered ? "answered" as const : "pending" as const }));
+      const { unmount } = render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 2, phase: "boss", status: "game_over", terminationReason: "time_expired", checklist: items })} />);
+      const text = screen.getByText(/^Na próxima conversa:/).textContent!;
+      unmount();
+      return text;
+    };
+    const [cause, , impact, summary] = LEVEL_TWO_STEPS.map(({ instruction }) => instruction.slice(1, -1));
+    expect(adviceFor(0)).toContain(cause);
+    const afterTwo = adviceFor(2);
+    expect(afterTwo).not.toContain(cause);
+    for (const step of [impact, summary]) expect(afterTwo).toContain(step);
   });
 });

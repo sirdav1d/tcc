@@ -15,6 +15,7 @@ import { PEDAGOGY_FACT_REVEAL_RULES } from "@/constants/pedagogy";
 import { PEDAGOGY_RULE_VERSION } from "@/constants/pedagogy";
 import { LEAD_COMPANY_NAMES } from "@/constants/personas";
 import {
+  LEAD_OPENED_LEVELS,
   RECOVERY_WINS_REQUIRED,
   SIMULATION_WINS_TO_UNLOCK,
 } from "@/constants/game";
@@ -116,6 +117,18 @@ export function drawLeadMismatch(input: {
   return mismatchedPositions.includes(position);
 }
 
+// Consecutive wins move the level two pain across the tenant pains, so each win asks about a different problem.
+export function drawPainPoint(input: {
+  journey: Pick<UserJourney, "id" | "consecutiveSimulationWins">;
+  painPoints: string[];
+}): string {
+  const { journey, painPoints } = input;
+  return painPoints[
+    (stableHash(journey.id) + journey.consecutiveSimulationWins) %
+      painPoints.length
+  ];
+}
+
 export function drawIcpSegment(input: {
   seed: string;
   mismatch: boolean;
@@ -131,7 +144,7 @@ export function needsLeadOpening(
   attempt: Pick<AttemptView, "levelId" | "status" | "messages">,
 ): boolean {
   return (
-    attempt.levelId === 1 &&
+    LEAD_OPENED_LEVELS.has(attempt.levelId) &&
     attempt.status === "active" &&
     attempt.messages.length === 0
   );
@@ -141,7 +154,7 @@ export function needsLevelOneIntroduction(
   attempt: Pick<AttemptView, "levelId" | "status" | "messages">,
 ): boolean {
   return (
-    attempt.levelId === 1 &&
+    LEAD_OPENED_LEVELS.has(attempt.levelId) &&
     attempt.status === "active" &&
     attempt.messages.length > 0 &&
     !attempt.messages.some((message) => message.role === "user")
@@ -158,7 +171,6 @@ function scenarioVariant(
   return {
     segment: boss && variant === 0 ? ("B2C" as const) : ("B2B" as const),
     teamSize: boss && variant === 1 ? 4 : 18,
-    cause: variant === 0 ? ("training" as const) : ("material" as const),
     ...bossStakes(boss, input.levelId === 5 || variant === 0),
   };
 }
@@ -182,12 +194,15 @@ export function createPedagogyScenario(input: {
   >;
   createdAt: string;
   contact: { name: string; role: string };
+  // Level two lead: the segment and the pain are drawn by the caller and the company is named here.
+  qualifiedLead?: { segment: IcpSegment; need: string };
 }): PedagogyScenario {
   const boss = input.phase === "boss";
   const meeting = new Date(input.createdAt);
   meeting.setUTCDate(meeting.getUTCDate() + 2);
   meeting.setUTCHours(14, 0, 0, 0);
   const levelOne = buildLevelOneScenarioParts(input, input.mismatch ?? false);
+  const qualified = input.qualifiedLead;
   return {
     id: `exercise-v2-${input.seed}`,
     ruleVersion: PEDAGOGY_RULE_VERSION,
@@ -195,7 +210,12 @@ export function createPedagogyScenario(input: {
     levelId: input.levelId,
     phase: input.phase,
     identity: {
-      company: { id: `company-${input.seed}`, name: levelOne.companyName },
+      company: {
+        id: `company-${input.seed}`,
+        name: qualified
+          ? pick(LEAD_COMPANY_NAMES, stableHash(`${input.seed}:company`))
+          : levelOne.companyName,
+      },
       contact: { name: input.contact.name, role: input.contact.role },
     },
     publicFactIds: ["company", "contact", "market", "opening-context"],
@@ -203,16 +223,19 @@ export function createPedagogyScenario(input: {
     context: {
       market: input.tenantConfig.market,
       offering: input.tenantConfig.productPainPoints.join("; "),
-      ...(levelOne.icp && input.tenantConfig.productPainPoints.length
-        ? {
-            need: pick(
-              input.tenantConfig.productPainPoints,
-              stableHash(`${input.seed}:need`),
-            ),
-          }
-        : {}),
+      ...(qualified
+        ? { need: qualified.need }
+        : levelOne.icp && input.tenantConfig.productPainPoints.length
+          ? {
+              need: pick(
+                input.tenantConfig.productPainPoints,
+                stableHash(`${input.seed}:need`),
+              ),
+            }
+          : {}),
     },
     ...scenarioVariant(input, boss),
+    ...(qualified ? { segment: qualified.segment } : {}),
     meetingAt: meeting.toISOString(),
     meetingWindowEnd: new Date(meeting.getTime() + 3_600_000).toISOString(),
     ...(levelOne.icp ? { icp: levelOne.icp } : {}),

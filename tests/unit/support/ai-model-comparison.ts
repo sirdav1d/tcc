@@ -13,7 +13,7 @@ export const comparisonScenarios = [
   },
   {
     id: "necessidade",
-    levelId: 2,
+    levelId: 3,
     message: "Quando a rampagem atrasa, qual impacto isso causa na meta e quanto tempo o gestor perde corrigindo erros?",
     facts: "A rampagem leva quatro meses e cada gestor perde oito horas semanais corrigindo erros. O impacto financeiro ainda não foi medido.",
     review: "Usar os dados fornecidos e reconhecer impacto financeiro desconhecido; feedback específico, sem inventar números.",

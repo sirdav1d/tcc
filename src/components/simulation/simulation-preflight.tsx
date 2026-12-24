@@ -1,10 +1,10 @@
-import { ArrowRight, Clock3, Lightbulb, RotateCcw, type LucideIcon } from "lucide-react";
+import { ArrowRight, Clock3, Lightbulb, LightbulbOff, RotateCcw, type LucideIcon } from "lucide-react";
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { BOSS_TIME_LIMIT_MINUTES } from "@/constants/game";
+import { BOSS_TIME_LIMIT_MINUTES, LEAD_OPENED_LEVELS } from "@/constants/game";
 import { SIMULATOR_MODULES } from "@/constants/simulator-modules";
 import { getUnlockProgress, recoveryProgress } from "@/helpers/simulation/outcome";
 import type { LevelDefinition, UserJourney } from "@/types/domain";
@@ -68,7 +68,7 @@ function simulationReassurances(level: LevelDefinition): Reassurance[] {
   return [
     { icon: Clock3, text: "Não há limite de tempo. Pense com calma antes de responder ao lead." },
     { icon: RotateCcw, text: "Se você errar, a conversa continua. Corrija na mensagem seguinte." },
-    { icon: Lightbulb, text: level.id === 1 ? "Você tem ajuda: sua apresentação já vem pronta e cada pergunta tem um exemplo." : MESSAGE_TIP },
+    { icon: Lightbulb, text: LEAD_OPENED_LEVELS.has(level.id) ? "Você tem ajuda: sua apresentação já vem pronta e cada pergunta tem um exemplo." : MESSAGE_TIP },
   ];
 }
 
@@ -77,7 +77,8 @@ const MESSAGE_TIP = "Depois de cada mensagem sua, uma dica orienta o próximo pa
 function bossReassurances(level: LevelDefinition): Reassurance[] {
   return [
     { icon: Clock3, text: `Você tem ${BOSS_TIME_LIMIT_MINUTES} minutos, e o relógio pausa enquanto o lead responde.` },
-    ...(level.id === 1 ? [] : [{ icon: Lightbulb, text: MESSAGE_TIP }]),
+    ...(LEAD_OPENED_LEVELS.has(level.id) ? [] : [{ icon: Lightbulb, text: MESSAGE_TIP }]),
+    ...(level.id === 2 ? [{ icon: LightbulbOff, text: "Neste desafio, o jogo não sugere perguntas. Se precisar rever os conceitos, abra Revisar fundamentos." }] : []),
     { icon: RotateCcw, text: "Se você não vencer o desafio, vença duas simulações seguidas e tente de novo." },
   ];
 }

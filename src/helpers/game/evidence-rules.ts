@@ -18,15 +18,6 @@ function triageDecision(s: PedagogyScenario) {
   if (s.teamSize < 10) return /^como voces tem (4|quatro) vendedores, a equipe esta abaixo do minimo de (10|dez); nao vou avancar esta oportunidade\.?$/;
   return /^como voces atendem empresas b2b e tem (18|dezoito) vendedores, vamos aprofundar a descoberta\.?$/;
 }
-function painRules(s: PedagogyScenario): EvidenceRule[] {
-  const training = s.cause === "training";
-  return [
-    rule("cause-investigated", /^(qual a causa do atraso no onboarding|o atraso no onboarding acontece por qual motivo)\?$/, training ? "O treinamento é inconsistente." : "O material está desatualizado."),
-    rule("consequence-investigated", training ? /^que consequencia o treinamento inconsistente provoca\?$/ : /^que consequencia o material desatualizado provoca\?$/, training ? "Os gestores precisam corrigir tarefas." : "Os SDRs precisam refazer contatos.", ["cause-investigated"]),
-    rule("impact-measured", training ? /^quantas horas os gestores gastam corrigindo tarefas por semana\?$/ : /^quantos contatos os sdrs precisam refazer por semana\?$/, training ? "Cada gestor gasta seis horas por semana corrigindo tarefas." : "Cada SDR refaz doze contatos por semana.", ["consequence-investigated"]),
-    rule("impact-confirmed", training ? /^entao cada gestor gasta (seis|6) horas por semana corrigindo tarefas, correto\?$/ : /^entao cada sdr refaz (doze|12) contatos por semana, correto\?$/, "Sim, essa é a consequência medida no nosso caso.", ["impact-measured"]),
-  ];
-}
 function objectionRules(s: PedagogyScenario): EvidenceRule[] {
   return [
     rule("acknowledged", /^entendo sua preocupacao(?: com (?:a adocao|o custo de implantacao))?\.?$/, "Obrigado por reconhecer minha preocupação."),
@@ -61,6 +52,6 @@ function hasProposedMeeting(input: LevelEvidenceInput) {
   return input.message.toLowerCase().includes(input.scenario.meetingAt.toLowerCase());
 }
 export function getEvidenceRules(scenario: PedagogyScenario): EvidenceRule[] {
-  const builders = { 0: () => [], 1: triageRules, 2: painRules, 3: objectionRules, 4: qualificationRules, 5: closingRules };
+  const builders = { 0: () => [], 1: triageRules, 2: () => [], 3: objectionRules, 4: qualificationRules, 5: closingRules };
   return builders[scenario.levelId](scenario).map((item) => ({ ...item, factIds: scenario.revealRules[item.id] ?? [] }));
 }

@@ -9,6 +9,11 @@ import {
   LEVEL_ZERO_METHODOLOGY_CARDS,
 } from "@/constants/level-zero";
 import { WARMUPS, WARMUP_VERSION } from "@/constants/warmups";
+import {
+  DIAGNOSIS_IMPACT_RANGE,
+  DIAGNOSIS_TEXT_MAX_CHARACTERS,
+  DIAGNOSIS_UNIT_MAX_CHARACTERS,
+} from "@/constants/pedagogy";
 import type { WarmupLevel } from "@/types/warmup";
 
 export const submitWarmupSchema = z
@@ -127,7 +132,7 @@ export const crmPatchSchema = z
 
 export const attemptChecklistItemSchema = z
   .object({
-    id: z.string().regex(/^(?:segment|size|red-flag:[0-2])$/),
+    id: z.string().regex(/^(?:segment|size|red-flag:[0-2]|cause|consequence|impact|summary)$/),
     label: z.string(),
     state: z.enum(["pending", "answered", "verified-ok", "verified-blocking"]),
     answer: z.string().nullable().optional(),
@@ -179,6 +184,18 @@ export const attemptViewSchema = z
       .strict()
       .nullable()
       .optional(),
+    diagnosisNotices: z
+      .object({
+        earlyOffer: z.number().int().nonnegative(),
+        earlySummary: z.number().int().nonnegative(),
+        incompleteSummary: z.number().int().nonnegative(),
+        wrongSummary: z.number().int().nonnegative(),
+        // Absent until migration 20261223230000 runs.
+        confrontation: z.number().int().nonnegative().optional(),
+      })
+      .strict()
+      .nullable()
+      .optional(),
   })
   .strict();
 
@@ -205,7 +222,50 @@ export const levelOneIntentsSchema = z
   .strict();
 const disclosedFactIdSchema = z
   .string()
-  .regex(/^(?:customer-segment|sales-team-size|red-flag:[0-2])$/);
+  .regex(/^(?:customer-segment|sales-team-size|red-flag:[0-2]|pain-cause|pain-consequence|pain-impact)$/);
+const diagnosisText = z
+  .string()
+  .trim()
+  .min(1)
+  .max(DIAGNOSIS_TEXT_MAX_CHARACTERS);
+// Plain enums and required fields only: Groq rejects optional fields and unions in the schemas it receives.
+export const diagnosisCaseSchema = z
+  .object({
+    symptom: diagnosisText,
+    cause: diagnosisText,
+    consequence: diagnosisText,
+    impact: z
+      .object({
+        value: z
+          .number()
+          .int()
+          .min(DIAGNOSIS_IMPACT_RANGE.min)
+          .max(DIAGNOSIS_IMPACT_RANGE.max),
+        unit: z.string().trim().min(1).max(DIAGNOSIS_UNIT_MAX_CHARACTERS),
+        period: z.enum(["por dia", "por semana", "por mês"]),
+      })
+      .strict(),
+  })
+  .strict();
+export const levelTwoIntentsSchema = z
+  .object({
+    asked: z.array(z.enum(["cause", "consequence", "impact"])).max(3),
+    summary: z
+      .object({
+        present: z.boolean(),
+        // The model copies what the SDR affirms before comparing it; the server reads the verdict from both.
+        causeQuote: z.string(),
+        consequenceQuote: z.string(),
+        cause: z.enum(["absent", "matches", "differs"]),
+        consequence: z.enum(["absent", "matches", "differs"]),
+        value: z.number().int().nonnegative(),
+        period: z.enum(["por dia", "por semana", "por mês", "not-said"]),
+      })
+      .strict(),
+    offersSolution: z.boolean(),
+    respectful: z.boolean(),
+  })
+  .strict();
 export const simulationEvaluationSchema = z
   .object({
     ruleVersion: z.enum(["pedagogy-v2", "attempt-v2-unconfigured"]).optional(),
@@ -260,6 +320,12 @@ export const simulationEvaluationSchema = z
           .enum(["incomplete", "mismatch"])
           .nullable()
           .optional(),
+      })
+      .strict()
+      .optional(),
+    levelTwo: z
+      .object({
+        vagueFactId: z.string().min(1).nullable(),
       })
       .strict()
       .optional(),

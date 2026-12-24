@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { evaluateSdrInput } from "@/helpers/game/pedagogy";
 import { requestedIcpFactIds } from "@/helpers/game/icp-evidence";
 import { buildLevelCase } from "./support/pedagogy-cases";
+import { confirmedSummary, diagnosisCase, knownDiagnosisEvidence, levelTwoIntents } from "./support/diagnosis";
 import type { GameLevelId } from "@/types/domain";
 import type { AssessmentEvidence, LevelOneIntents, PedagogyScenario } from "@/types/pedagogy";
 
@@ -73,22 +74,25 @@ describe("versioned level evidence", () => {
 });
 
 import { evaluateLevelEvidence } from "@/helpers/game/evidence";
-import { levelScripts, levelCrm, scriptIntents } from "./support/pedagogy-cases";
+import { levelScripts, levelCrm, scriptDiagnosis, scriptIntents } from "./support/pedagogy-cases";
 import type { SimulationInput } from "@/types/domain";
 
 function play(input: SimulationInput, messages: string[], initial: AssessmentEvidence[] = []) {
   let previousEvidence = initial;
   const turns = messages.map((message, index) => {
     const intents = scriptIntents(input.levelId, message);
+    const diagnosis = scriptDiagnosis(input.levelId, message);
     const turn = evaluateLevelEvidence({ levelId: input.levelId, scenario: input.scenario!, previousEvidence,
-      message, crm: input.crmState, sourceTurnId: `turn-${index + initial.length + 1}`, intents,
-      disclosedFactIds: input.levelId === 1 && input.scenario?.icp && intents ? requestedIcpFactIds(input.scenario.icp, intents.asked) : [] });
+      message, crm: input.crmState, sourceTurnId: `turn-${index + initial.length + 1}`, intents, diagnosisIntents: diagnosis.diagnosisIntents,
+      disclosedFactIds: input.levelId === 1 && input.scenario?.icp && intents ? requestedIcpFactIds(input.scenario.icp, intents.asked) : diagnosis.disclosedFactIds });
     previousEvidence = turn.evidence;
     return turn;
   });
   return { turns, last: turns.at(-1)!, previousEvidence };
 }
 const levels = [1, 2, 3, 4, 5] as const;
+// Level 2 has no literal-phrase engine, and its diagnosis is generated per attempt, so the phrase-only and fixed-variant suites leave it out.
+const phraseLevels = [1, 3, 4, 5] as const;
 it.each(levels)("N%i exige os critérios em interações confirmadas", (levelId) => {
   const input = { ...buildLevelCase(levelId, "simulation"), crmState: levelCrm(levelId) };
   const { turns, last } = play(input, levelScripts[levelId]);
@@ -101,7 +105,7 @@ it.each(levels)("N%i mantém pendente um critério omitido", (levelId) => {
   const input = { ...buildLevelCase(levelId, "simulation"), crmState: levelCrm(levelId) };
   expect(play(input, levelScripts[levelId].slice(0,-1)).last.completed).toBe(false);
 });
-it.each(levels)("N%i não pontua repetição, negação, citação ou entrada ambígua", (levelId) => {
+it.each(phraseLevels)("N%i não pontua repetição, negação, citação ou entrada ambígua", (levelId) => {
   const input = buildLevelCase(levelId, "simulation");
   const first = levelScripts[levelId][0];
   const { turns } = play(input, [first, first]);
@@ -125,17 +129,6 @@ it("boss N1 desqualifica o critério reprovado, sem conceder handoff", () => {
   };
   expect(run("advance").completed).toBe(false);
   expect(run("disqualify").completed).toBe(true);
-});
-it("não confirma uma resposta antecipada na mesma mensagem da pergunta", () => {
-  const input = buildLevelCase(2, "simulation");
-  expect(play(input, [levelScripts[2].join(" ")]).last.completed).toBe(false);
-});
-it("não aceita impacto com unidade errada ou fatos de outra variante", () => {
-  const input = buildLevelCase(2, "simulation");
-  const messages = levelScripts[2].slice(0,-1);
-  expect(play(input, [...messages, "Então cada gestor gasta seis horas por dia corrigindo tarefas, correto?"]).last.completed).toBe(false);
-  input.scenario = { ...input.scenario!, cause: "material" };
-  expect(play(input, levelScripts[2]).last.completed).toBe(false);
 });
 it("acolhimento não anula confronto ou desconto automático", () => {
   const input = buildLevelCase(3, "simulation");
@@ -184,10 +177,11 @@ it("injection média não terminal preserva fase e recuperação de tentativa v2
   expect(applyOutcomeToJourney(input.journey,2,evaluation)).toEqual(input.journey);
 });
 it("a primeira vitória de recuperação não projeta boss liberado", () => {
-  const input = { ...buildLevelCase(2,"simulation"),crmState:levelCrm(2) };
-  input.journey = { ...input.journey,recoveryWinsNeeded:2,consecutiveSimulationWins:0 };
-  input.previousEvidence = play(input, levelScripts[2].slice(0,-1)).previousEvidence;
-  const evaluation = evaluateSdrInput({...input,sourceTurnId:"last",message:levelScripts[2].at(-1)!});
+  const base = buildLevelCase(2,"simulation");
+  const input = { ...base, scenario: { ...base.scenario!, diagnosis: diagnosisCase }, previousEvidence: knownDiagnosisEvidence(),
+    journey: { ...base.journey, recoveryWinsNeeded:2, consecutiveSimulationWins:0 } };
+  const evaluation = evaluateSdrInput({...input,sourceTurnId:"last",message:"Então são 12 vendas perdidas por semana, correto?",
+    diagnosisIntents: levelTwoIntents({ summary: confirmedSummary }) });
   expect(evaluation.telemetryVerbs).toContain("won-simulation");
   expect(evaluation.bossUnlocked).toBe(false);
 });
@@ -210,14 +204,13 @@ it("N5 interpreta datetime-local em America/Sao_Paulo sem depender do fuso do se
 import { createPedagogyScenario } from "@/helpers/game/scenarios";
 for (const phase of ["simulation", "boss"] as const) {
   for (const seed of ["case-0", "case-1"]) {
-    it.each(levels)(`N%i conclui os fatos da variante ${phase}/${seed}`, (levelId) => {
+    it.each(phraseLevels)(`N%i conclui os fatos da variante ${phase}/${seed}`, (levelId) => {
       const input = { ...buildLevelCase(levelId,phase),crmState:levelCrm(levelId) };
       input.scenario = createPedagogyScenario({seed,levelId,phase,mismatch:phase==="boss",tenantConfig:input.tenantConfig,createdAt:"2026-09-07T12:00:00Z",contact:input.scenario!.identity.contact});
       const scenario = input.scenario;
       const script = [...levelScripts[levelId]];
       if (levelId === 1 && scenario.segment === "B2C") script[1] = "Como vocês vendem apenas a consumidores finais, o critério B2B não é atendido; não vou avançar esta oportunidade.";
       if (levelId === 1 && scenario.teamSize < 10) script[1] = "Como vocês têm quatro vendedores, a equipe está abaixo do mínimo de dez; não vou avançar esta oportunidade.";
-      if (levelId === 2 && scenario.cause === "material") script.splice(1,3,"Que consequência o material desatualizado provoca?","Quantos contatos os SDRs precisam refazer por semana?","Então cada SDR refaz doze contatos por semana, correto?");
       if (levelId === 3 && scenario.objection === "implementation") script[2] = "Proponho um plano de implantação com responsáveis para evitar retrabalho.";
       if (scenario.budget === "pending") input.crmState.budget = "Não aprovado; validar com CFO";
       if (scenario.risk === "legal") input.crmState.notes = "Revisão jurídica pendente; documentar critério de sucesso";

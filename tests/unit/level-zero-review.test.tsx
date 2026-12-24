@@ -92,12 +92,13 @@ describe("level zero review from the arena", () => {
     render(<SimulationWorkspace companyContext={companyContext} initialJourney={journey} initialAttempt={buildAttempt()} />);
     fireEvent.change(screen.getByPlaceholderText("Digite a próxima abordagem do SDR"), { target: { value: "Qual o impacto?" } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+    fireEvent.change(screen.getByPlaceholderText("Digite a próxima abordagem do SDR"), { target: { value: "E quem decide?" } });
     await openSimulationActions();
     const review = screen.getByRole("menuitem", { name: "Revisar fundamentos" });
     expect(review.getAttribute("aria-disabled")).not.toBe("true");
     fireEvent.click(review);
     const drawer = await screen.findByRole("dialog", { name: "Fundamentos" });
-    expect(screen.getByPlaceholderText("Digite a próxima abordagem do SDR")).toHaveProperty("value", "Qual o impacto?");
+    expect(screen.getByPlaceholderText("Digite a próxima abordagem do SDR")).toHaveProperty("value", "E quem decide?");
     fireEvent.keyDown(drawer, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await openSimulationActions();

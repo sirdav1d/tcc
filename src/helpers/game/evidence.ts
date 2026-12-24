@@ -2,14 +2,16 @@ import { PEDAGOGY_RUBRICS, PEDAGOGY_RULE_VERSION } from "@/constants/pedagogy";
 import { getEvidenceRules } from "./evidence-rules";
 import { hasAssertedPredicate } from "./evidence-clauses";
 import { assessCrmIdentity, hasConsistentCrm, normalizePedagogyText } from "./pedagogy-crm";
-import { evaluateIcpEvidence, icpEvidenceFactIds } from "./icp-evidence";
+import { evaluateIcpEvidence, icpEvidenceFactIds, type IcpEvidenceResult } from "./icp-evidence";
+import { evaluateDiagnosisEvidence, type DiagnosisEvidenceInput } from "./diagnosis-evidence";
 import { scenarioOpening } from "./scenarios";
 import type { AssessmentEvidence, EvidenceRule, IcpScenarioFacts, LevelEvidenceInput, LevelEvidenceResult, LevelOneIntents, PedagogyScenario } from "@/types/pedagogy";
 
 export function evaluateLevelEvidence(input: LevelEvidenceInput): LevelEvidenceResult {
   const previous = input.previousEvidence.filter((item) => item.ruleVersion === PEDAGOGY_RULE_VERSION);
   const replay = previous.some((item) => item.sourceTurnId === input.sourceTurnId);
-  if (isIcpInput(input)) return evaluateIcpLevel({ ...input, previousEvidence: previous }, replay);
+  const structured = structuredEvidence({ ...input, previousEvidence: previous });
+  if (structured) return evaluateStructuredLevel({ ...input, previousEvidence: previous }, structured, replay);
   const violations = findViolations(input);
   const recognized = violations.length ? [] : matchRules(input, previous);
   const additions = replay ? [] : buildAdditions(input, previous, recognized, violations);
@@ -19,12 +21,20 @@ export function evaluateLevelEvidence(input: LevelEvidenceInput): LevelEvidenceR
     reply: buildReply({ ...input, previousEvidence: previous }, recognized) });
 }
 type IcpLevelInput = LevelEvidenceInput & { intents: LevelOneIntents; scenario: PedagogyScenario & { icp: IcpScenarioFacts } };
-// Level 1 is judged from AI-classified intents against the manager's ICP; the lead's speech comes from the AI, not the rules.
+// Levels 1 and 2 are judged from AI-classified intents against frozen facts; the lead's speech comes from the AI, not the rules.
+function structuredEvidence(input: LevelEvidenceInput): IcpEvidenceResult | null {
+  if (isIcpInput(input)) return evaluateIcpEvidence(input);
+  if (isDiagnosisInput(input)) return evaluateDiagnosisEvidence(input);
+  return null;
+}
+// Level 1 is judged from AI-classified intents against the manager's ICP.
 function isIcpInput(input: LevelEvidenceInput): input is IcpLevelInput {
   return input.levelId === 1 && Boolean(input.scenario.icp) && Boolean(input.intents);
 }
-function evaluateIcpLevel(input: IcpLevelInput, replay: boolean): LevelEvidenceResult {
-  const result = evaluateIcpEvidence(input);
+function isDiagnosisInput(input: LevelEvidenceInput): input is DiagnosisEvidenceInput {
+  return input.levelId === 2 && Boolean(input.scenario.diagnosis) && Boolean(input.diagnosisIntents);
+}
+function evaluateStructuredLevel(input: LevelEvidenceInput, result: IcpEvidenceResult, replay: boolean): LevelEvidenceResult {
   const newFacts = new Set(result.factIds);
   const prefix = (id: string) => criterionId(input, id);
   const observed = replay ? [] : result.observed.map((id) => evidenceFor(input, prefix(id), "observed", icpEvidenceFactIds(id, newFacts)));

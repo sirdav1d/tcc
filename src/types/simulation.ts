@@ -13,6 +13,7 @@ export type AttemptView = {
   observedCriteria: string[];
   checklist: AttemptChecklistItem[];
   decisionNotices?: { incomplete: number; mismatch: number } | null;
+  diagnosisNotices?: { earlyOffer: number; earlySummary: number; incompleteSummary: number; wrongSummary: number; confrontation?: number } | null;
 };
 export type LevelOneSeller = { name: string; company: string };
 export type SimulationClockSyncResult = {
@@ -43,6 +44,8 @@ export type SimulationPedagogyState = {
   ruleVersion: string; revealedFactIds: string[];
   evidence: import("./pedagogy").AssessmentEvidence[];
   claims: unknown[];
+  // Level 2 summary that was wrong or incomplete: the next message may bring only the part to fix.
+  openSummary?: import("./pedagogy").LevelTwoIntents["summary"];
 };
 export type SimulationScenarioSnapshot = {
   schemaVersion: number; catalogVersion: number; seed: string; levelId: GameLevelId; phase: ArenaPhase;

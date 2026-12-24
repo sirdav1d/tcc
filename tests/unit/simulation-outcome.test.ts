@@ -70,10 +70,16 @@ describe("simulation outcome authority", () => {
     expect(getSimulationOutcome(buildAttempt({ levelId: 1, status: "completed" }), journey)).toMatchObject({ kind: "won", bossUnlocked: false, practice: progress });
   });
 
+  it("informa que o nível 2 exige duas vitórias e mostra o progresso com uma", () => {
+    const journey = buildJourney({ currentLevel: 2, phase: "simulation", consecutiveSimulationWins: 1 });
+    expect(getUnlockProgress(journey, 2)).toEqual({ wins: 1, required: 2, remaining: 1 });
+    expect(getSimulationOutcome(buildAttempt({ levelId: 2, status: "completed" }), journey)).toMatchObject({ kind: "won", bossUnlocked: false, practice: { wins: 1, required: 2, remaining: 1 } });
+  });
+
   it("não informa progresso quando o desafio está liberado, em recuperação ou exige uma vitória", () => {
     const base = { currentLevel: 1, phase: "simulation", consecutiveSimulationWins: 1 } as const;
     expect(getUnlockProgress(buildJourney({ ...base, bossFightsUnlocked: { ...buildJourney().bossFightsUnlocked, 1: true } }), 1)).toBeNull();
     expect(getUnlockProgress(buildJourney({ ...base, recoveryWinsNeeded: 1 }), 1)).toBeNull();
-    expect(getUnlockProgress(buildJourney({ ...base, currentLevel: 2 }), 2)).toBeNull();
+    expect(getUnlockProgress(buildJourney({ ...base, currentLevel: 3 }), 3)).toBeNull();
   });
 });

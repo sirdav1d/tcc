@@ -2,9 +2,10 @@ import { getLevel, nextLevel } from "@/helpers/game/levels";
 import { assessPromptInjection } from "@/helpers/game/prompt-security";
 import { evaluateLevelEvidence } from "./evidence";
 import { icpDecisionNotice, requestedIcpFactIds } from "./icp-evidence";
+import { diagnosisInputFrom, diagnosisNotice, requestedDiagnosisFactIds } from "./diagnosis-evidence";
 import { createPedagogyScenario, drawLeadMismatch } from "./scenarios";
 import { buildLeadIdentity } from "./personas";
-import { PEDAGOGY_RUBRICS, PEDAGOGY_RULE_VERSION, PEDAGOGY_VIOLATION_FEEDBACK } from "@/constants/pedagogy";
+import { LEVEL_COMPLETION_FEEDBACK, PEDAGOGY_RUBRICS, PEDAGOGY_RULE_VERSION, PEDAGOGY_VIOLATION_FEEDBACK } from "@/constants/pedagogy";
 import { levelOneFeedback } from "@/helpers/game/level-one-feedback";
 import { RECOVERY_WINS_REQUIRED, SIMULATION_WINS_TO_UNLOCK } from "@/constants/game";
 import type {
@@ -120,7 +121,7 @@ function buildEvidenceEvaluation(input: SimulationInput, feedbackOnlyFactIds: st
   const simulationWin = input.phase === "simulation" && assessment.completed;
   const levelCompleted = input.phase === "boss" && assessment.completed;
   const recovery = projectRecovery(input, simulationWin);
-  const vagueFactId = levelOneVagueFactId(input, assessment, feedbackOnlyFactIds);
+  const vagueFactId = pendingRequestedFactId(input, assessment, feedbackOnlyFactIds);
   return { ruleVersion: PEDAGOGY_RULE_VERSION, failureCodes: assessment.failureCodes,
     evidenceIds: assessment.evidence.filter((item) => item.kind === "observed").map((item) => item.id),
     leadReplyText: assessment.reply, techniqueIdentified: PEDAGOGY_RUBRICS[input.levelId].technique,
@@ -128,16 +129,22 @@ function buildEvidenceEvaluation(input: SimulationInput, feedbackOnlyFactIds: st
     gameOver: false, levelCompleted, bossUnlocked: recovery.bossUnlocked,
     recoveryWinsNeeded: recovery.winsNeeded, promptInjectionDetected: false,
     ...(input.levelId === 1 ? { levelOne: { vagueFactId, decisionNotice: levelOneDecisionNotice(input) } } : {}),
+    ...(input.levelId === 2 ? { levelTwo: { vagueFactId } } : {}),
     telemetryVerbs: outcomeVerbs(input, { gameOver: false, levelCompleted, simulationWin }) };
 }
-// First asked criterion whose disclosure did not validate this turn and is still pending after it.
-function levelOneVagueFactId(input: SimulationInput, assessment: { evidence: import("@/types/pedagogy").AssessmentEvidence[] }, feedbackOnlyFactIds: string[]) {
-  const icp = input.scenario?.icp;
-  if (input.levelId !== 1 || !icp || !input.intents) return null;
+// First asked fact whose disclosure did not validate this turn and is still pending after it.
+function pendingRequestedFactId(input: SimulationInput, assessment: { evidence: import("@/types/pedagogy").AssessmentEvidence[] }, feedbackOnlyFactIds: string[]) {
+  const requested = requestedFactIds(input, feedbackOnlyFactIds);
   const facts = new Set(assessment.evidence.filter((item) => item.kind === "observed").flatMap((item) => item.factIds));
   const disclosed = new Set(input.disclosedFactIds ?? []);
   const pending = (factId: string) => !facts.has(factId) && !disclosed.has(factId);
-  return [...requestedIcpFactIds(icp, input.intents.asked), ...feedbackOnlyFactIds].find(pending) ?? null;
+  return requested.find(pending) ?? null;
+}
+function requestedFactIds(input: SimulationInput, feedbackOnlyFactIds: string[]): string[] {
+  const icp = input.scenario?.icp;
+  if (input.levelId === 1 && icp && input.intents) return [...requestedIcpFactIds(icp, input.intents.asked), ...feedbackOnlyFactIds];
+  if (input.levelId === 2 && input.scenario?.diagnosis && input.diagnosisIntents) return requestedDiagnosisFactIds(input.diagnosisIntents.asked);
+  return [];
 }
 function levelOneDecisionNotice(input: SimulationInput) {
   const scenario = input.scenario;
@@ -149,16 +156,17 @@ function levelOneDecisionNotice(input: SimulationInput) {
 function evidenceFeedback(input: SimulationInput, assessment: { completed: boolean; failureCodes: string[]; evidence: import("@/types/pedagogy").AssessmentEvidence[] }, vagueFactId: string | null) {
   if (input.levelId === 1) return levelOneFeedback({ scenario: input.scenario, intents: input.intents, vagueFactId,
     evidence: assessment.evidence, failureCodes: assessment.failureCodes, completed: assessment.completed });
-  if (assessment.completed) return "Os critérios deste exercício foram demonstrados.";
-  const violations = assessment.failureCodes.filter((code) => code.startsWith("violated:"))
-    .map((code) => PEDAGOGY_VIOLATION_FEEDBACK[code.slice("violated:".length)]).filter(Boolean);
+  if (assessment.completed) return LEVEL_COMPLETION_FEEDBACK[input.levelId] ?? "Os critérios deste exercício foram demonstrados.";
+  const diagnosis = diagnosisInputFrom(input);
+  const violations = assessment.failureCodes.filter((code) => code.startsWith("violated:")).map((code) => code.slice("violated:".length))
+    .map((code) => diagnosis && diagnosisNotice(code, diagnosis) || PEDAGOGY_VIOLATION_FEEDBACK[code]).filter(Boolean);
   return violations.join(" ") || PEDAGOGY_RUBRICS[input.levelId].guidance;
 }
 function assessEvidence(input: SimulationInput) {
   const scenario = input.scenario ?? createFallbackScenario(input);
   return evaluateLevelEvidence({ levelId: input.levelId, scenario,
     previousEvidence: input.previousEvidence ?? [], sourceTurnId: input.sourceTurnId ?? input.sessionId,
-    message: input.message, crm: input.crmState, intents: input.intents, disclosedFactIds: input.disclosedFactIds });
+    message: input.message, crm: input.crmState, intents: input.intents, diagnosisIntents: input.diagnosisIntents, disclosedFactIds: input.disclosedFactIds });
 }
 // Mirrors the simulator fallback lead so a turn without a frozen scenario stays consistent.
 function createFallbackScenario(input: SimulationInput) {

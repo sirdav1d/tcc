@@ -59,6 +59,7 @@ import {
   LEVEL_ONE_DECISION_NOTICES,
   PEDAGOGY_VIOLATION_FEEDBACK,
 } from "@/constants/pedagogy";
+import { LEAD_OPENED_LEVELS } from "@/constants/game";
 import { leadAvatarIdForPersona } from "@/helpers/game/personas";
 import type { GamePhase, LevelDefinition } from "@/types/domain";
 import type { LevelOneDecisionNotice } from "@/types/pedagogy";
@@ -100,7 +101,7 @@ function chatHeading({
       subtitle: lead?.name ?? "O tempo ativo do desafio é limitado",
     };
   return {
-    title: lead?.name ?? (level.id === 1 ? "Novo contato" : "Lead virtual"),
+    title: lead?.name ?? (LEAD_OPENED_LEVELS.has(level.id) ? "Novo contato" : "Lead virtual"),
     subtitle: null,
   };
 }
@@ -113,7 +114,7 @@ function composerState(model: ChatModel) {
     model.bossLocked ||
     model.awaitingLead;
   const placeholder =
-    model.level.id === 1 &&
+    LEAD_OPENED_LEVELS.has(model.level.id) &&
     model.messages.some(
       (message) => message.role === "assistant" && message.content,
     )
@@ -129,9 +130,11 @@ function composerState(model: ChatModel) {
 export function SimulationChat({
   model,
   backAction,
+  suggestion,
 }: {
   model: ChatModel;
   backAction?: ReactNode;
+  suggestion?: ReactNode;
 }) {
   const heading = chatHeading(model);
   const avatarId = model.lead
@@ -139,13 +142,10 @@ export function SimulationChat({
     : null;
   const { inputDisabled, sendDisabled, placeholder } = composerState(model);
   const showTrainingFeedback =
-    model.level.id !== 1 ||
+    !LEAD_OPENED_LEVELS.has(model.level.id) ||
     model.streamState.status === "error" ||
     model.streamState.status === "interrupted";
-  const violations =
-    model.level.id === 1
-      ? violationMessages(model.failureCodes, model.decisionNotice)
-      : [];
+  const violations = violationNotices(model);
   const hasNotice =
     violations.length > 0 ||
     model.streamState.status === "error" ||
@@ -240,6 +240,7 @@ export function SimulationChat({
           inputDisabled={inputDisabled}
           sendDisabled={sendDisabled}
           placeholder={placeholder}
+          suggestion={suggestion}
         />
         {backAction && <div className="flex w-full">{backAction}</div>}
       </CardFooter>
@@ -252,11 +253,13 @@ function ComposerArea({
   inputDisabled,
   sendDisabled,
   placeholder,
+  suggestion,
 }: {
   model: ChatModel;
   inputDisabled: boolean;
   sendDisabled: boolean;
   placeholder: string;
+  suggestion?: ReactNode;
 }) {
   const [introducing, setIntroducing] = useState(false);
   if (model.introduction !== null && !model.isStreaming)
@@ -271,6 +274,13 @@ function ComposerArea({
       />
     );
   return (
+    <>
+    {/* On narrow screens the side panel sits below the fold, so its suggestion shows up here instead. */}
+    {suggestion && (
+      <div aria-live={model.phase === "boss" ? "polite" : undefined} className="flex w-full flex-col gap-1 empty:sr-only lg:hidden">
+        {suggestion}
+      </div>
+    )}
     <InputGroup controlSize="composer">
       <InputGroupTextarea
         className="max-h-40 resize-none overflow-y-auto"
@@ -304,6 +314,7 @@ function ComposerArea({
         </InputGroupButton>
       </InputGroupAddon>
     </InputGroup>
+    </>
   );
 }
 
@@ -451,7 +462,7 @@ function TrainingFeedback({ model }: { model: ChatModel }) {
         </AlertDescription>
       </Alert>
     );
-  if (model.level.id === 1) return null;
+  if (LEAD_OPENED_LEVELS.has(model.level.id)) return null;
   return (
     <Alert variant="muted" role={model.isStreaming ? "status" : undefined}>
       <AlertTitle className="text-[10px] uppercase">
@@ -462,6 +473,13 @@ function TrainingFeedback({ model }: { model: ChatModel }) {
       </AlertDescription>
     </Alert>
   );
+}
+
+// At Level 2 the server writes the notice, because it names the part of the summary to fix.
+function violationNotices({ level, failureCodes, decisionNotice, feedback }: ChatModel) {
+  if (!LEAD_OPENED_LEVELS.has(level.id)) return [];
+  const messages = violationMessages(failureCodes, decisionNotice);
+  return level.id === 2 && messages.length ? [feedback] : messages;
 }
 
 function violationMessages(

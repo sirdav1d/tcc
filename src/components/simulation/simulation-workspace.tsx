@@ -14,6 +14,7 @@ import { SimulationPreparation } from "@/components/simulation/simulation-prepar
 import { ManagerSimulatorEntry } from "@/components/simulation/manager-simulator-entry";
 import { Button } from "@/components/ui/button";
 import { LEVELS } from "@/constants/levels";
+import { LEAD_OPENED_LEVELS } from "@/constants/game";
 import { cn } from "@/lib/utils";
 import type { CompanyContextSummary, GameLevelId, UserJourney } from "@/types/domain";
 import type { AttemptView, LevelOneSeller } from "@/types/simulation";
@@ -47,7 +48,7 @@ export function SimulationWorkspace({ initialJourney, initialAttempt = null, can
     </div>}
     <div hidden={workspaceHidden} className={cn("flex w-full min-w-0 flex-1 flex-col gap-6", workspaceHidden && "hidden")}>
       <PageHeading title={journey.currentLevel === 0 ? "Simulador" : LEVELS[attempt?.levelId ?? journey.currentLevel].title.replace(":", " ·")} />
-      {attempt ? <ActiveWorkspace ref={activeRef} initialInput={attempt.levelId === 1 ? "" : messageDraft} key={attempt.id} journey={journey} attempt={attempt} onJourneyChanged={changeJourney} preserveDraft={preserveDraft} canTestAllLevels={canTestAllLevels} onReviewFoundations={foundationsDrawer.open} onLeaveAttempt={() => setAttempt(null)} backAction={backAction} seller={seller} icpCriteria={companyContext.icpCriteria} />
+      {attempt ? <ActiveWorkspace ref={activeRef} initialInput={LEAD_OPENED_LEVELS.has(attempt.levelId) ? "" : messageDraft} key={attempt.id} journey={journey} attempt={attempt} onJourneyChanged={changeJourney} preserveDraft={preserveDraft} canTestAllLevels={canTestAllLevels} onReviewFoundations={foundationsDrawer.open} onLeaveAttempt={() => setAttempt(null)} backAction={backAction} seller={seller} icpCriteria={companyContext.icpCriteria} />
         : <SimulationPreparation journey={journey} onStarted={setAttempt} onJourneyChanged={changeJourney} canTestAllLevels={canTestAllLevels} companyContext={companyContext} onReviewFoundations={foundationsDrawer.open} backAction={backAction} />}
       <SimulationCrmDraftArchive drafts={drafts} />
     </div>

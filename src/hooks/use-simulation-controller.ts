@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { SIMULATION_STREAM_FAILURE_MESSAGE } from "@/constants/simulation";
+import {
+  SIMULATION_OPENING_FAILURE_MESSAGE,
+  SIMULATION_STREAM_FAILURE_MESSAGE,
+} from "@/constants/simulation";
 import {
   restartSimulationAttemptAction,
   syncSimulationClockAction,
@@ -117,6 +120,7 @@ export function useSimulationController(
         "interrupted",
       );
     } finally {
+      session.restoreInput();
       stream.clearController(controller);
       submitting.current = false;
       setPending(false);
@@ -135,10 +139,7 @@ export function useSimulationController(
       );
       await consumeStream(response);
     } catch {
-      stream.failStream(
-        "A mensagem do lead não chegou. Atualize a conversa para tentar de novo.",
-        "interrupted",
-      );
+      stream.failStream(SIMULATION_OPENING_FAILURE_MESSAGE, "interrupted");
       session.hydrate(session.attempt);
     } finally {
       stream.clearController(controller);

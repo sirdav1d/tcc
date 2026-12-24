@@ -10,7 +10,7 @@ export const WARMUP_ANSWERS: Record<WarmupLevel, Record<string,{answer:string; e
   2: {
     "n2-symptom":{answer:"symptom",explanation:"As entregas atrasadas são o sintoma, ou seja, a queixa do lead. Você ainda precisa perguntar o que provoca os atrasos."},
     "n2-cause":{answer:"investigate",explanation:"Pergunte em que etapa o atraso começa e o que o provoca. Falar da solução ou culpar a equipe agora é adivinhar a causa."},
-    "n2-impact":{answer:"confirm",explanation:"Use o número que o lead deu e pergunte quanto essas horas custam para a empresa dele. Aumentar o número quebra a confiança."},
+    "n2-summary":{answer:"confirm",explanation:"Você já sabe a causa, a consequência e o número. Junte os três em um resumo e pergunte se o lead concorda. Só depois fale da solução."},
   },
   3: {
     "n3-type":{answer:"cause",explanation:"“Achei caro” pode ser falta de verba ou dúvida sobre o resultado da solução. Cada motivo pede uma resposta diferente, então pergunte qual é o dele."},

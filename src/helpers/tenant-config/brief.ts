@@ -41,7 +41,7 @@ function briefingPhrase(value: string) {
   return value.trim().replace(/[.!?;]+$/, "");
 }
 
-function briefingList(values: string[]) {
+export function briefingList(values: string[]) {
   return new Intl.ListFormat("pt-BR", { style: "long", type: "conjunction" })
     .format(values.map(briefingPhrase));
 }

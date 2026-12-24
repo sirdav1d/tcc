@@ -143,6 +143,7 @@ export type SimulationInput = {
   history?: SimulationHistoryMessage[];
   crmState?: Partial<CrmState>;
   intents?: import("./pedagogy").LevelOneIntents;
+  diagnosisIntents?: import("./pedagogy").LevelTwoIntents;
   disclosedFactIds?: string[];
 };
 
@@ -174,6 +175,7 @@ export type SimulationEvaluation = {
   disclosedFactIds?: string[];
   disclosures?: Array<{ factId: string; quote: string }>;
   levelOne?: { vagueFactId: string | null; decisionNotice?: import("./pedagogy").LevelOneDecisionNotice | null };
+  levelTwo?: { vagueFactId: string | null };
 };
 
 export type TelemetryRecord = {

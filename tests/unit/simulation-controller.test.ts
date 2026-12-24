@@ -116,6 +116,36 @@ describe("simulation controller recovery", () => {
   });
 });
 
+describe("message field while the lead replies", () => {
+  async function sending(fetch: ReturnType<typeof vi.fn>) {
+    vi.stubGlobal("fetch", fetch);
+    const result = controller();
+    act(() => result.current.session.setInput("Qual é a prioridade?"));
+    let pending!: Promise<void>;
+    await act(async () => { pending = result.current.submitMessage(); });
+    return { result, pending };
+  }
+
+  it("empties the field on send, so the next message starts clean", async () => {
+    let finish!: (value: Response) => void;
+    const fetch = vi.fn().mockImplementation(() => new Promise<Response>((resolve) => { finish = resolve; }));
+    const { result, pending } = await sending(fetch);
+    expect(result.current.session.input).toBe("");
+    act(() => result.current.session.setInput("E quem decide?"));
+    const { requestId } = JSON.parse(fetch.mock.calls[0][1].body);
+    await act(async () => { finish(new Response(`event: final\ndata: ${JSON.stringify(buildTurnResult(requestId, buildAttempt({ stateVersion: 1 })))}\n\n`)); await pending; });
+    expect(result.current.session.input).toBe("E quem decide?");
+  });
+
+  it("brings the message back before what was typed meanwhile when the send fails", async () => {
+    let fail!: (error: Error) => void;
+    const { result, pending } = await sending(vi.fn().mockImplementation(() => new Promise<Response>((_resolve, reject) => { fail = reject; })));
+    act(() => result.current.session.setInput("E quem decide?"));
+    await act(async () => { fail(new Error("offline")); await pending; });
+    expect(result.current.session.input).toBe("Qual é a prioridade?\nE quem decide?");
+  });
+});
+
 describe("explicit introduction message", () => {
   it("sends an explicit message once when it is submitted twice in the same tick", async () => {
     let finish!: (value: Response) => void;

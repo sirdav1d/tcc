@@ -9,6 +9,8 @@ import { SimulationStateConflict } from "@/lib/supabase/simulation-store";
 import { buildSdrActor } from "./support/actors";
 import { buildAttempt } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
+import { diagnosisCase } from "./support/diagnosis";
+import type { TenantConfig } from "@/types/domain";
 
 const actor = buildSdrActor();
 const sessionId = "11111111-1111-4111-8111-111111111111";
@@ -90,5 +92,72 @@ describe("level one opening orchestration", () => {
   it("propagates a state conflict from the commit", async () => {
     deps.commitSimulationOpening.mockRejectedValue(new SimulationStateConflict(null));
     await expect(run()).rejects.toBeInstanceOf(SimulationStateConflict);
+  });
+});
+
+function buildLevelTwo(icpCriteria: TenantConfig["icpCriteria"] = { segments: ["B2B"], size: null, redFlags: [] }) {
+  const preparation = { kind: "pending" as const, attempt: buildAttempt({ levelId: 2 }), context: { scenarioSnapshot: { seed: "opening-seed", levelId: 2 as const, phase: "simulation" as const,
+    tenantConfig: { ...demoTenantConfig, productPainPoints: ["Editar vídeo", "Rodar jogos"], icpCriteria, version: "v" }, persona: null } } };
+  return { prepareSimulationOpening: vi.fn().mockResolvedValue(preparation), commitSimulationOpening: vi.fn().mockResolvedValue(buildAttempt({ levelId: 2, stateVersion: 1 })),
+    getPreviousSimulationLead: vi.fn().mockResolvedValue(null), readJourneyV2: vi.fn().mockResolvedValue(buildJourney({ currentLevel: 2, phase: "simulation" })),
+    generateLevelOneOpening: vi.fn(), generateLevelTwoOpening: vi.fn().mockResolvedValue({ diagnosis: diagnosisCase, leadReplyText: "Oi, vocês montam PC?", usage, model: "primary" }) };
+}
+
+describe("level two opening orchestration", () => {
+  let levelTwo: ReturnType<typeof buildLevelTwo>;
+  const runLevelTwo = (events = {}) => openSimulationConversation({ actor, sessionId }, events, levelTwo as unknown as SimulationOpeningDependencies);
+  beforeEach(() => { levelTwo = buildLevelTwo(); vi.spyOn(console, "error").mockImplementation(() => undefined); });
+  afterEach(() => vi.restoreAllMocks());
+
+  it("commits the scenario with the drawn case and the opening from the model", async () => {
+    await runLevelTwo();
+    const commit = levelTwo.commitSimulationOpening.mock.calls[0][1];
+    expect(commit.scenario.diagnosis).toEqual(diagnosisCase);
+    expect(commit.scenario.segment).toBe("B2B");
+    expect(["Editar vídeo", "Rodar jogos"]).toContain(commit.scenario.context.need);
+    expect(commit.opening).toEqual({ text: "Oi, vocês montam PC?", model: "primary" });
+    expect(levelTwo.generateLevelTwoOpening).toHaveBeenCalledWith(expect.objectContaining({ sessionId }), { actor });
+  });
+  it("returns the opening text without the case", async () => {
+    const result = await runLevelTwo();
+    const serialised = JSON.stringify(result);
+    expect(result.openingText).toBe("Oi, vocês montam PC?");
+    expect(serialised).not.toContain(diagnosisCase.cause);
+    expect(serialised).not.toContain(diagnosisCase.consequence);
+    expect(serialised).not.toContain(diagnosisCase.impact.unit);
+  });
+  it("emits the lead before the AI call and never streams partial text", async () => {
+    const onLead = vi.fn(); const onPartial = vi.fn();
+    await runLevelTwo({ onLead, onPartial });
+    expect(onLead).toHaveBeenCalledWith({ name: levelTwo.commitSimulationOpening.mock.calls[0][1].persona.persona.name });
+    expect(onLead.mock.invocationCallOrder[0]).toBeLessThan(levelTwo.generateLevelTwoOpening.mock.invocationCallOrder[0]);
+    expect(onPartial).not.toHaveBeenCalled();
+  });
+  it("draws a consumer lead when the ICP is only B2C", async () => {
+    levelTwo = buildLevelTwo({ segments: ["B2C"], size: null, redFlags: [] });
+    await runLevelTwo();
+    const commit = levelTwo.commitSimulationOpening.mock.calls[0][1];
+    expect(commit.scenario.segment).toBe("B2C");
+    expect(LEVEL_ONE_CONSUMER_ROLES.map((role) => role.title)).toContain(commit.persona.persona.role);
+  });
+  it("falls back to B2B without an ICP", async () => {
+    levelTwo = buildLevelTwo(null);
+    await runLevelTwo();
+    expect(levelTwo.commitSimulationOpening.mock.calls[0][1].scenario.segment).toBe("B2B");
+  });
+  it("never draws a B2C lead for a B2B-only ICP over four wins", async () => {
+    const consumerRoles = LEVEL_ONE_CONSUMER_ROLES.map((role) => role.title);
+    for (const consecutiveSimulationWins of [0, 1, 2, 3]) {
+      levelTwo.readJourneyV2.mockResolvedValue(buildJourney({ currentLevel: 2, phase: "simulation", consecutiveSimulationWins }));
+      await runLevelTwo();
+      const { scenario, persona } = levelTwo.commitSimulationOpening.mock.calls.at(-1)![1];
+      expect(scenario.segment).toBe("B2B");
+      expect(consumerRoles).not.toContain(persona.persona.role);
+    }
+  });
+  it("rejects without committing when the AI fails, with no template fallback", async () => {
+    levelTwo.generateLevelTwoOpening.mockRejectedValue(new Error("Level two AI unavailable"));
+    await expect(runLevelTwo()).rejects.toThrow("Level two AI unavailable");
+    expect(levelTwo.commitSimulationOpening).not.toHaveBeenCalled();
   });
 });

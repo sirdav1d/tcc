@@ -296,7 +296,7 @@ describe("level one simulator path", () => {
   it("rejects without live AI", async () => {
     vi.stubEnv("AI_LIVE_MODE", "false");
     const { simulateLeadResponse } = await import("@/lib/ai/simulator");
-    await expect(simulateLeadResponse(buildInput(), { actor, admitReply: async (model) => admission(model) })).rejects.toThrow("Level one requires live AI");
+    await expect(simulateLeadResponse(buildInput(), { actor, admitReply: async (model) => admission(model) })).rejects.toThrow("This level requires live AI");
     expect(stream).not.toHaveBeenCalled();
   });
 

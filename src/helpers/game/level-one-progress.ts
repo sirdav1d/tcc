@@ -1,8 +1,8 @@
-import { LEVEL_ONE_SEGMENT_QUESTION, LEVEL_ONE_SIZE_QUESTION, LEVEL_ONE_STEP_INSTRUCTIONS } from "@/constants/pedagogy";
+import { LEVEL_ONE_SEGMENT_QUESTION, LEVEL_ONE_SIZE_QUESTION, LEVEL_ONE_STEP_INSTRUCTIONS, LEVEL_TWO_INTRODUCTION_QUESTION } from "@/constants/pedagogy";
 import { redFlagQuestion } from "@/helpers/game/level-one-feedback";
 import { redFlagKind } from "@/helpers/game/red-flags";
 import { bossHelpStarted } from "@/helpers/game/clock";
-import type { IcpCriteria } from "@/types/domain";
+import type { GameLevelId, IcpCriteria } from "@/types/domain";
 import type { LevelOneSupport } from "@/types/pedagogy";
 import type { AttemptChecklistItem, AttemptView, LevelOneSeller } from "@/types/simulation";
 
@@ -48,9 +48,11 @@ export function lowerInitial(text: string) {
   return /^\p{Lu}\p{Ll}/u.test(text) ? text[0].toLowerCase() + text.slice(1) : text;
 }
 
-export function levelOneSupport(attempt: Pick<AttemptView, "phase" | "status" | "bossTimeLimitMs">, remainingMs: number | null): LevelOneSupport {
+export function levelOneSupport(attempt: Pick<AttemptView, "levelId" | "phase" | "status" | "bossTimeLimitMs">, remainingMs: number | null): LevelOneSupport {
   if (attempt.status !== "active") return "ended";
   if (attempt.phase !== "boss") return "guided";
+  // The Level 2 challenge never suggests a question, whatever time is left.
+  if (attempt.levelId === 2) return "independent";
   if (remainingMs === null || !bossHelpStarted(remainingMs, attempt.bossTimeLimitMs)) return "independent";
   return "assisted";
 }
@@ -68,13 +70,14 @@ export function buildLevelOneProgress(checklist: AttemptChecklistItem[], vagueFa
   return { currentStep: { factId: current.id, label: current.label, instruction, example: exampleFor(current) }, decisionReady: false, decisionInstruction, decisionExamples: null };
 }
 
-export function buildLevelOneIntroduction({ leadName, seller }: { leadName?: string; seller?: LevelOneSeller }): string {
+export function buildLevelOneIntroduction({ leadName, seller, levelId }: { leadName?: string; seller?: LevelOneSeller; levelId?: GameLevelId }): string {
   const leadFirstName = firstToken(leadName);
   const greeting = leadFirstName ? `Oi, ${leadFirstName}!` : "Oi!";
   const sellerName = firstToken(seller?.name);
   const company = companyName(seller?.company);
   const sellerLine = sellerName ? `Aqui é ${sellerName}${company ? `, da ${company}` : ""}.` : company ? `Aqui é da ${company}.` : "";
-  return `${greeting} ${sellerLine ? `${sellerLine} ` : ""}Para te indicar a melhor opção, posso fazer algumas perguntas rápidas?`;
+  const question = levelId === 2 ? LEVEL_TWO_INTRODUCTION_QUESTION : "Para te indicar a melhor opção, posso fazer algumas perguntas rápidas?";
+  return `${greeting} ${sellerLine ? `${sellerLine} ` : ""}${question}`;
 }
 
 function firstToken(value?: string) {

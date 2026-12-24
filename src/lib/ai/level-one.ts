@@ -1,5 +1,4 @@
 import "server-only";
-import { generateText, Output } from "ai";
 import { z } from "zod";
 import {
   buildLevelOneIntentPrompt,
@@ -13,10 +12,14 @@ import {
   validatedDisclosureFactIds,
   withCurrentReplyQuote,
 } from "@/helpers/game/icp-evidence";
-import { runGuardedAiAttempt } from "@/lib/ai/guarded-attempt";
-import { getAiMaxOutputTokens, getLiveAiModels } from "@/lib/ai/model";
-import { streamStructuredOutput } from "@/lib/ai/stream-structured-output";
-import { AiUsageError } from "@/lib/ai/usage-error";
+import {
+  classifyMessage,
+  firstModelThatSucceeds,
+  streamFirstLeadReply,
+  streamLeadText,
+  type ClassifyOptions,
+  type ReplyOptions,
+} from "@/lib/ai/lead-conversation";
 import { levelOneIntentsSchema } from "@/lib/validation/simulation";
 import type { AiAttemptUsage } from "@/types/ai-usage";
 import type { CurrentActor } from "@/types/auth";
@@ -26,10 +29,7 @@ import type {
   LevelOneIntents,
   PedagogyScenario,
 } from "@/types/pedagogy";
-import type {
-  AiTurnAdmission,
-  SimulationPersonaContext,
-} from "@/types/simulation";
+import type { SimulationPersonaContext } from "@/types/simulation";
 
 // Groq only accepts schemas where every field is required, so optional values use catch, which keeps the field required.
 const disclosureSchema = z
@@ -56,80 +56,6 @@ const replySchema = z
     purchase: purchaseSchema,
   })
   .strict();
-type Candidate = ReturnType<typeof getLiveAiModels>[number];
-type Admit = (model: string) => Promise<AiTurnAdmission>;
-type ClassifyOptions = {
-  actor?: CurrentActor;
-  preadmitted?: AiTurnAdmission;
-  admitFallback: Admit;
-  abortSignal?: AbortSignal;
-};
-type ReplyOptions = {
-  actor?: CurrentActor;
-  personaContext: SimulationPersonaContext;
-  revealedFactIds: string[];
-  admitReply: Admit;
-  abortSignal?: AbortSignal;
-  onPartial?: (partial: { leadReplyText?: string }) => void | Promise<void>;
-};
-
-// Level 1 has no deterministic fallback: provider errors move to the next model and exhaustion rejects.
-async function firstModelThatSucceeds<T>(
-  signal: AbortSignal | undefined,
-  attempt: (candidate: Candidate, index: number) => Promise<T>,
-) {
-  for (const [index, candidate] of getLiveAiModels().entries()) {
-    try {
-      return await attempt(candidate, index);
-    } catch (error) {
-      if (error instanceof AiUsageError || signal?.aborted) throw error;
-      console.error("Level one AI call failed.", {
-        model: candidate.name,
-        errorName: error instanceof Error ? error.name : typeof error,
-      });
-    }
-  }
-  throw new Error("Level one AI unavailable");
-}
-
-type LeadTextRequest = {
-  actor?: CurrentActor;
-  sessionId?: string;
-  preadmitted?: AiTurnAdmission;
-  abortSignal?: AbortSignal;
-  system: string;
-  prompt: string;
-  onPartial?: ReplyOptions["onPartial"];
-};
-
-async function streamLeadText(candidate: Candidate, request: LeadTextRequest) {
-  const attempt = await runGuardedAiAttempt(
-    {
-      actor: request.actor,
-      model: candidate.name,
-      activity: "simulation",
-      sessionId: request.sessionId,
-      abortSignal: request.abortSignal,
-      preadmitted: request.preadmitted,
-    },
-    async (signal) =>
-      streamStructuredOutput({
-        candidate,
-        system: request.system,
-        prompt: request.prompt,
-        schema: replySchema,
-        signal,
-        onPartial: request.onPartial,
-      }),
-  );
-  // The failure is raised only after the attempt was settled with the usage the provider reported.
-  if ("error" in attempt.value) throw attempt.value.error;
-  return {
-    ...replySchema.parse(attempt.value.value),
-    usage: attempt.usage,
-    model: candidate.name,
-  };
-}
 
 function scenarioIcp(input: SimulationInput) {
   const icp = input.scenario?.icp;
@@ -146,42 +72,9 @@ export async function classifyLevelOneIntents(
     message: input.message,
     history: input.confirmedHistory ?? [],
   });
-  return firstModelThatSucceeds(
-    options.abortSignal,
-    async (candidate, index) => {
-      const preadmitted =
-        index === 0
-          ? options.preadmitted
-          : await options.admitFallback(candidate.name);
-      const attempt = await runGuardedAiAttempt(
-        {
-          actor: options.actor,
-          model: candidate.name,
-          activity: "simulation",
-          sessionId: input.sessionId,
-          abortSignal: options.abortSignal,
-          preadmitted,
-        },
-        async (signal) => {
-          const result = await generateText({
-            model: candidate.model,
-            output: Output.object({ schema: levelOneIntentsSchema }),
-            system,
-            prompt,
-            maxOutputTokens: getAiMaxOutputTokens(),
-            temperature: 0,
-            maxRetries: 0,
-            abortSignal: signal,
-          });
-          return { value: result.output, usage: result.usage };
-        },
-      );
-      return {
-        intents: levelOneIntentsSchema.parse(attempt.value),
-        usage: attempt.usage,
-        model: candidate.name,
-      };
-    },
+  return classifyMessage(
+    { schema: levelOneIntentsSchema, system, prompt, sessionId: input.sessionId },
+    options,
   );
 }
 
@@ -215,16 +108,7 @@ export async function generateLevelOneReply(
     message: input.message,
     requestedFactIds,
   });
-  return firstModelThatSucceeds(options.abortSignal, async (candidate) => {
-    const result = await streamLeadText(candidate, {
-      actor: options.actor,
-      sessionId: input.sessionId,
-      preadmitted: await options.admitReply(candidate.name),
-      abortSignal: options.abortSignal,
-      system,
-      prompt,
-      onPartial: options.onPartial,
-    });
+  return streamFirstLeadReply(replySchema, input.sessionId, options, { system, prompt }, (result) => {
     const listed = withCurrentReplyQuote(
       scenarioWithIcp.icp,
       result.disclosures,
@@ -302,7 +186,7 @@ export async function generateLevelOneOpening(
     scenario: input.scenario,
   });
   return firstModelThatSucceeds(undefined, (candidate) =>
-    streamLeadText(candidate, {
+    streamLeadText(candidate, replySchema, {
       actor: options.actor,
       sessionId: input.sessionId,
       system,

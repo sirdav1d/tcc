@@ -5,11 +5,14 @@ import { SimulationStateConflict } from "@/lib/supabase/simulation-store";
 import { buildLeadIdentity, buildSimulationPersonaContext } from "@/helpers/game/personas";
 import { createPedagogyScenario, drawLeadMismatch } from "@/helpers/game/scenarios";
 import { evaluateLevelEvidence } from "@/helpers/game/evidence";
+import { diagnosisInputFrom, openSummaryAfter, resolveDiagnosisIntents } from "@/helpers/game/diagnosis-evidence";
 import { PEDAGOGY_RUBRICS, PEDAGOGY_RULE_VERSION } from "@/constants/pedagogy";
+import { LEAD_OPENED_LEVELS } from "@/constants/game";
 import { applyOutcomeToJourney, evaluateSdrInput } from "@/helpers/game/pedagogy";
 import { getPrimaryAiModelName } from "@/lib/ai/model";
 import { simulateLeadResponse } from "@/lib/ai/simulator";
 import { classifyLevelOneIntents } from "@/lib/ai/level-one";
+import { classifyLevelTwoIntents } from "@/lib/ai/level-two";
 import { reserveSimulationTurn, getPreviousSimulationLead, freezeSimulationPersona, commitSimulationTurn, failSimulationTurn } from "@/lib/supabase/simulation-store";
 import { admitSimulationFallback, admitSimulationReply, cancelUninvokedAiAttempt } from "@/lib/supabase/ai-attempts";
 import { createXapiStatement } from "@/lib/telemetry/xapi";
@@ -19,7 +22,7 @@ import type { DiSCProfile, SimulationInput, SimulationEvaluation } from "@/types
 import type { ReservedSimulationTurn, TurnRequest, TurnResult, SimulationPersonaContext, AiTurnAdmission } from "@/types/simulation";
 
 const defaults = { readJourneyV2, reserveSimulationTurn, getPreviousSimulationLead, freezeSimulationPersona, commitSimulationTurn, failSimulationTurn,
-  simulateLeadResponse, classifyLevelOneIntents, admitSimulationFallback, admitSimulationReply, cancelUninvokedAiAttempt, getPrimaryAiModelName,
+  simulateLeadResponse, classifyLevelOneIntents, classifyLevelTwoIntents, admitSimulationFallback, admitSimulationReply, cancelUninvokedAiAttempt, getPrimaryAiModelName,
   now: () => performance.now() };
 export type SimulationTurnDependencies = typeof defaults;
 type LevelAssessment = ReturnType<typeof evaluateLevelEvidence>;
@@ -49,9 +52,9 @@ export async function runSimulationTurn(prepared: Prepared, dependencies = defau
     const evaluation = await dependencies.simulateLeadResponse(input, { actor, personaContext, abortSignal, onPartial,
       deterministicEvaluation: deterministic, ...admission, admitFallback: admitFallbackFor(prepared, dependencies) });
     abortSignal?.throwIfAborted();
-    const committedInput = input.levelId === 1 && !evaluation.promptInjectionDetected
+    const committedInput = LEAD_OPENED_LEVELS.has(input.levelId) && !evaluation.promptInjectionDetected
       ? { ...input, disclosedFactIds: evaluation.disclosedFactIds ?? [] } : input;
-    const committedAssessment = input.levelId === 1 && !evaluation.promptInjectionDetected
+    const committedAssessment = LEAD_OPENED_LEVELS.has(input.levelId) && !evaluation.promptInjectionDetected
       ? assessTurn(committedInput, turn) : assessment;
     const result = await dependencies.commitSimulationTurn(actor, {
       terminalOutcome: terminalOutcome(evaluation), turnId: turn.turnId, expectedJourneyVersion: turn.journey.version, expectedStateVersion: turn.attempt.stateVersion,
@@ -77,11 +80,12 @@ async function gatherTurnInputs(prepared: Extract<Prepared, { kind: "ready" }>, 
   if (!willInvoke) await dependencies.cancelUninvokedAiAttempt(attemptContext(prepared));
   abortSignal?.throwIfAborted();
   state.invocationStarted = willInvoke;
-  if (willInvoke && base.levelId === 1) return prepareLevelOneTurn(prepared, base, dependencies, abortSignal);
+  if (willInvoke && LEAD_OPENED_LEVELS.has(base.levelId)) return prepareLevelOneTurn(prepared, base, dependencies, abortSignal);
   return { input: base, deterministic: baseEvaluation, admission: { preadmitted: { turnId: turn.turnId, attemptId: turn.attemptId, model: turn.model } } };
 }
 function assertLevelOneIcp(input: SimulationInput, turn: ReservedSimulationTurn) {
-  if (input.levelId === 1 && !input.scenario?.icp) throw new SimulationStateConflict(turn.attempt, turn.journey.version);
+  const missingFacts = input.levelId === 1 ? !input.scenario?.icp : input.levelId === 2 && !input.scenario?.diagnosis;
+  if (missingFacts) throw new SimulationStateConflict(turn.attempt, turn.journey.version);
 }
 function admitFallbackFor(prepared: Extract<Prepared, { kind: "ready" }>, dependencies: SimulationTurnDependencies) {
   return (model: string) => dependencies.admitSimulationFallback({ ...attemptContext(prepared), attemptId: crypto.randomUUID(), model }, prepared.reservation.turnId);
@@ -89,9 +93,13 @@ function admitFallbackFor(prepared: Extract<Prepared, { kind: "ready" }>, depend
 // The reservation's pre-admitted attempt is consumed by classification, so the Level 1 reply admits its own attempt.
 async function prepareLevelOneTurn(prepared: Extract<Prepared, { kind: "ready" }>, base: SimulationInput, dependencies: SimulationTurnDependencies, abortSignal?: AbortSignal) {
   const { turnId, attemptId, model } = prepared.reservation;
-  const { intents } = await dependencies.classifyLevelOneIntents(base, { actor: prepared.actor, abortSignal, preadmitted: { turnId, attemptId, model },
-    admitFallback: admitFallbackFor(prepared, dependencies) });
-  const input = { ...base, intents };
+  const classifyOptions = { actor: prepared.actor, abortSignal, preadmitted: { turnId, attemptId, model },
+    admitFallback: admitFallbackFor(prepared, dependencies) };
+  const input = base.levelId === 2
+    ? { ...base, diagnosisIntents: resolveDiagnosisIntents((await dependencies.classifyLevelTwoIntents(base, classifyOptions)).intents,
+      { previousEvidence: base.previousEvidence ?? [], openSummary: prepared.reservation.context.pedagogyState.openSummary,
+        message: base.message, impact: base.scenario!.diagnosis!.impact }) }
+    : { ...base, intents: (await dependencies.classifyLevelOneIntents(base, classifyOptions)).intents };
   const assessment = assessTurn(input, prepared.reservation);
   return { input, assessment, deterministic: evaluateSdrInput(input),
     admission: { revealedFactIds: assessment.revealedFactIds,
@@ -132,13 +140,15 @@ function terminalOutcome(evaluation: SimulationEvaluation) {
 function assessTurn(input: SimulationInput, turn: ReservedSimulationTurn) {
   return evaluateLevelEvidence({ levelId: input.levelId, scenario: input.scenario!,
     previousEvidence: turn.context.pedagogyState.evidence, sourceTurnId: turn.turnId, message: input.message, crm: input.crmState,
-    intents: input.intents, disclosedFactIds: input.disclosedFactIds });
+    intents: input.intents, diagnosisIntents: input.diagnosisIntents, disclosedFactIds: input.disclosedFactIds });
 }
 function nextPedagogyState(input: SimulationInput, turn: ReservedSimulationTurn, evaluation: SimulationEvaluation, known?: LevelAssessment) {
   const previous = turn.context.pedagogyState;
   if (evaluation.promptInjectionDetected) return { ...previous, scenario: input.scenario, ruleVersion: PEDAGOGY_RULE_VERSION };
   const assessment = known ?? assessTurn(input, turn);
-  return { ...previous, scenario: input.scenario, ruleVersion: PEDAGOGY_RULE_VERSION,
+  const diagnosis = diagnosisInputFrom(input);
+  const openSummary = diagnosis ? openSummaryAfter(diagnosis) : undefined;
+  return { ...previous, ...(openSummary ? { openSummary } : {}), scenario: input.scenario, ruleVersion: PEDAGOGY_RULE_VERSION,
     evidence: assessment.evidence, revealedFactIds: assessment.revealedFactIds, claims: assessment.claims };
 }
 function buildTurnTelemetry(prepared: Extract<Prepared, { kind: "ready" }>, evaluation: SimulationEvaluation, verb: string, personaDisc: DiSCProfile) {

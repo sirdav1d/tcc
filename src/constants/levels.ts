@@ -66,7 +66,7 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
       "Conduzir investigação consultiva com perguntas de impacto, causa e consequência.",
     briefing: {
       expectedBehavior:
-        "Aprofunde respostas vagas com perguntas de segunda camada e conecte o problema a um impacto operacional, financeiro ou de receita.",
+        "Pergunte o que causa o problema e o que ele provoca, peça um número que mostre o prejuízo e resuma tudo para o lead confirmar.",
       steps: [
         { title: "Investigue", description: "Pergunte o que causa o problema e o que o problema provoca na empresa." },
         { title: "Meça", description: "Peça um número: tempo, dinheiro ou vendas perdidas." },
@@ -88,9 +88,9 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     hasBossFight: true,
     boss: {
       title: "Desafio de Diagnóstico",
-      bias: "Lead com postura reservada e pouca tolerância à superficialidade.",
-      failureTrap: "Responde de forma evasiva a perguntas genéricas e não revela a dor.",
-      successSignal: "SDR usa evidências e perguntas de segunda camada.",
+      bias: "Lead que responde ao que perguntam, mas não conta nada por conta própria.",
+      failureTrap: "Aceita falar da solução antes de o SDR descobrir a causa, a consequência e o número do prejuízo.",
+      successSignal: "SDR descobre os três fatos e confirma o resumo com o lead.",
     },
   },
   3: {

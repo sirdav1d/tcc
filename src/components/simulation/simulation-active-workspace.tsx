@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LEVELS } from "@/constants/levels";
+import { LEAD_OPENED_LEVELS } from "@/constants/game";
 import { useSimulationController } from "@/hooks/use-simulation-controller";
 import { useSimulationClock } from "@/hooks/use-simulation-clock";
 import { useJourneyTransition } from "@/hooks/use-journey-transition";
@@ -39,8 +40,13 @@ import {
   buildPendingChecklist,
   levelOneSupport,
 } from "@/helpers/game/level-one-progress";
+import {
+  buildLevelTwoProgress,
+  buildPendingDiagnosis,
+} from "@/helpers/game/level-two-progress";
 import { getSimulationOutcome } from "@/helpers/simulation/outcome";
 import type {
+  GameLevelId,
   GamePhase,
   IcpCriteria,
   LevelDefinition,
@@ -162,7 +168,7 @@ function ActiveArena({
   const navigationLocked = isBusy || session.attempt.status !== "active";
   const support = levelOneSupport(session.attempt, remainingMs);
   const checklist = needsLeadOpening(session.attempt)
-    ? buildPendingChecklist(icpCriteria)
+    ? pendingChecklist(session.attempt.levelId, icpCriteria)
     : session.attempt.checklist;
   async function continueFromResult() {
     if (isBusy || leaving.current) return;
@@ -203,6 +209,19 @@ function ActiveArena({
       seller={seller}
       onRestart={restart}
       onReview={onReview}
+      suggestion={
+        checklist.length > 0 && (
+          <SupportStep
+            support={support}
+            progress={checklistProgress(
+              session.attempt.levelId,
+              checklist,
+              session.vagueFactId,
+              support,
+            )}
+          />
+        )
+      }
     />
   );
   const crmPanel = (
@@ -316,6 +335,7 @@ type ArenaChatProps = {
   seller?: LevelOneSeller;
   onRestart: () => void;
   onReview: (origin?: HTMLElement) => void;
+  suggestion?: ReactNode;
 };
 
 function ArenaChat({
@@ -326,11 +346,16 @@ function ArenaChat({
   seller,
   onRestart,
   onReview,
+  suggestion,
 }: ArenaChatProps) {
   const { session, stream } = controller;
   const awaitingLead = needsLeadOpening(session.attempt);
   const introduction = needsLevelOneIntroduction(session.attempt)
-    ? buildLevelOneIntroduction({ leadName: controller.lead?.name, seller })
+    ? buildLevelOneIntroduction({
+        leadName: controller.lead?.name,
+        seller,
+        levelId: session.attempt.levelId,
+      })
     : null;
   function introduce() {
     if (introduction) void controller.submitMessage(introduction);
@@ -338,6 +363,7 @@ function ArenaChat({
   return (
     <SimulationChat
       backAction={backAction}
+      suggestion={suggestion}
       model={{
         bossLocked: session.attempt.status !== "active",
         feedback: session.feedback,
@@ -389,7 +415,7 @@ function ArenaPanels({
       <div
         className={cn(
           "grid min-w-0 gap-6",
-          level.id === 1
+          LEAD_OPENED_LEVELS.has(level.id)
             ? "lg:grid-cols-[minmax(0,1fr)_360px]"
             : "lg:grid-cols-[minmax(0,1fr)_320px]",
         )}
@@ -441,6 +467,22 @@ const PAUSED_ALERT_TEXT = "O relógio pausa enquanto o lead responde.";
 
 type LevelOneProgress = ReturnType<typeof buildLevelOneProgress>;
 
+// The attempt receives its checklist with the lead's first message, so the panel shows these items until then.
+function pendingChecklist(levelId: GameLevelId, icpCriteria: IcpCriteria | null) {
+  return levelId === 2 ? buildPendingDiagnosis() : buildPendingChecklist(icpCriteria);
+}
+
+function checklistProgress(
+  levelId: GameLevelId,
+  checklist: AttemptChecklistItem[],
+  vagueFactId: string | null,
+  support: LevelOneSupport,
+): LevelOneProgress {
+  return levelId === 2
+    ? buildLevelTwoProgress(checklist, vagueFactId)
+    : buildLevelOneProgress(checklist, vagueFactId, support);
+}
+
 export function ConversationSupport({
   level,
   phase,
@@ -456,9 +498,9 @@ export function ConversationSupport({
   vagueFactId: string | null;
   onReview: (origin?: HTMLElement) => void;
 }) {
-  const showChecklist = level.id === 1 && checklist.length > 0;
+  const showChecklist = checklist.length > 0;
   const progress = showChecklist
-    ? buildLevelOneProgress(checklist, vagueFactId, support)
+    ? checklistProgress(level.id, checklist, vagueFactId, support)
     : null;
   return (
     <Card
@@ -486,13 +528,13 @@ export function ConversationSupport({
               {/* The first suggestion of the challenge shows up on its own, so screen readers need a region that was already there. */}
               <div
                 aria-live={phase === "boss" ? "polite" : undefined}
-                className="flex flex-col gap-3 not-empty:pb-4"
+                className="flex flex-col gap-3 not-empty:pb-4 max-lg:hidden"
               >
                 <SupportStep support={support} progress={progress} />
               </div>
               <ul
                 className="flex flex-col gap-4"
-                aria-label="Critérios do ICP"
+                aria-label={level.id === 2 ? "O que descobrir" : "Critérios do ICP"}
               >
                 {checklist.map((item) => (
                   <ChecklistItem key={item.id} item={item} />

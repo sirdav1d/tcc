@@ -20,6 +20,8 @@ create function pg_temp.open_challenge(p_id uuid, p_elapsed bigint, p_paused boo
   where user_id = '00000000-0000-4000-8000-000000000003';
   insert into public.simulation_sessions(id, tenant_id, user_id, level_id, phase, status, schema_version, active_elapsed_ms, clock_started_at, clock_paused)
   values (p_id, '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003', 2, 'boss', 'active', 2, p_elapsed, now(), p_paused);
+  -- The insert trigger pauses level 2 attempts; the fixture sets the clock state it needs.
+  update public.simulation_sessions set clock_paused = p_paused where id = p_id;
 $$;
 
 create function pg_temp.assert_time_expired(p_id uuid) returns void language plpgsql as $$
@@ -220,7 +222,7 @@ declare
   v_reserved jsonb;
   v_session uuid;
 begin
-  update public.user_journey set phase = 'simulation' where user_id = '00000000-0000-4000-8000-000000000003';
+  update public.user_journey set current_level = 3, phase = 'simulation' where user_id = '00000000-0000-4000-8000-000000000003';
   v_journey := private.simulation_journey_view('00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001');
   v_start := public.start_simulation_attempt('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003',
     gen_random_uuid(), (v_journey ->> 'version')::integer, 'simulation');
