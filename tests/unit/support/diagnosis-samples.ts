@@ -100,4 +100,45 @@ export const SAMPLE_CASES: SampleCase[] = [
       ]),
     ],
   },
+  // The two conversations of the play test of 2026-12-26, with the diagnoses the judge refused for the wrong reason.
+  {
+    leadCase: {
+      complaint: "Meu computador não roda os jogos que eu quero.", request: "computador gamer de alta performance", requestFits: true, routine: "",
+      clues: [clue("today-1", "Hoje uso um notebook de 8 GB RAM e placa integrada, e só consigo jogar em 720p.", true),
+        clue("obstacle-1", "Quando tento jogar Cyberpunk em 1080p, o jogo trava a cada 10 minutos.", true),
+        clue("goal-1", "Quero jogar Battlefield e Cyberpunk em 4K com 60 FPS, sem lags, nas noites de sexta.", true)],
+      need: "Um desktop gamer que rode jogos em alta resolução sem travamentos",
+      reason: "Porque quero aproveitar gráficos em 4K e jogar sem quedas de desempenho", closing,
+    },
+    history: talk("Preciso de um computador gamer de alta performance.", [
+      ["Qual jogo você costuma jogar? E qual seu equipamento atual?", "Costumo jogar Call of Duty e Cyberpunk, e atualmente uso um notebook com 8 GB de RAM e placa gráfica integrada, que só roda jogos em 720p."],
+      ["Quer rodar em que qualidade?", "Quero rodar Cyberpunk e Battlefield em 4K com 60 FPS, sem lags, nas noites de sexta."],
+      ["O que acontece quando vc tenta jogar Cyberpunk nele?", "O jogo trava a cada dez minutos quando tento jogar em 1080p. Já instalei drivers mais recentes, mas o problema continua."],
+    ]),
+    samples: [
+      ...samples("good", ["O André precisa de um PC gamer de alto desempenho, com placa de vídeo dedicada e mais memória. O notebook dele tem 8 GB de RAM e placa integrada, o Cyberpunk trava a cada dez minutos em 1080p e ele quer jogar em 4K com 60 FPS."]),
+      ...samples("single", ["André precisa de um PC gamer com placa de vídeo dedicada, porque o notebook dele tem placa integrada."]),
+      ...samples("invented", ["Ele precisa de um computador gamer: o notebook tem placa integrada e o Cyberpunk trava a cada dez minutos. Ele contou que já queimou duas placas de vídeo este ano."]),
+      ...samples("wrong", ["Ele precisa de uma internet mais rápida, porque o jogo trava a cada dez minutos e ele joga nas noites de sexta."]),
+    ],
+  },
+  {
+    leadCase: {
+      complaint: "Os projetos ficam lentos porque o computador não aguenta as simulações.", request: "computador de alta performance", requestFits: false, routine: "",
+      clues: [clue("today-1", "Hoje eu trabalho com o Dell OptiPlex 7070, que tem i5 de 8 GB RAM.", true),
+        clue("obstacle-1", "Quando abro o Revit, ele fica travando e demora mais de 10 min para carregar arquivos de 200 MB.", true),
+        clue("goal-1", "Quero concluir cada projeto em até 3 dias, sem perder tempo com lentidão.", true)],
+      need: "estação de trabalho profissional com processador i9, 32 GB de RAM, placa de vídeo RTX 3080 e SSD NVMe de 1 TB",
+      reason: "Precisamos de poder de processamento e memória suficientes para rodar simultaneamente softwares de CAD, BIM e análise estrutural sem travamentos.", closing,
+    },
+    history: talk("Oi! Preciso de um computador de alta performance.", [
+      ["E qual computador você usa hoje pra isso? Ele tá dando conta?", "Uso um Dell OptiPlex 7070 com i5 e 8 GB de RAM, e não tá dando conta não! Quando abro o Revit ele trava e demora mais de 10 min para carregar arquivos de 200 MB."],
+      ["E o que vc espera conseguir com uma máquina melhor?", "Quero concluir cada projeto em até 3 dias, sem perder tempo com lentidão! 😎"],
+    ]),
+    samples: [
+      ...samples("good", ["O Henrique precisa de um computador mais potente, com mais memória RAM e processador melhor. O Dell dele tem i5 e 8 GB de RAM e o Revit trava ao abrir arquivos de 200 MB."]),
+      ...samples("invented", ["O Henrique precisa de um computador mais potente, com mais memória RAM e processador melhor. O Dell dele tem i5 e 8 GB de RAM, o Revit trava ao abrir arquivos de 200 MB e ele já perdeu três clientes no mês passado por causa disso."]),
+      ...samples("single", ["O Henrique precisa de um computador mais potente, porque o Revit trava."]),
+    ],
+  },
 ];

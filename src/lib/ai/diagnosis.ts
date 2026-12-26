@@ -3,8 +3,9 @@ import { z } from "zod";
 import { AI_IDEAS_TEMPERATURE, AI_IDEAS_TIMEOUT_MS, LEAD_CASE_MAX_OUTPUT_TOKENS, LEAD_REPLY_MAX_CHARACTERS } from "@/constants/ai";
 import { DIAGNOSIS_STAGES, MIN_DIAGNOSIS_SUPPORTS } from "@/constants/pedagogy";
 import { buildIdeasPrompt, buildJudgePrompt, buildLeadCasePrompt, buildLeadReplyPrompt, type Company } from "@/helpers/ai/diagnosis-prompts";
-import { acceptedClues, caseIsPlayable, includesText, spokenText, usefulIdeas } from "@/helpers/game/lead-case";
+import { acceptedClues, caseIsPlayable, includesText, spokenText, usefulIdeas, withoutRepetition } from "@/helpers/game/lead-case";
 import { classifyMessage, classifyQuickly, firstModelThatSucceeds, streamFirstLeadReply, streamLeadText, type ClassifyOptions, type ReplyOptions } from "@/lib/ai/lead-conversation";
+import { getJudgeAiModels } from "@/lib/ai/model";
 import { leadCaseSchema } from "@/lib/validation/simulation";
 import type { AiAttemptUsage } from "@/types/ai-usage";
 import type { CurrentActor } from "@/types/auth";
@@ -27,8 +28,9 @@ const ideasSchema = z.object({ options: z.array(z.object({ hook: z.string(), mes
 function judgementSchema(diagnosis: string) {
   return z
     .object({
-      conclusion: z.enum(["matches", "differs", "absent"]),
+      // Copied first: the AI judges the sentence it has just written, not the whole diagnosis.
       conclusionQuote: z.string(),
+      conclusion: z.enum(["matches", "differs", "absent"]),
       supports: z.array(z.object({ diagnosisQuote: z.string(), leadQuote: z.string() }).strict()).max(MIN_DIAGNOSIS_SUPPORTS * 5),
       invented: z.array(z.string()).max(5),
       comment: z.string().trim().min(1).max(600),
@@ -54,19 +56,19 @@ export async function generateLeadCase(
   return firstModelThatSucceeds(undefined, async (candidate) => {
     const written = await streamLeadText(candidate, leadCaseSchema, { actor: options.actor, sessionId: input.sessionId, system, prompt, maxOutputTokens: LEAD_CASE_MAX_OUTPUT_TOKENS });
     const leadCase = assembleCase(written, input.requestFits);
-    if (!caseIsPlayable(leadCase, written.leadReplyText, input.recentOpenings)) throw new Error("Lead case cannot be played");
+    if ((!input.requestFits && written.requestWouldHelp) || !caseIsPlayable(leadCase, written.leadReplyText, input.recentOpenings, input.company.market)) throw new Error("Lead case cannot be played");
     return { leadCase, openingText: written.leadReplyText, usage: written.usage, model: written.model };
   });
 }
 
 export async function generateLeadReply(
-  input: { leadCase: LeadCase; scenario: PedagogyScenario; history: SimulationHistoryMessage[]; message: string; sessionId: string },
+  input: { leadCase: LeadCase; scenario: PedagogyScenario; history: SimulationHistoryMessage[]; message: string; sessionId: string; told?: string[] },
   options: ReplyOptions,
 ): Promise<{ leadReplyText: string; toldClues: ToldClue[]; usage: AiAttemptUsage; model: string }> {
   const { system, prompt } = buildLeadReplyPrompt({ ...input, persona: options.personaContext });
   const onPartial: ReplyOptions["onPartial"] = ({ leadReplyText = "" }) => options.onPartial?.({ leadReplyText: spokenText(leadReplyText) });
   return streamFirstLeadReply(replySchema, input.sessionId, { ...options, onPartial }, { system, prompt }, (reply) => {
-    const leadReplyText = spokenText(reply.leadReplyText);
+    const leadReplyText = withoutRepetition(spokenText(reply.leadReplyText));
     if (!leadReplyText || leadReplyText.length > LEAD_REPLY_MAX_CHARACTERS) throw new Error("Lead reply is not a message");
     return { ...reply, leadReplyText, toldClues: acceptedClues(reply.toldClues, input.leadCase.clues, leadReplyText) };
   });
@@ -87,6 +89,6 @@ export async function judgeDiagnosis(
   options: ClassifyOptions,
 ): Promise<{ judgement: DiagnosisJudgement; usage: AiAttemptUsage; model: string }> {
   const { system, prompt } = buildJudgePrompt(input);
-  const { intents, usage, model } = await classifyMessage({ schema: judgementSchema(input.diagnosis), system, prompt, sessionId: input.sessionId }, options);
+  const { intents, usage, model } = await classifyMessage({ schema: judgementSchema(input.diagnosis), system, prompt, sessionId: input.sessionId }, { ...options, models: getJudgeAiModels() });
   return { judgement: intents, usage, model };
 }

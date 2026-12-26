@@ -1,5 +1,6 @@
 import "./support/ai-quota-mocks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AI_IDEAS_TIMEOUT_MS } from "@/constants/ai";
 import { demoTenantConfig } from "@/constants/demo";
 import { buildLeadIdentity, buildSimulationPersonaContext } from "@/helpers/game/personas";
 import { createPedagogyScenario } from "@/helpers/game/scenarios";
@@ -11,7 +12,7 @@ import type { SimulationHistoryMessage } from "@/types/domain";
 
 const { generate, stream, models } = vi.hoisted(() => ({ generate: vi.fn(), stream: vi.fn(), models: vi.fn() }));
 vi.mock("ai", async (original) => ({ ...await original<typeof import("ai")>(), generateText: generate, streamText: stream }));
-vi.mock("@/lib/ai/model", () => ({ getLiveAiModels: models, getAiMaxOutputTokens: () => 900, hasLiveAiCredentials: () => true }));
+vi.mock("@/lib/ai/model", () => ({ getLiveAiModels: models, getJudgeAiModels: models, getAiMaxOutputTokens: () => 900, hasLiveAiCredentials: () => true }));
 
 const usage = { inputTokens: 10, outputTokens: 5 };
 const actor = buildAdminActor();
@@ -31,16 +32,16 @@ const written = (name: string, index: number) => {
 const stage = (name: string) => ({ key: written(name, 0), extra: written(name, 1) });
 const caseOutput = (clues = { today: stage("today"), obstacle: stage("obstacle"), goal: stage("goal") }) => ({
   complaint: leadCase.complaint, request: leadCase.request, routine: leadCase.routine, clues, need: leadCase.need, reason: leadCase.reason,
-  closing: leadCase.closing, leadReplyText: caseOpening,
+  closing: leadCase.closing, leadReplyText: caseOpening, requestWouldHelp: false,
 });
 const createCase = async () => {
   const { generateLeadCase } = await import("@/lib/ai/diagnosis");
   return generateLeadCase({ company: demoTenantConfig, pain: "Notebook lento", requestFits: false, recentOpenings: ["Oi, abertura antiga"],
     scenario, personaContext: persona, sessionId: "s" }, { actor });
 };
-const reply = async (message: string, history: SimulationHistoryMessage[] = []) => {
+const reply = async (message: string, history: SimulationHistoryMessage[] = [], told: string[] = []) => {
   const { generateLeadReply } = await import("@/lib/ai/diagnosis");
-  return generateLeadReply({ leadCase, scenario, history, message, sessionId: "s" },
+  return generateLeadReply({ leadCase, scenario, history, message, sessionId: "s", told },
     { actor, personaContext: persona, revealedFactIds: [], admitReply: async (model) => admission(model) });
 };
 const ideas = async (history: SimulationHistoryMessage[] = [{ role: "user", content: "Quando comprou?" }, { role: "assistant", content: "Comprei em 2019." }]) => {
@@ -78,6 +79,10 @@ describe("caso do lead", () => {
     expect(result.leadCase.clues.map((item) => item.id)).toEqual(leadCase.clues.map((item) => item.id));
     expect(result.leadCase.clues.filter((item) => item.decisive).map((item) => item.id)).toEqual(["today-1", "obstacle-1", "goal-1"]);
   });
+  it("tenta o próximo modelo quando a própria IA reconhece que o pedido errado ajudaria", async () => {
+    stream.mockReturnValueOnce(streamed({ ...caseOutput(), requestWouldHelp: true })).mockReturnValueOnce(streamed(caseOutput()));
+    expect(await createCase()).toMatchObject({ model: "fallback" });
+  });
   it("envia o contexto da empresa, a dor sorteada e as aberturas recentes", async () => {
     stream.mockReturnValueOnce(streamed(caseOutput()));
     await createCase();
@@ -111,6 +116,19 @@ describe("fala do lead", () => {
   });
 });
 
+describe("fala do lead que se repete", () => {
+  it("separa os fatos que ele já contou dos que ainda não contou", async () => {
+    stream.mockReturnValueOnce(streamed({ question: "", leadReplyText: "Só nos lançamentos.", toldClues: [] }));
+    await reply("E o que atrapalha?", [], ["today-1"]);
+    const facts = JSON.parse((stream.mock.calls[0][0].system as string).match(/\[\{"id".*\}\]/)![0]) as Array<{ id: string; told?: boolean }>;
+    expect(facts.filter((fact) => fact.told).map((fact) => fact.id)).toEqual(["today-1"]);
+  });
+  it("não diz a mesma coisa duas vezes na mensagem", async () => {
+    stream.mockReturnValueOnce(streamed({ question: "", leadReplyText: "Uso um notebook comprado em 2019 para jogar. Tenho um notebook comprado em 2019 para jogar.", toldClues: [] }));
+    expect((await reply("O que você usa?")).leadReplyText).toBe("Uso um notebook comprado em 2019 para jogar.");
+  });
+});
+
 describe("fala do lead com texto interno", () => {
   it.each(["Clue confirmado: comprou em 2019.", "ToldClues: [{", "Ids utilizados: today-1 (Comprei em 2019.)", "(today-1)"])("corta a fala antes de %s", async (leak) => {
     stream.mockReturnValueOnce(streamed({ question: "", leadReplyText: `Comprei em 2019. ${leak}`, toldClues: [] }));
@@ -132,6 +150,10 @@ describe("ideias de mensagem", () => {
     generate.mockResolvedValueOnce(written("E ele engasga sempre?", "e ele engasga sempre?", "Quando comprou?", `Já pensou em ${leadCase.need}?`));
     expect(await ideas()).toEqual(["E ele engasga sempre?"]);
   });
+  it("não falam de preço nem de verba, que são assunto do Nível 4", async () => {
+    generate.mockResolvedValueOnce(written("Quanto você pretende investir?", "Qual é o seu orçamento?", "Que preço cabe no bolso?", "E ele engasga sempre?"));
+    expect(await ideas()).toEqual(["E ele engasga sempre?"]);
+  });
   it("são escritas com o mercado da empresa, a conversa e o assunto que falta, nunca o fato nem do que o lead precisa", async () => {
     generate.mockResolvedValueOnce(written("Como foi ontem?"));
     await ideas();
@@ -139,8 +161,15 @@ describe("ideias de mensagem", () => {
     for (const known of [demoTenantConfig.market, "Comprei em 2019.", leadCase.clues[2].topic]) expect(sent).toContain(known);
     for (const secret of [leadCase.need, leadCase.reason, ...leadCase.clues.map((item) => item.fact)]) expect(sent).not.toContain(secret);
   });
-  it("tentam um modelo só, para não prender a conversa", async () => {
-    generate.mockRejectedValue(new Error("down"));
+  it("vêm do próximo modelo quando o primeiro recusa", async () => {
+    generate.mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce(written("E ontem, como foi?"));
+    expect(await ideas()).toEqual(["E ontem, como foi?"]);
+  });
+  it("desistem quando o prazo acaba, mesmo com outros modelos na fila, para não prender a conversa", async () => {
+    const deadline = new AbortController();
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => ms === AI_IDEAS_TIMEOUT_MS ? deadline.signal : timeout(ms));
+    generate.mockImplementation(async () => { deadline.abort(new Error("late")); throw new Error("late"); });
     await expect(ideas()).rejects.toThrow();
     expect(generate).toHaveBeenCalledTimes(1);
   });

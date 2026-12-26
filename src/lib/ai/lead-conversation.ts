@@ -20,6 +20,7 @@ export type ClassifyOptions = {
   preadmitted?: AiTurnAdmission;
   admitFallback: Admit;
   abortSignal?: AbortSignal;
+  models?: Candidate[];
 };
 export type ReplyOptions = {
   actor?: CurrentActor;
@@ -35,8 +36,9 @@ export async function firstModelThatSucceeds<T>(
   signal: AbortSignal | undefined,
   attempt: (candidate: Candidate, index: number) => Promise<T>,
   reservedModel?: string,
+  models = getLiveAiModels(),
 ) {
-  for (const [index, candidate] of startingWith(getLiveAiModels(), reservedModel).entries()) {
+  for (const [index, candidate] of startingWith(models, reservedModel).entries()) {
     try {
       return await attempt(candidate, index);
     } catch (error) {
@@ -130,23 +132,24 @@ export async function classifyMessage<S extends z.ZodType>(
         preadmitted: index === 0 ? options.preadmitted : await options.admitFallback(candidate.name),
       }),
     options.preadmitted?.model,
+    options.models,
   );
 }
 
-// For optional extras: one model, a short deadline and no second try.
+// For optional extras: the next model is tried only while the short deadline, shared by all of them, lasts.
 export async function classifyQuickly<S extends z.ZodType>(
   request: StructuredRequest<S> & { timeoutMs: number; temperature: number },
   options: { actor?: CurrentActor; admit: Admit },
 ): Promise<z.output<S>> {
-  const [candidate] = getLiveAiModels();
-  if (!candidate) throw new Error("Lead AI unavailable");
-  const { intents } = await classifyWith(candidate, request, { actor: options.actor, preadmitted: await options.admit(candidate.name) });
+  const deadline = AbortSignal.timeout(request.timeoutMs);
+  const { intents } = await firstModelThatSucceeds(deadline, async (candidate) =>
+    classifyWith(candidate, { ...request, deadline }, { actor: options.actor, preadmitted: await options.admit(candidate.name) }));
   return intents;
 }
 
 async function classifyWith<S extends z.ZodType>(
   candidate: Candidate,
-  request: StructuredRequest<S> & { timeoutMs?: number; temperature?: number },
+  request: StructuredRequest<S> & { deadline?: AbortSignal; temperature?: number },
   options: Pick<ClassifyOptions, "actor" | "preadmitted" | "abortSignal">,
 ): Promise<{ intents: z.output<S>; usage: AiAttemptUsage; model: string }> {
   const attempt = await runGuardedAiAttempt(
@@ -160,7 +163,7 @@ async function classifyWith<S extends z.ZodType>(
     },
     async (signal) => {
       // The deadline belongs to the provider call, not to the attempt: an interrupted attempt would lock the user's AI.
-      const deadline = request.timeoutMs ? AbortSignal.any([signal, AbortSignal.timeout(request.timeoutMs)]) : signal;
+      const abortSignal = request.deadline ? AbortSignal.any([signal, request.deadline]) : signal;
       const result = await generateText({
         model: candidate.model,
         output: Output.object({ schema: request.schema }),
@@ -169,7 +172,7 @@ async function classifyWith<S extends z.ZodType>(
         maxOutputTokens: getAiMaxOutputTokens(),
         temperature: request.temperature ?? 0,
         maxRetries: 0,
-        abortSignal: deadline,
+        abortSignal,
       });
       return { value: result.output, usage: result.usage };
     },

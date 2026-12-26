@@ -287,6 +287,8 @@ export const leadCaseSchema = z
     reason: caseText,
     closing: z.object({ ready: caseText, closed: caseText }).strict(),
     leadReplyText: z.string().trim().min(1).max(600),
+    // Written last: the AI checks its own case, which no rule on words can do ("desktop" and "estação de trabalho").
+    requestWouldHelp: z.boolean(),
   })
   .strict();
 export const levelTwoIntentsSchema = z

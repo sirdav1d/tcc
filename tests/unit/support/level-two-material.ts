@@ -30,7 +30,7 @@ export const companyMaterial: LevelTwoMaterialContent = {
       leadQuote: "Os jogos travam toda vez que a cena tem muita coisa, e já tentei baixar a qualidade.",
       situation: "O lead contou o que acontece e o que já tentou. Qual diagnóstico se sustenta?",
       options: {
-        grounded: "Mais desempenho gráfico: os jogos travam em cenas pesadas e ele já reduziu a qualidade.",
+        grounded: "Ele precisa de mais desempenho gráfico: os jogos travam em cenas pesadas e ele já reduziu a qualidade.",
         conclusion: "Ele precisa de mais desempenho gráfico para os jogos.",
         invented: "Ele precisa de mais desempenho gráfico, porque o orçamento da casa é alto.",
       },

@@ -39,9 +39,10 @@ export function diagnosisDraftKey(attemptId: string) {
 }
 
 // The AI writes some of them the way the lead types, all in lower case.
-const startsUpper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+export const startsUpper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-// `ideas` follow the lead's last answer. After a reload, or when they fail, the ones written with the case take their place.
+// `ideas` follow the lead's last answer. After a reload, or when they fail, the ones written with the case take their place,
+// but never before the lead answers a question: they name what only the conversation should bring up.
 export function buildDiagnosisPanel(diagnosis: AttemptDiagnosis, phase: GamePhase, ideas: string[] | null = null): DiagnosisPanelModel {
   const stages = DIAGNOSIS_STAGES.map(({ id, label }) => ({
     id,
@@ -49,10 +50,11 @@ export function buildDiagnosisPanel(diagnosis: AttemptDiagnosis, phase: GamePhas
     done: diagnosis.stages.some((stage) => stage.id === id && stage.done),
   }));
   const open = phase === "simulation" && !stages.every((stage) => stage.done);
+  const caseIdeas = diagnosis.questions > 0 ? diagnosis.hints.map((hint) => hint.question) : [];
   return {
     stages,
-    complete: phase === "simulation" && !open && diagnosis.moment === "ready",
-    ideas: open ? (ideas ?? diagnosis.hints.map((hint) => hint.question)).map(startsUpper) : [],
+    complete: phase === "simulation" && !open && diagnosis.moment === "ready" && !diagnosis.result,
+    ideas: open ? (ideas ?? caseIdeas).map(startsUpper) : [],
   };
 }
 

@@ -28,14 +28,14 @@ export function startingWith<Model extends { name: string }>(models: Model[], re
 }
 
 // Every provider call of the model goes through here, so all AI features share the same pauses.
-export function routedFetch(name: string): typeof fetch {
+export function routedFetch(name: string, timeoutMs = AI_MODEL_RESPONSE_TIMEOUT_MS): typeof fetch {
   return async (input, init) => {
     // Shorter than the attempt's own limit: a hung model frees the message for the next one instead of locking the user's AI.
-    const timeout = AbortSignal.timeout(AI_MODEL_RESPONSE_TIMEOUT_MS);
+    const timeout = AbortSignal.timeout(timeoutMs);
     try {
       const response = await fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout });
-      if (!response.ok && !REQUEST_ERRORS.has(response.status))
-        pauseModel(name, { status: response.status, retryAfter: response.headers.get("retry-after") });
+      if (REQUEST_ERRORS.has(response.status)) console.error("AI request refused.", { model: name, status: response.status });
+      else if (!response.ok) pauseModel(name, { status: response.status, retryAfter: response.headers.get("retry-after") });
       return response;
     } catch (error) {
       if (timeout.aborted && !init?.signal?.aborted) pauseModel(name, {});

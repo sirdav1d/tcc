@@ -29,6 +29,16 @@ describe("level two diagnosis panel", () => {
     expect(buildDiagnosisPanel(diagnosis({ stages: done, moment: "ready" }), "simulation", ["E ontem?"]).ideas).toEqual([]);
   });
 
+  it("keeps the ideas written with the case out of sight until the lead has answered a question", () => {
+    expect(buildDiagnosisPanel(diagnosis({ questions: 0 }), "simulation").ideas).toEqual([]);
+    expect(buildDiagnosisPanel(diagnosis({ questions: 0 }), "simulation", ["O que mudou agora?"]).ideas).toEqual(["O que mudou agora?"]);
+  });
+
+  it("does not invite the player to write the diagnosis of a finished attempt", () => {
+    const result = { need: "n", reason: "r", diagnosis: "d", supports: [], missed: [], comment: "" };
+    expect(buildDiagnosisPanel(diagnosis({ stages: done, moment: "ready", result }), "simulation").complete).toBe(false);
+  });
+
   it("invites the player to go on asking only while the lead still answers", () => {
     expect(buildDiagnosisPanel(diagnosis({ stages: done, moment: "ready" }), "simulation").complete).toBe(true);
     expect(buildDiagnosisPanel(diagnosis({ stages: done, moment: "closed" }), "simulation").complete).toBe(false);

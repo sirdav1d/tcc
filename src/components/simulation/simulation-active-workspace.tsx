@@ -11,6 +11,7 @@ import { BookOpen, CircleAlert } from "lucide-react";
 import { ChecklistItem } from "@/components/simulation/level-one-checklist";
 import { DiagnosisDrawer } from "@/components/simulation/diagnosis-drawer";
 import { DiagnosisPanel } from "@/components/simulation/diagnosis-panel";
+import { LeaveConversationDialog } from "@/components/simulation/leave-conversation-dialog";
 import { LevelCompleteConfetti } from "@/components/simulation/level-complete-confetti";
 import { SimulationChat } from "@/components/simulation/simulation-chat";
 import { SimulationCrm } from "@/components/simulation/simulation-crm";
@@ -171,6 +172,7 @@ function ActiveArena({
   const { session, crm } = controller;
   const [dismissedResult, setDismissedResult] = useState("");
   const [departureError, setDepartureError] = useState("");
+  const [nextPhase, setNextPhase] = useState<GamePhase | null>(null);
   const leaving = useRef(false);
   const level = LEVELS[session.attempt.levelId];
   const outcome = getSimulationOutcome(session.attempt, session.journey);
@@ -193,6 +195,11 @@ function ActiveArena({
   const diagnosis = session.attempt.levelId === 2 ? (session.attempt.diagnosis ?? null) : null;
   const diagnosisActive = session.attempt.status === "active";
   const [diagnosisOpen, setDiagnosisOpen] = useDiagnosisDrawer(diagnosis?.moment ?? null);
+  function changePhase(phase: GamePhase) {
+    const started = session.messages.some((message) => message.role === "user");
+    if (started) setNextPhase(phase);
+    else transition.change(phase);
+  }
   async function continueFromResult() {
     if (isBusy || leaving.current) return;
     if (outcome?.bossUnlocked) {
@@ -306,7 +313,16 @@ function ActiveArena({
             : transition.allowed
         }
         disabled={navigationLocked}
-        onChange={(phase) => transition.change(phase)}
+        onChange={changePhase}
+      />
+      <LeaveConversationDialog
+        open={nextPhase !== null}
+        leadName={controller.lead?.name}
+        onCancel={() => setNextPhase(null)}
+        onConfirm={() => {
+          if (nextPhase) transition.change(nextPhase);
+          setNextPhase(null);
+        }}
       />
       {transition.error && (
         <Alert variant="destructive">

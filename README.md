@@ -114,18 +114,21 @@ AI_GATEWAY_API_KEY=
 Com `AI_LIVE_MODE=true`, a aplicação tenta NVIDIA NIM, Groq, OpenRouter
 gratuito e Vercel AI Gateway gratuito, nessa ordem, com admissão e registro por chamada. NVIDIA e Groq têm
 dois modelos cada na mesma chave: o da variável e a reserva de
-`src/constants/ai.ts`. O OpenRouter tem três, só gratuitos (`:free`): um modelo
+`src/constants/ai.ts`. A reserva da NVIDIA entra depois da Groq, porque costuma ficar lenta junto
+com o modelo principal. O diagnóstico do Nível 2 usa outra ordem: o Nemotron da NVIDIA e o do
+OpenRouter julgam primeiro, e o `gpt-oss-20b`, que errou mais nas medições, fica por último. O OpenRouter tem três, só gratuitos (`:free`): um modelo
 pago na variável é ignorado. A cota gratuita do OpenRouter é da conta, somada
 entre os modelos: 50 chamadas por dia, ou 1000 depois de comprar 10 créditos. O
 Vercel AI Gateway tem dois, também gratuitos, com um limite curto de chamadas
 seguidas; os provedores deles podem guardar as conversas para melhorar os modelos. Um modelo que recusa a chamada (por exemplo, erro 429)
-ou passa de 20 segundos sem responder vai para o fim da fila por 1 minuto, ou
+ou demora demais (12 segundos no modelo principal, 20 nos outros) vai para o fim da fila por 1 minuto, ou
 pelo tempo que o provedor pedir, e a mesma mensagem segue no próximo. A troca é
 automática e a pausa vale por instância do servidor. Se os provedores
 falharem, o simulador mantém o motor determinístico, exceto nos Níveis 1 e 2. O Nível 0
 pode usar IA para preparar exemplos, mas a correção e a progressão continuam determinísticas.
 A NVIDIA usa streaming nativo com contagem de tokens e raciocínio desativado;
-a saída estruturada do Groq usa resposta completa adaptada pelo SDK.
+a saída estruturada do Groq usa resposta completa adaptada pelo SDK, com raciocínio baixo: no nível
+padrão, ele gastava o limite de tokens e a resposta vinha cortada.
 As chaves permanecem no servidor.
 
 No Nível 1, o gestor cadastra os critérios do ICP (segmentos B2B/B2C, porte

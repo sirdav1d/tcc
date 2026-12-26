@@ -41,7 +41,7 @@ function replyAdmitter(options: LevelTwoTurnOptions) {
 }
 
 async function replyTurn(input: LevelTwoTurnInput, leadCase: LeadCase, options: LevelTwoTurnOptions): Promise<LevelTwoTurnResult> {
-  const reply = await generateLeadReply({ leadCase, scenario: input.scenario, history: input.history, message: input.message, sessionId: input.sessionId }, {
+  const reply = await generateLeadReply({ leadCase, scenario: input.scenario, history: input.history, message: input.message, sessionId: input.sessionId, told: input.progress.toldClues.map((clue) => clue.clueId) }, {
     actor: options.actor, personaContext: input.personaContext, revealedFactIds: [], admitReply: replyAdmitter(options),
     abortSignal: options.abortSignal, onPartial: options.onPartial,
   });

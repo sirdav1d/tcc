@@ -1,5 +1,5 @@
 import { DIAGNOSIS_STAGES, MIN_DIAGNOSIS_SUPPORTS } from "@/constants/pedagogy";
-import { COMMON_STEMS, includesText, normalizeExcerpt, stemsOf } from "./lead-case";
+import { COMMON_STEMS, includesText, normalizeExcerpt, sentencesOf, stemsOf } from "./lead-case";
 import { normalizePedagogyText } from "./pedagogy-crm";
 import type { DiagnosisJudgement, DiagnosisReview, DiagnosisStage, DiagnosisSupport, LeadClue, ToldClue } from "@/types/pedagogy";
 
@@ -17,12 +17,25 @@ function spanOf(transcript: string, quote: string): Span | null {
 const overlaps = (left: Span, right: Span) => left.start < right.end && right.start < left.end;
 
 // The judge sometimes offers the conclusion itself as proof, so a support must share a word with the lead that is not part of the need.
-function supportChecker(need: string) {
+function proofReader(need: string) {
   const excluded = new Set([...COMMON_STEMS, ...stemsOf(need)]);
   return ({ diagnosisQuote, leadQuote }: DiagnosisSupport) => {
     const said = new Set(stemsOf(leadQuote));
-    return stemsOf(diagnosisQuote).some((stem) => said.has(stem) && !excluded.has(stem));
+    return stemsOf(diagnosisQuote).filter((stem) => said.has(stem) && !excluded.has(stem));
   };
+}
+
+// One sentence of the diagnosis can resemble two of the lead's: from the strongest support on, each must prove something new.
+function withNewProof(supports: DiagnosisSupport[], proofOf: (support: DiagnosisSupport) => string[]): DiagnosisSupport[] {
+  const proven = new Set<string>();
+  const kept = new Set(supports.map((support) => ({ support, proof: proofOf(support) }))
+    .toSorted((left, right) => new Set(right.proof).size - new Set(left.proof).size)
+    .flatMap(({ support, proof }) => {
+      const fresh = proof.some((stem) => !proven.has(stem));
+      for (const stem of proof) proven.add(stem);
+      return fresh ? [support] : [];
+    }));
+  return supports.filter((support) => kept.has(support));
 }
 
 // Supports that point at the same words of the lead are the same information, so they count once.
@@ -53,16 +66,17 @@ function missedStage(input: ReviewInput, transcript: string, supportSpans: Span[
 export function reviewDiagnosis(input: ReviewInput): DiagnosisReview {
   const { judgement, diagnosis, opening, leadReplies } = input;
   const transcript = leadReplies.map(normalizePedagogyText).join("\n");
-  const isProof = supportChecker(input.need);
-  const spanned = judgement.supports.flatMap((support) => {
-    const span = includesText(diagnosis, support.diagnosisQuote) && isProof(support) ? spanOf(transcript, support.leadQuote) : null;
+  const proofOf = proofReader(input.need);
+  // The judge sometimes backs two facts with one long excerpt, so each sentence of the lead is checked on its own.
+  const spanned = judgement.supports.flatMap((support) => sentencesOf(support.leadQuote).map((leadQuote) => ({ ...support, leadQuote }))).flatMap((support) => {
+    const span = includesText(diagnosis, support.diagnosisQuote) && proofOf(support).length > 0 ? spanOf(transcript, support.leadQuote) : null;
     return span ? [{ support, span }] : [];
   });
-  const supports = distinctSupports(spanned);
+  const supports = withNewProof(distinctSupports(spanned), proofOf);
   const saidByLead = `${normalizePedagogyText(opening)}\n${transcript}`;
-  const saidStems = new Set(stemsOf(saidByLead));
-  // The seller writes in the third person, so an accusation also falls when every main word of it was said by the lead.
-  const invented = judgement.invented.find((claim) => includesText(diagnosis, claim) && !stemsOf(claim).every((stem) => saidStems.has(stem))) ?? null;
+  const knownStems = new Set([...stemsOf(saidByLead), ...stemsOf(input.need), ...COMMON_STEMS]);
+  // The seller writes in the third person, so an accusation falls when every main word of it was said by the lead, or is the need itself.
+  const invented = judgement.invented.find((claim) => includesText(diagnosis, claim) && !stemsOf(claim).every((stem) => knownStems.has(stem))) ?? null;
   const problem = judgement.conclusion !== "matches" ? "conclusion"
     : invented ? "invented"
     : supports.length < MIN_DIAGNOSIS_SUPPORTS ? "support"

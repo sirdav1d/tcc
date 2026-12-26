@@ -16,9 +16,32 @@ function asksToBeUnderstood(line: string) {
   return line.includes("?") && /\b(entendeu|entender|entendid[oa]|compreend\w+|clar[oa]|expliquei|explicar)\b/.test(normalizePedagogyText(line));
 }
 
+// Written without accents by the weaker models: these endings always carry them in Portuguese.
+const MISSING_ACCENT = /[a-z](?:cao|coes)\b/i;
+
+// The product a text asks for: its first acronym ("PC") or long word that is neither a verb ("comprar") nor filler.
+function mainProduct(text: string) {
+  const words = (text.match(/\p{L}+/gu) ?? []).filter((word) => word.length >= 4 || /^[A-Z]{2,}$/.test(word)).map(normalizePedagogyText);
+  return words.find((word) => !/..[aei]r$/.test(word) && !COMMON_STEMS.has(word.slice(0, 4)));
+}
+
+// A wrong request is another product, neither the need renamed nor a part of it. Asking for what the company sells would be right in most cases.
+function requestIsWrong({ need, request }: LeadCase, opening: string, market: string) {
+  const asked = mainProduct(request);
+  return asked !== undefined && !normalizePedagogyText(need).includes(asked) && !stemsOf(market).includes(asked.slice(0, 4))
+    && normalizePedagogyText(opening).includes(asked);
+}
+
+// The seller reaches the need by listening, so it has no data sheet.
+function needIsFair(leadCase: LeadCase, opening: string, market: string) {
+  const { need, reason, requestFits } = leadCase;
+  return !/\d/.test(need) && !MISSING_ACCENT.test(`${need} ${reason}`) && (requestFits || requestIsWrong(leadCase, opening, market));
+}
+
 // A case is playable when every stage can be completed and nothing the player sees before asking gives the answer away.
-export function caseIsPlayable(leadCase: LeadCase, opening: string, recentOpenings: string[]): boolean {
+export function caseIsPlayable(leadCase: LeadCase, opening: string, recentOpenings: string[], market = ""): boolean {
   const { clues, need, request, complaint, requestFits, closing } = leadCase;
+  if (!needIsFair(leadCase, opening, market)) return false;
   const decisiveStages = new Set(clues.filter((clue) => clue.decisive).map((clue) => clue.stage));
   if (DIAGNOSIS_STAGES.some((stage) => !decisiveStages.has(stage.id))) return false;
   if (!Object.values(closing).every(asksToBeUnderstood)) return false;
@@ -38,7 +61,7 @@ export const stemsOf = (text: string) => (normalizePedagogyText(text).match(/\d+
 // Words too common to show that two texts talk about the same thing.
 export const COMMON_STEMS = new Set(["para", "como", "porq", "mais", "isso", "prec", "tudo", "esta", "muit", "pois", "entr", "quer"]);
 
-function sharedStems(text: string, others: ReadonlySet<string>, ignored: ReadonlySet<string> = new Set()) {
+export function sharedStems(text: string, others: ReadonlySet<string>, ignored: ReadonlySet<string> = new Set()) {
   return new Set(stemsOf(text).filter((stem) => others.has(stem) && !ignored.has(stem))).size;
 }
 
@@ -55,6 +78,18 @@ const INTERNAL_TEXT = /[\s([{"]*\b(?:leadReplyText|toldClues?|clues?|ids? utiliz
 
 export function spokenText(reply: string): string {
   return reply.replace(INTERNAL_TEXT, "");
+}
+
+export const sentencesOf = (text: string) => text.split(/(?<=[.!?…])\s+/);
+
+// The AI sometimes tells the same fact twice in one message, only changing the verb.
+export function withoutRepetition(reply: string): string {
+  const said = new Set<string>();
+  return sentencesOf(reply).filter((sentence) => {
+    const repeated = tellsFact(said, sentence);
+    for (const stem of stemsOf(sentence)) said.add(stem);
+    return !repeated;
+  }).join(" ");
 }
 
 // The reply carries almost every word of the fact. A fact of one or two words would match by chance.
@@ -79,13 +114,16 @@ export function completedStages(clues: LeadClue[], toldIds: ReadonlySet<string>)
   return DIAGNOSIS_STAGES.map((stage) => stage.id).filter((id) => !missing.has(id));
 }
 
+// Price and budget belong to Level 4; the weaker models ask about them even when told not to.
+const ABOUT_MONEY = /\b(preco|orcamento|verba|investir|investimento|gastar|pagar)\b/;
+
 // The AI writes the ideas without knowing the need, but it can still guess it, or suggest what was already asked.
 export function usefulIdeas(ideas: string[], context: { need: string; asked: string[] }): string[] {
   const asked = context.asked.join("\n");
   const seen = new Set<string>();
   return ideas.filter((idea) => {
     const key = normalizeExcerpt(idea);
-    return !includesText(idea, context.need) && !includesText(asked, idea) && !seen.has(key) && seen.add(key);
+    return !ABOUT_MONEY.test(normalizePedagogyText(idea)) && !includesText(idea, context.need) && !includesText(asked, idea) && !seen.has(key) && seen.add(key);
   }).slice(0, IDEAS_PER_REPLY);
 }
 

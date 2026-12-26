@@ -78,7 +78,13 @@ describe("submission verdict", () => {
     const once = recordSubmission(progress(), { text: "a", review: review(), comment: "", phase: "simulation", leadName: "Bianca" });
     const twice = recordSubmission(once.progress, { text: "b", review: review(), comment: "", phase: "simulation", leadName: "Bianca" });
     expect(twice).toMatchObject({ approved: false, lost: true });
-    expect(twice.progress.notice).toBeNull();
+  });
+
+  it.each([["conclusion", null], ["invented", "ela tem 40 pessoas"], ["support", null]] as const)("says why the attempt was lost by %s, without asking for another submission", (problem, invented) => {
+    const input = { text: "a", review: review({ problem, invented }), comment: "", leadName: "Bianca Souza" };
+    const lost = recordSubmission(progress(), { ...input, phase: "boss" }).progress.notice;
+    expect(lost).toContain("Bianca");
+    expect(lost).not.toBe(recordSubmission(progress(), { ...input, phase: "simulation" }).progress.notice);
   });
 
   it("loses the challenge on its only submission", () => {
@@ -95,6 +101,10 @@ describe("notices", () => {
   it("points at the invented sentence", () => {
     expect(diagnosisNotice(review({ problem: "invented", invented: "ela tem uma equipe de 40" }), "Bianca Cardoso"))
       .toBe("Bianca não disse isto: “ela tem uma equipe de 40”. Tire esse trecho do diagnóstico.");
+  });
+
+  it("does not carry the full stop of the invented sentence into the notice", () => {
+    expect(diagnosisNotice(review({ problem: "invented", invented: "ela perdeu dois clientes." }), "Bianca")).toContain("“ela perdeu dois clientes”.");
   });
 
   it("asks for two things the lead said", () => {

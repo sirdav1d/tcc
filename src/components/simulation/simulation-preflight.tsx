@@ -1,4 +1,4 @@
-import { ArrowRight, Clock3, Lightbulb, LightbulbOff, RotateCcw, type LucideIcon } from "lucide-react";
+import { ArrowRight, Clock3, Lightbulb, LightbulbOff, PenLine, RotateCcw, type LucideIcon } from "lucide-react";
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
@@ -67,7 +67,7 @@ function preflightMessage({ level, boss, permitted, blocked }: { level: LevelDef
 function simulationReassurances(level: LevelDefinition): Reassurance[] {
   return [
     { icon: Clock3, text: "Não há limite de tempo. Pense com calma antes de responder ao lead." },
-    { icon: RotateCcw, text: "Se você errar, a conversa continua. Corrija na mensagem seguinte." },
+    { icon: RotateCcw, text: level.id === 2 ? "Você pode enviar o diagnóstico duas vezes. Se o primeiro não passar, um aviso mostra o que corrigir." : "Se você errar, a conversa continua. Corrija na mensagem seguinte." },
     { icon: Lightbulb, text: simulationHelp(level) },
   ];
 }
@@ -84,7 +84,7 @@ function bossReassurances(level: LevelDefinition): Reassurance[] {
   return [
     { icon: Clock3, text: `Você tem ${BOSS_TIME_LIMIT_MINUTES} minutos, e o relógio pausa enquanto o lead responde.` },
     ...(LEAD_OPENED_LEVELS.has(level.id) ? [] : [{ icon: Lightbulb, text: MESSAGE_TIP }]),
-    ...(level.id === 2 ? [{ icon: LightbulbOff, text: "Neste desafio, o jogo não sugere perguntas. Se precisar rever os conceitos, abra Revisar fundamentos." }] : []),
+    ...(level.id === 2 ? [{ icon: PenLine, text: "No desafio, você envia o diagnóstico uma única vez." }, { icon: LightbulbOff, text: "Neste desafio, o jogo não sugere perguntas. Se precisar rever os conceitos, abra Revisar fundamentos." }] : []),
     { icon: RotateCcw, text: "Se você não vencer o desafio, vença duas simulações seguidas e tente de novo." },
   ];
 }

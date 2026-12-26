@@ -68,6 +68,14 @@ describe("diagnosis drawer", () => {
     expect(field().maxLength).toBe(WRITTEN_DIAGNOSIS_MAX_CHARACTERS);
   });
 
+  it("tells the player how many submissions are left", () => {
+    const { rerender } = render(<DiagnosisDrawer {...drawer({ diagnosis: buildAttemptDiagnosis({ submissionsLeft: 2 }) })} />);
+    const before = screen.getByRole("note").textContent;
+    rerender(<DiagnosisDrawer {...drawer({ diagnosis: buildAttemptDiagnosis({ submissionsLeft: 1 }) })} />);
+    expect(before).toContain("2");
+    expect(screen.getByRole("note").textContent).not.toBe(before);
+  });
+
   it("shows the server notice of the last judgement", () => {
     render(<DiagnosisDrawer {...drawer({ diagnosis: buildAttemptDiagnosis({ moment: "ready", notice: "Ainda não é disso que ela precisa." }) })} />);
     expect(screen.getByText("Ainda não é disso que ela precisa.")).toBeTruthy();

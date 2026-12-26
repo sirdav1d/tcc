@@ -233,6 +233,15 @@ describe("level two review", () => {
     expect(within(screen.getByRole("list", { name: "Pistas que faltaram" })).getAllByRole("listitem")).toHaveLength(1);
   });
 
+  it("tells the player which rule was missing when the attempt was lost", () => {
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 2, status: "game_over", diagnosis: diagnosis({ notice: "Faltou citar duas coisas." }) })} />);
+    expect(screen.getByText("Faltou citar duas coisas.")).toBeTruthy();
+  });
+  it("starts the need and the reason with a capital letter, whoever wrote them", () => {
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 2, status: "completed", diagnosis: diagnosis({ result: { ...result, need: "um computador novo", reason: "o atual trava" } }) })} />);
+    expect(screen.getByText("Um computador novo")).toBeTruthy();
+    expect(screen.getByText("O atual trava")).toBeTruthy();
+  });
   it("shows no written diagnosis while the attempt has no result", () => {
     render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 2, status: "completed", diagnosis: diagnosis({ result: null }) })} />);
     expect(screen.queryByRole("region", { name: "Diagnóstico escrito" })).toBeNull();

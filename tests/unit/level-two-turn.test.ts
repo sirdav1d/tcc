@@ -15,7 +15,7 @@ import type { SimulationHistoryMessage } from "@/types/domain";
 
 const { generate, stream, models } = vi.hoisted(() => ({ generate: vi.fn(), stream: vi.fn(), models: vi.fn() }));
 vi.mock("ai", async (original) => ({ ...await original<typeof import("ai")>(), generateText: generate, streamText: stream }));
-vi.mock("@/lib/ai/model", () => ({ getLiveAiModels: models, getAiMaxOutputTokens: () => 900, hasLiveAiCredentials: () => true }));
+vi.mock("@/lib/ai/model", () => ({ getLiveAiModels: models, getJudgeAiModels: models, getAiMaxOutputTokens: () => 900, hasLiveAiCredentials: () => true }));
 
 const usage = { inputTokens: 10, outputTokens: 5 };
 const actor = buildAdminActor();
@@ -141,7 +141,8 @@ describe("level two diagnosis", () => {
     const twice = await simulateLevelTwoTurn(turnOf({ kind: "diagnosis", message: "Ela precisa de um notebook novo.", history, progress: once.diagnosis }), options());
     expect(twice.evaluation).toMatchObject({ gameOver: true, telemetryVerbs: ["lost-simulation"] });
     expect(twice.evaluation.terminationReason).toBeUndefined();
-    expect(twice.diagnosis.notice).toBeNull();
+    expect(twice.diagnosis.notice).toContain("Bianca");
+    expect(twice.diagnosis.notice).not.toBe(once.diagnosis.notice);
   });
 
   it("does not spend the submission when the AI fails", async () => {

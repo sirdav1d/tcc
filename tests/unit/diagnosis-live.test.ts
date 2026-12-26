@@ -166,7 +166,7 @@ describe.skipIf(!LIVE)("medição da etapa 1", () => {
     console.log(`liberadas ${rows.filter((row) => row.released).length}/${rows.length}`);
   }, 600_000);
 
-  it("grupo:vereditos julga 30 diagnósticos escritos", async () => {
+  it("grupo:vereditos julga os diagnósticos escritos", async () => {
     useOnlyProvider("nvidia");
     const rows = await Promise.all(SAMPLE_CASES.flatMap(({ leadCase, history, samples }) => samples.map(async (sample) => {
       try {

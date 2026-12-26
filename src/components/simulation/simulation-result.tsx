@@ -15,6 +15,7 @@ import { LEVELS, NEXT_LEVEL_GOALS } from "@/constants/levels";
 import { LEVEL_ZERO_CARD_LABELS, LEVEL_ZERO_FLASHCARDS } from "@/constants/level-zero";
 import { SIMULATOR_MODULES } from "@/constants/simulator-modules";
 import { lowerInitial } from "@/helpers/game/level-one-progress";
+import { startsUpper } from "@/helpers/game/level-two-progress";
 import { leadAvatarIdForPersona } from "@/helpers/game/personas";
 import { getSimulationOutcome, listMissingCriteria } from "@/helpers/simulation/outcome";
 import { cn } from "@/lib/utils";
@@ -174,6 +175,7 @@ function DiagnosisReview({ attempt }: { attempt: AttemptView }) {
     <LeadSummary lead={attempt.lead} decision={null} />
     <div className="flex min-w-0 flex-col gap-5">
       <TerminationCause attempt={attempt} reviewed={false} />
+      {attempt.status === "game_over" && attempt.diagnosis?.notice && <Alert variant="destructive"><CircleX aria-hidden="true" /><AlertDescription>{attempt.diagnosis.notice}</AlertDescription></Alert>}
       {result && <WrittenDiagnosis result={result} />}
     </div>
     <DiscTip disc={attempt.lead?.disc ?? null} />
@@ -186,8 +188,8 @@ function WrittenDiagnosis({ result }: { result: WrittenDiagnosisResult }) {
   return <section aria-label="Diagnóstico escrito" className="flex min-w-0 flex-col gap-5">
     <div className="flex min-w-0 flex-col gap-1.5">
       <h3 className="text-sm font-semibold">Do que o lead precisava</h3>
-      <p className="text-sm leading-relaxed">{result.need}</p>
-      <p className="text-sm leading-relaxed text-muted-foreground">{result.reason}</p>
+      <p className="text-sm leading-relaxed">{startsUpper(result.need)}</p>
+      <p className="text-sm leading-relaxed text-muted-foreground">{startsUpper(result.reason)}</p>
     </div>
     <div className="flex min-w-0 flex-col gap-3">
       <h3 className="text-sm font-semibold">Seu diagnóstico</h3>

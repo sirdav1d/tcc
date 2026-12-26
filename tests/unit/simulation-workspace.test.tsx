@@ -417,3 +417,30 @@ describe("level completion confetti", () => {
     expect(confetti()).toBeNull();
   });
 });
+describe("leaving a conversation that already started", () => {
+ const messages = [{ id: "a", role: "assistant" as const, content: "Oi!" }, { id: "u", role: "user" as const, content: "Tudo bem?" }];
+ const openBriefing = (messageList: AttemptView["messages"]) => {
+  mocks.phase.mockReset();
+  mocks.phase.mockResolvedValue({ ok: true, journey: { ...journey, phase: "briefing", version: journey.version + 1 } });
+  render(<SimulationWorkspace companyContext={companyContext} initialJourney={journey} initialAttempt={buildAttempt({ messages: messageList })} canTestAllLevels />);
+  fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: A Oportunidade" }));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Briefing" }), { button: 0, ctrlKey: false });
+ };
+ it("asks before another stage ends it, and keeps it when the player gives up", async () => {
+  openBriefing(messages);
+  const dialog = await screen.findByRole("alertdialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Continuar a conversa" }));
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  expect(mocks.phase).not.toHaveBeenCalled();
+ });
+ it("changes the stage once the player confirms", async () => {
+  openBriefing(messages);
+  fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Encerrar a conversa" }));
+  await waitFor(() => expect(mocks.phase).toHaveBeenCalledWith(expect.objectContaining({ phase: "briefing" })));
+ });
+ it("changes at once while the seller has not said anything", async () => {
+  openBriefing([messages[0]]);
+  await waitFor(() => expect(mocks.phase).toHaveBeenCalledTimes(1));
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+ });
+});

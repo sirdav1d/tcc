@@ -74,7 +74,10 @@ export function DiagnosisDrawer({ attemptId, onClose, leadName, diagnosis, pendi
           onChange={(event) => changeText(event.target.value)}
         />
         <div className="flex items-center justify-between gap-3 pb-4">
-          <p className="text-xs text-muted-foreground">{text.length} de {WRITTEN_DIAGNOSIS_MAX_CHARACTERS} caracteres</p>
+          <div className="flex min-w-0 flex-col gap-0.5 text-xs text-muted-foreground">
+            <p role="note">{submissionsText(diagnosis.submissionsLeft)}</p>
+            <p>{text.length} de {WRITTEN_DIAGNOSIS_MAX_CHARACTERS} caracteres</p>
+          </div>
           <Button type="submit" disabled={!trimmed || pending}>
             {pending && <LoaderCircle aria-hidden="true" data-icon="inline-start" className="animate-spin motion-reduce:animate-none" />}
             Enviar diagnóstico
@@ -83,6 +86,10 @@ export function DiagnosisDrawer({ attemptId, onClose, leadName, diagnosis, pendi
       </form>
     </section>
   );
+}
+
+function submissionsText(left: number) {
+  return left > 1 ? `Você pode enviar o diagnóstico ${left} vezes.` : "Só resta um envio. Se este diagnóstico não passar, a partida termina.";
 }
 
 // The browser keeps the draft only for this tab; it survives a reload but never reaches another attempt.

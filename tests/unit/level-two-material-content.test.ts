@@ -56,6 +56,27 @@ describe("level two company material", () => {
     expect(levelTwoMaterialSchema.safeParse({ ...companyMaterial, situations: { ...companyMaterial.situations, question: { ...companyMaterial.situations.question, options: { usage: "Como você usa?", confirm: "Certo?", other: "Outra opção." } } } }).success).toBe(false);
   });
 
+  const withOption = (slot: "question" | "diagnosis", id: string, label: string) => levelTwoMaterialSchema.safeParse({ ...companyMaterial, situations: { ...companyMaterial.situations,
+    [slot]: { ...companyMaterial.situations[slot], options: { ...companyMaterial.situations[slot].options, [id]: label } } } }).success;
+  it("rejects a right diagnosis the game itself would refuse: no conclusion, or fewer than two facts of the lead", () => {
+    expect(withOption("diagnosis", "grounded", "Os jogos travam em cenas com muita coisa e ele já tentou baixar a qualidade.")).toBe(false);
+    expect(withOption("diagnosis", "grounded", "Ele precisa de mais desempenho gráfico, porque os jogos travam.")).toBe(false);
+  });
+  it("rejects a diagnosis option that does not say what the lead needs, because its form alone would give the answer", () => {
+    expect(withOption("diagnosis", "grounded", "Desempenho gráfico: os jogos travam em cenas pesadas e ele já tentou baixar a qualidade.")).toBe(false);
+    expect(withOption("diagnosis", "invented", "O computador dele esquenta muito nos jogos.")).toBe(false);
+  });
+  it("rejects a wrong diagnosis that gives itself away by saying the lead never told it", () => {
+    expect(withOption("diagnosis", "invented", "Ele precisa de mais desempenho gráfico, apesar de nunca ter mencionado o orçamento.")).toBe(false);
+    expect(withOption("diagnosis", "invented", "Ele precisa de mais desempenho gráfico, embora não tenha dito o motivo.")).toBe(false);
+    expect(withOption("diagnosis", "invented", "Ele precisa de mais desempenho gráfico porque o processador esquenta, mesmo sem evidência.")).toBe(false);
+    expect(withOption("diagnosis", "invented", "Ele precisa de um computador que rode sem falhas porque a equipe cresceu.")).toBe(true);
+  });
+  it("rejects a question situation with an option that is not a question or a right answer that is not open", () => {
+    expect(withOption("question", "confirm", "Entendido, vou verificar as opções.")).toBe(false);
+    expect(withOption("question", "usage", "Com que frequência você joga?")).toBe(false);
+    expect(withOption("question", "usage", "Você joga todo dia?")).toBe(false);
+  });
   it("rejects dashes and text longer than the card can hold", () => {
     expect(levelTwoMaterialSchema.safeParse({ ...companyMaterial, example: { ...companyMaterial.example, rushedOffer: "Posso te mandar — agora?" } }).success).toBe(false);
     expect(levelTwoMaterialSchema.safeParse({ ...companyMaterial, example: { ...companyMaterial.example, opening: "a".repeat(201) } }).success).toBe(false);

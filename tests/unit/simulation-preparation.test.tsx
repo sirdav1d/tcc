@@ -205,7 +205,7 @@ it("shows the level two progress toward the challenge after one win", () => {
   expect(progress.getAttribute("aria-valuetext")).toContain(`1 de ${SIMULATION_WINS_TO_UNLOCK[2]}`);
 });
 
-it("tells the level two player, before the challenge, that the suggestions are over", () => {
+it("tells the level two player, before the challenge, that the suggestions are over and the diagnosis is sent only once", () => {
   const notices = (levelId: 1 | 2) => {
     const journey = buildJourney({ currentLevel: levelId, phase: "boss", bossFightsUnlocked: { ...buildJourney().bossFightsUnlocked, [levelId]: true } });
     const { unmount } = render(<SimulationPreparation journey={journey} {...callbacks()} />);
@@ -213,5 +213,5 @@ it("tells the level two player, before the challenge, that the suggestions are o
     unmount();
     return count;
   };
-  expect(notices(2)).toBe(notices(1) + 1);
+  expect(notices(2)).toBe(notices(1) + 2);
 });

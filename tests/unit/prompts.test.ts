@@ -22,9 +22,9 @@ describe("live AI model selection", () => {
     stubOpenRouterFallback();
     expect(getLiveAiModels().map(({ name }) => name)).toEqual([
       "nvidia/nemotron-3-ultra-550b-a55b",
-      "nvidia/qwen/qwen4-35b-a3b",
       "groq/openai/gpt-oss-20b",
       "groq/openai/gpt-oss-120b",
+      "nvidia/qwen/qwen4-35b-a3b",
       "openrouter/openai/gpt-oss-20b:free",
       ...freeReserves,
     ]);
@@ -95,9 +95,9 @@ describe("live AI model selection", () => {
 
     expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
       DEFAULT_NVIDIA_MODEL,
-      "nvidia/qwen/qwen4-35b-a3b",
       "groq/openai/gpt-oss-20b",
       "groq/openai/gpt-oss-120b",
+      "nvidia/qwen/qwen4-35b-a3b",
       ...freeReserves,
     ]);
   });

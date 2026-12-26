@@ -34,7 +34,7 @@ export async function prepareSimulationTurn(turn: { actor: CurrentActor; input: 
   const startedAt = dependencies.now();
   const journey=await dependencies.readJourneyV2(turn.actor);
   if(journey.currentLevel===0 || (journey.phase!=="simulation" && journey.phase!=="boss")) throw new SimulationStateConflict(null,journey.version);
-  const reservation = await dependencies.reserveSimulationTurn(turn.actor, turn.input, dependencies.getPrimaryAiModelName());
+  const reservation = await dependencies.reserveSimulationTurn(turn.actor, turn.input, dependencies.getPrimaryAiModelName(turn.input.kind));
   if (reservation.kind === "replay") return { ...reservation, startedAt };
   return { kind: "ready", ...turn, reservation, startedAt };
 }
@@ -196,7 +196,7 @@ function buildTurnTelemetry(prepared: Extract<Prepared, { kind: "ready" }>, eval
       ttfbMs: evaluation.ttfbMs ?? null, crmVersion: prepared.reservation.crmVersion,
       // Level two: the conversation's moment and questions, so the study can read when each stage was complete and when the diagnosis opened.
       ...(step ? { diagnosis: { moment: step.progress.moment, questions: step.progress.questions, completedStages: step.completedStages,
-        submissions: step.progress.submissions.length, notice: step.progress.notice !== null } } : {}),
+        submissions: step.progress.submissions.length, notice: outcome === "active" && step.progress.notice !== null } } : {}),
       messageCount: prepared.reservation.ordinal, activeElapsedMs: prepared.reservation.attempt.activeElapsedMs,
       // telemetry_xapi is readable by tenant members, so the lead's DiSC is stamped only once the attempt has ended.
       ...(outcome === "active" ? {} : { personaDisc }) } });

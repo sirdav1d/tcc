@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acceptedClues, caseIsPlayable, completedStages, conversationMoment } from "@/helpers/game/lead-case";
+import { acceptedClues, caseIsPlayable, completedStages, conversationMoment, withoutRepetition } from "@/helpers/game/lead-case";
 import { caseOpening as opening, leadCase } from "./support/lead-case";
 
 describe("caso do lead", () => {
@@ -27,6 +27,43 @@ describe("caso do lead", () => {
   it("com pedido certo, a abertura pode dizer do que o lead precisa", () => {
     const fits = { ...leadCase, requestFits: true, need: leadCase.request };
     expect(caseIsPlayable(fits, `Oi! ${leadCase.request}`, [])).toBe(true);
+  });
+  it("recusa a necessidade com ficha técnica, que o vendedor não tem como descobrir", () => {
+    expect(caseIsPlayable({ ...leadCase, need: "um computador com processador i9 e 32 GB de memória" }, opening, [])).toBe(false);
+  });
+  it("recusa a necessidade ou o motivo escritos sem acento", () => {
+    expect(caseIsPlayable({ ...leadCase, need: "uma estacao de trabalho" }, opening, [])).toBe(false);
+    expect(caseIsPlayable({ ...leadCase, reason: "As operacoes pesadas exigem mais vídeo." }, opening, [])).toBe(false);
+  });
+  it("com pedido errado, recusa a necessidade que é o mesmo produto do pedido", () => {
+    const sameProduct = { ...leadCase, request: "comprar um computador potente", need: "um computador de alto desempenho" };
+    expect(caseIsPlayable(sameProduct, "Oi! Quero um computador potente.", [])).toBe(false);
+    expect(caseIsPlayable({ ...sameProduct, requestFits: true }, "Oi! Quero um computador potente.", [])).toBe(true);
+    expect(caseIsPlayable({ ...sameProduct, request: "comprar um monitor maior" }, "Oi! Quero um monitor maior.", [])).toBe(true);
+  });
+  it("com pedido errado, recusa o pedido que é o próprio produto da empresa: ele estaria certo", () => {
+    const generic = { ...leadCase, request: "um computador novo", need: "uma estação de trabalho para edição" };
+    expect(caseIsPlayable(generic, "Oi! Quero um computador novo.", [], "Computadores")).toBe(false);
+    expect(caseIsPlayable({ ...generic, requestFits: true }, "Oi! Quero um computador novo.", [], "Computadores")).toBe(true);
+    expect(caseIsPlayable({ ...generic, request: "um monitor novo" }, "Oi! Quero um monitor novo.", [], "Computadores")).toBe(true);
+  });
+  it("com pedido errado, recusa a necessidade que inclui o pedido: ele ajudaria", () => {
+    expect(caseIsPlayable({ ...leadCase, need: "um computador com mais memória" }, opening, [])).toBe(false);
+  });
+  it("com pedido errado, recusa a abertura que pede outra coisa", () => {
+    const monitor = { ...leadCase, request: "monitor maior", need: "um computador com vídeo dedicado" };
+    expect(caseIsPlayable(monitor, "Oi, quero montar uma máquina nova.", [])).toBe(false);
+    expect(caseIsPlayable(monitor, "Oi, quero um monitor maior.", [])).toBe(true);
+  });
+  it("reconhece o mesmo produto quando ele é uma sigla", () => {
+    expect(caseIsPlayable({ ...leadCase, request: "um SSD externo", need: "um SSD interno rápido" }, "Oi, quero um SSD externo.", [])).toBe(false);
+    expect(caseIsPlayable({ ...leadCase, request: "um SSD externo", need: "um PC com vídeo dedicado" }, "Oi, quero um SSD externo.", [])).toBe(true);
+  });
+  it("tira da fala a frase que repete o que a mesma mensagem já disse", () => {
+    const said = "Uso um notebook com tela de 14 polegadas e placa de vídeo integrada.";
+    expect(withoutRepetition(`${said} Tenho um notebook com tela de 14 polegadas e placa de vídeo integrada.`)).toBe(said);
+    const different = "Uso um notebook antigo. Ele trava quando abro o jogo com os amigos.";
+    expect(withoutRepetition(different)).toBe(different);
   });
   it("só aceita a pista cujo trecho está na fala", () => {
     const reply = "Comprei em 2019, já veio com 16 GB.";

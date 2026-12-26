@@ -38,25 +38,35 @@ export function submissionLimit(phase: ArenaPhase): number {
   return DIAGNOSIS_SUBMISSIONS[phase === "boss" ? "boss" : "simulation"];
 }
 
+const inventedQuote = (review: DiagnosisReview) => (review.invented ?? "").replace(/[.!?;,\s]+$/, "");
+
 // The notice never reveals the need: it names a stage the lead talked about, or the sentence the seller invented.
 export function diagnosisNotice(review: DiagnosisReview, leadName: string): string {
   const name = leadName.trim().split(/\s+/)[0];
-  if (review.problem === "invented") return `${name} não disse isto: “${review.invented ?? ""}”. Tire esse trecho do diagnóstico.`;
+  if (review.problem === "invented") return `${name} não disse isto: “${inventedQuote(review)}”. Tire esse trecho do diagnóstico.`;
   if (review.problem === "support") return `Você entendeu do que ${name} precisa. Agora cite pelo menos duas coisas que ${name} contou.`;
   const stage = DIAGNOSIS_STAGES.find((item) => item.id === review.missedStage);
   const first = `Ainda não é disso que ${name} precisa.`;
   return stage ? `${first} Releia o que ${name} contou sobre: ${stage.label.toLowerCase()}.` : first;
 }
 
+// The attempt is over, so the text explains the rule that was missing instead of asking for another submission.
+function lossReason(review: DiagnosisReview, leadName: string): string {
+  const name = leadName.trim().split(/\s+/)[0];
+  if (review.problem === "invented") return `O diagnóstico foi recusado porque ${name} não disse isto: “${inventedQuote(review)}”.`;
+  if (review.problem === "support") return `Você entendeu do que ${name} precisava, mas faltou citar pelo menos duas coisas que ${name} contou.`;
+  return `O diagnóstico foi recusado porque não era disso que ${name} precisava.`;
+}
+
 export type VerdictStep = { progress: DiagnosisProgress; approved: boolean; lost: boolean };
 
-// The submission is spent whatever the verdict; a rejected one leaves a notice only while another submission is left.
+// The submission is spent whatever the verdict; a rejected one leaves a notice for the next try or, on the last one, for the result.
 export function recordSubmission(progress: DiagnosisProgress, input: { text: string; review: DiagnosisReview; comment: string; phase: ArenaPhase; leadName: string }): VerdictStep {
   const submissions = [...progress.submissions, { text: input.text, review: input.review, comment: input.comment }];
   if (input.review.approved) return { progress: { ...progress, submissions, notice: null }, approved: true, lost: false };
   const left = submissionLimit(input.phase) - submissions.length;
   return {
-    progress: { ...progress, submissions, notice: left > 0 ? diagnosisNotice(input.review, input.leadName) : null },
+    progress: { ...progress, submissions, notice: (left > 0 ? diagnosisNotice : lossReason)(input.review, input.leadName) },
     approved: false,
     lost: left <= 0,
   };

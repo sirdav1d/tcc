@@ -1,12 +1,17 @@
 export const DEFAULT_NVIDIA_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b";
 export const NVIDIA_API_BASE_URL = "https://integrate.api.nvidia.com/v1";
 export const DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b";
-// Tried after the configured model, with the same key: each model has its own quota and its own capacity.
+// Tried after the configured model and after Groq: each model has its own quota and its own capacity.
 export const NVIDIA_FALLBACK_MODELS = ["qwen/qwen4-35b-a3b"];
 export const GROQ_FALLBACK_MODELS = ["openai/gpt-oss-120b"];
+// Measured on 2026-12-26 with the same written diagnoses: Nemotron 21 of 22 right, gpt-oss-120b 19 of 25, gpt-oss-20b 7 of 16.
+export const STRONGEST_JUDGE_MODEL = "nemotron-3.5-super-vl";
+export const WEAKEST_JUDGE_MODEL = "gpt-oss-20b";
 // How long a refused model stays at the end of the line when the provider does not say it.
 export const AI_MODEL_PAUSE_MS = 60_000;
 export const AI_MODEL_RESPONSE_TIMEOUT_MS = 20_000;
+// The main model has all the others behind it, so a hung one is given up earlier.
+export const AI_MAIN_MODEL_TIMEOUT_MS = 12_000;
 // The question ideas hold the seller's next message, so they give up early.
 export const AI_IDEAS_TIMEOUT_MS = 5_000;
 // At zero the same ideas came back turn after turn; at 0.7 some of them left the subject.

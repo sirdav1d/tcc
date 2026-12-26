@@ -23,6 +23,20 @@ describe("aprovação do diagnóstico", () => {
   it("aceita duas informações da mesma fala", () => {
     expect(review({ ...good, supports: [support("Comprei em 2019"), support("já veio com 16 GB")] }).approved).toBe(true);
   });
+  it("conta cada frase do lead quando a IA junta duas em um apoio só", () => {
+    const review = (diagnosis: string) => reviewDiagnosis({ judgement: { ...good, supports: [{ diagnosisQuote: diagnosis, leadQuote: "Comprei em 2019. Engasga só nos lançamentos." }] },
+      diagnosis: `${diagnosis} Precisa de placa de vídeo.`, need: leadCase.need, opening: caseOpening, leadReplies: ["Comprei em 2019. Engasga só nos lançamentos."], clues: leadCase.clues, told: [] });
+    expect(review("Ela comprou em 2019 e engasga nos lançamentos.").supports).toHaveLength(2);
+    expect(review("Ela comprou em 2019.").problem).toBe("support");
+  });
+  it("conta um fato só quando a IA liga a mesma frase do diagnóstico a duas falas parecidas", () => {
+    const written = "Ela precisa de um computador mais potente, porque o Photoshop trava com arquivo grande.";
+    const said = ["Uso o Adobe Photoshop diariamente para arquivos de 2 GB.", "Travamento ao abrir arquivos maiores que 500 MB no Photoshop."];
+    const judged = (diagnosis: string) => reviewDiagnosis({ judgement: { ...good, supports: said.map((leadQuote) => ({ diagnosisQuote: diagnosis, leadQuote })) },
+      diagnosis, need: "estação de trabalho com alta performance", opening: caseOpening, leadReplies: said, clues: leadCase.clues, told: [] });
+    expect(judged(written)).toMatchObject({ problem: "support", supports: [{ leadQuote: said[1] }] });
+    expect(judged(`${written} Ela usa o Photoshop diariamente.`).approved).toBe(true);
+  });
   it("conta uma vez só o mesmo fato repetido", () => {
     expect(review({ ...good, supports: [support("Comprei em 2019"), support("em 2019")] }).problem).toBe("support");
   });
@@ -39,6 +53,10 @@ describe("aprovação do diagnóstico", () => {
   it("ignora acusação sem base: trecho fora do diagnóstico ou dito pelo lead, inclusive na abertura", () => {
     expect(review({ ...good, invented: ["mora em Recife", "Comprei em 2019"] }).approved).toBe(true);
     expect(review({ ...good, invented: ["mais memória"] }, `${text} Ela quer mais memória.`).approved).toBe(true);
+  });
+  it("não acusa de inventada a própria conclusão do vendedor", () => {
+    expect(review({ ...good, invented: ["Precisa de placa de vídeo"] }).approved).toBe(true);
+    expect(review({ ...good, invented: ["Precisa de placa de vídeo", "tem três filhos"] }, `${text} Ela tem três filhos.`).invented).toBe("tem três filhos");
   });
   it("não acusa de inventado o que o lead disse com outra pessoa do verbo", () => {
     expect(review({ ...good, invented: ["Ela comprou em 2019"] }).approved).toBe(true);

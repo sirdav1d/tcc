@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { levelZeroCommercialContextSchema } from "@/lib/validation/level-zero-examples";
+import { diagnosisOptionsHold, questionOptionsHold } from "@/helpers/game/level-two-material";
 import { LEVEL_TWO_MATERIAL_MAX_CHARACTERS, LEVEL_TWO_OPTION_IDS } from "@/constants/level-two-material";
 
 const plainText = z.string().trim().regex(/^[^—–\r\n]*$/);
@@ -24,7 +25,8 @@ export const levelTwoMaterialSchema = z.strictObject({
   }),
   situations: z.strictObject({
     request: situationSchema("request"),
-    question: situationSchema("question"),
-    diagnosis: situationSchema("diagnosis"),
+    // Stored material goes through here too, so one that breaks these rules is written again on the next visit.
+    question: situationSchema("question").refine(({ options }) => questionOptionsHold(options)),
+    diagnosis: situationSchema("diagnosis").refine(diagnosisOptionsHold),
   }),
 });
