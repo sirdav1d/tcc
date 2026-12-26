@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SimulationWorkspace } from "@/components/simulation/simulation-workspace";
 import { ANALYTICS_GAP_LABELS } from "@/constants/analytics";
 import { LEVELS } from "@/constants/levels";
-import { LEVEL_TWO_INTRODUCTION_QUESTION, LEVEL_TWO_STEPS, PEDAGOGY_RUBRICS } from "@/constants/pedagogy";
-import { buildPendingDiagnosis } from "@/helpers/game/level-two-progress";
+import { LEVEL_ONE_DECISION_PROMPTS, LEVEL_TWO_INTRODUCTION_QUESTION, PEDAGOGY_RUBRICS } from "@/constants/pedagogy";
+import { questionsLeftText } from "@/helpers/game/level-two-progress";
+import { buildAttemptDiagnosis } from "./support/diagnosis-view";
 import { buildAttempt, buildTurnResult } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
 import type { AttemptView } from "@/types/simulation";
@@ -110,7 +111,7 @@ it("preserves persisted session across final and sends only v2 authority-free re
  send("segunda");await waitFor(()=>expect(fetch).toHaveBeenCalledTimes(2));
  const [first,second]=fetch.mock.calls.map(([,init])=>JSON.parse(init.body));
  expect(first.sessionId).toBe(attempt.id);expect(second.sessionId).toBe(attempt.id);expect(second.expectedStateVersion).toBe(1);expect(second.requestId).not.toBe(first.requestId);
- expect(Object.keys(first).sort()).toEqual(["expectedStateVersion","message","requestId","sessionId"]);
+ expect(Object.keys(first).sort()).toEqual(["expectedStateVersion","kind","message","requestId","sessionId"]);
 });
 it("saves blur before chat and while generation is pending without discarding edits",async()=>{
  let complete!:(response:Response)=>void;const fetch=vi.fn().mockImplementation(()=>new Promise<Response>(resolve=>{complete=resolve;}));vi.stubGlobal("fetch",fetch);renderWorkspace();
@@ -216,6 +217,62 @@ describe("one-click introduction", () => {
 
   const levelTwoJourney = buildJourney({ currentLevel: 2, phase: "simulation" });
   const levelTwoAttempt = (messages = [opening] as AttemptView["messages"], stateVersion = 1) => buildAttempt({ levelId: 2, stateVersion, messages, lead: { name: "Renata Lima", role: null, disc: null } });
+  describe("level one decision", () => {
+    const answered = [{ id: "segment", label: "Segmento", state: "verified-blocking" as const }];
+    const talking = levelOneAttempt([opening, { id: "u", role: "user", content: "Oi!" }, { id: "a", role: "assistant", content: "Pode sim!" }, { id: "u2", role: "user", content: "É para empresa?" }]);
+    it("swaps the field for the two decisions and keeps the focus off the buttons", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockImplementation(async (_url, init) => new Response(`event: final\ndata: ${JSON.stringify(buildTurnResult(JSON.parse(init.body).requestId,
+        { ...talking, stateVersion: 2, checklist: answered }))}\n\n`)));
+      open(talking);
+      fireEvent.change(screen.getByLabelText("Mensagem ao lead"), { target: { value: "Qual é o seu orçamento?" } });
+      fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+      const group = await screen.findByRole("group", { name: LEVEL_ONE_DECISION_PROMPTS.answered });
+      expect(screen.queryByLabelText("Mensagem ao lead")).toBeNull();
+      expect(within(group).getAllByRole("button")).toHaveLength(2);
+      expect(document.activeElement).toBe(group);
+    });
+    it("sends one decision even on a double click, with the message the chat shows", async () => {
+      const fetch = vi.fn().mockImplementation(() => new Promise(() => undefined)); vi.stubGlobal("fetch", fetch);
+      open({ ...talking, checklist: answered });
+      expect(screen.queryByText(questionsLeftText(9))).toBeNull();
+      const button = screen.getByRole("button", { name: "Desqualificar lead" });
+      fireEvent.click(button); fireEvent.click(button);
+      await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+      const body = JSON.parse(fetch.mock.calls[0][1].body);
+      expect(body.kind).toBe("disqualify");
+      expect(within(screen.getByRole("log", { name: "Conversa com o lead" })).getByText(body.message)).toBeTruthy();
+    });
+    it.each(["simulation", "boss"] as const)("shows the questions left and hides the verdict during the %s", (phase) => {
+      open({ ...talking, phase, checklist: [...answered, { id: "size", label: "Porte mínimo", state: "pending" }] });
+      expect(screen.getAllByText(questionsLeftText(9)).length).toBeGreaterThan(0);
+      expect(screen.queryByText("Não atende")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Desqualificar lead" })).toBeNull();
+    });
+    it("leaves the last messages on screen before the result, until the player asks for it", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockImplementation(async (_url, init) => {
+        const request = JSON.parse(init.body);
+        const result = buildTurnResult(request.requestId, { ...talking, phase: "boss", stateVersion: 2, status: "completed", checklist: answered,
+          messages: [...talking.messages, { id: "d", role: "user", content: request.message }, { id: "f", role: "assistant", content: "Até mais!" }] });
+        result.journey = buildJourney({ currentLevel: 2, phase: "briefing", completedLevels: [0, 1], version: 2 });
+        return new Response(`event: final\ndata: ${JSON.stringify(result)}\n\n`);
+      }));
+      render(<SimulationWorkspace companyContext={companyContext} initialJourney={{ ...levelOneJourney, phase: "boss" }} initialAttempt={{ ...talking, phase: "boss", checklist: answered }} />);
+      fireEvent.click(screen.getByRole("button", { name: "Desqualificar lead" }));
+      expect(await screen.findByText("Até mais!")).toBeTruthy();
+      const showResult = await screen.findByRole("button", { name: "Ver resultado da tentativa" });
+      expect(screen.queryByRole("button", { name: "Ver conversa" })).toBeNull();
+      expect(screen.queryByText("Não atende")).toBeNull();
+      expect(document.querySelector("canvas[aria-hidden]")).toBeNull();
+      fireEvent.click(showResult);
+      expect(screen.getByRole("button", { name: "Ver conversa" })).toBeTruthy();
+      expect(document.querySelector("canvas[aria-hidden]")).not.toBeNull();
+    });
+    it("explains that the questions ran out when a criterion was left open", () => {
+      const asked = Array.from({ length: 9 }, (_, index) => ({ id: `q${index}`, role: "user" as const, content: "?" }));
+      open({ ...talking, messages: [...talking.messages, ...asked], checklist: [...answered, { id: "size", label: "Porte mínimo", state: "pending" }] });
+      expect(screen.getByRole("group", { name: LEVEL_ONE_DECISION_PROMPTS.outOfQuestions })).toBeTruthy();
+    });
+  });
   it("does not carry an unsent message to the conversation with the next lead", async () => {
     const talking = levelOneAttempt([opening, { id: "u", role: "user", content: "Oi!" }]);
     const { rerender } = open(talking);
@@ -294,19 +351,38 @@ describe("one-click introduction", () => {
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     expect(JSON.parse(fetch.mock.calls[0][1].body).message).toContain(LEVEL_TWO_INTRODUCTION_QUESTION);
   });
-  it.each([["simulation", true], ["boss", false]] as const)("brings the level two suggestion next to the field in the %s: %s", (phase, suggests) => {
+  it.each([["simulation", true], ["boss", false]] as const)("offers an idea in the %s only when the server sent one", (phase, suggests) => {
     vi.stubGlobal("fetch", stalledReply());
-    const talking = { ...levelTwoAttempt([opening, { id: "u", role: "user", content: "Oi!" }, { id: "a", role: "assistant", content: "Pode sim!" }]), phase, checklist: buildPendingDiagnosis() };
+    const diagnosis = buildAttemptDiagnosis({ hints: [{ topic: "frequência de uso", question: "Usa todo dia?" }] });
+    const talking = { ...levelTwoAttempt([opening, { id: "u", role: "user", content: "Oi!" }, { id: "a", role: "assistant", content: "Pode sim!" }]), phase, diagnosis };
     render(<SimulationWorkspace companyContext={companyContext} initialJourney={{ ...levelTwoJourney, phase }} initialAttempt={talking} />);
-    const nearField = within(screen.getByLabelText("Conversa simulada")).queryByText(LEVEL_TWO_STEPS[0].instruction);
-    expect(Boolean(nearField)).toBe(suggests);
+    expect(Boolean(screen.queryByText("Usa todo dia?"))).toBe(suggests);
   });
-  it("lists the four diagnosis items before the lead opens", () => {
+  it("writes the diagnosis in a drawer below the conversation, which stays readable", async () => {
+    const stages = [{ id: "today" as const, done: true }, { id: "obstacle" as const, done: true }, { id: "goal" as const, done: true }];
+    const talk = [opening, { id: "u", role: "user" as const, content: "Oi!" }, { id: "a", role: "assistant" as const, content: "Pode sim!" }];
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async (_url, init) => new Response(`event: final\ndata: ${JSON.stringify(buildTurnResult(JSON.parse(init.body).requestId,
+      { ...levelTwoAttempt([...talk, { id: "r", role: "assistant", content: "O que você me indica?" }], 2), diagnosis: buildAttemptDiagnosis({ stages, moment: "ready" }) }))}\n\n`)));
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={levelTwoJourney} initialAttempt={{ ...levelTwoAttempt(talk), diagnosis: buildAttemptDiagnosis() }} />);
+    expect(screen.queryByRole("button", { name: "Escrever diagnóstico" })).toBeNull();
+    fireEvent.change(screen.getByLabelText("Mensagem ao lead"), { target: { value: "O que você espera resolver?" } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+    const field = await screen.findByLabelText("Seu diagnóstico");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.queryByLabelText("Mensagem ao lead")).toBeNull();
+    expect(within(screen.getByRole("log", { name: "Conversa com o lead" })).getByText("O que você me indica?")).toBeTruthy();
+    fireEvent.change(field, { target: { value: "Ela precisa de memória." } });
+    fireEvent.click(screen.getByRole("button", { name: "Fechar o diagnóstico" }));
+    expect(screen.getByLabelText("Mensagem ao lead")).toHaveProperty("disabled", false);
+    fireEvent.click(screen.getByRole("button", { name: "Escrever diagnóstico" }));
+    expect(screen.getByLabelText("Seu diagnóstico")).toHaveProperty("value", "Ela precisa de memória.");
+  });
+  it("lists the three diagnosis stages before the lead opens", () => {
     vi.stubGlobal("fetch", stalledReply());
     render(<SimulationWorkspace companyContext={companyContext} initialJourney={levelTwoJourney} initialAttempt={levelTwoAttempt([], 0)} />);
-    const items = within(screen.getByRole("list", { name: "O que descobrir" })).getAllByRole("listitem");
-    expect(items).toHaveLength(LEVEL_TWO_STEPS.length);
-    LEVEL_TWO_STEPS.forEach((step, index) => expect(items[index].textContent).toContain(step.label));
+    const items = within(screen.getByRole("list", { name: "Etapas do diagnóstico" })).getAllByRole("listitem");
+    expect(items).toHaveLength(3);
+    expect(items.every((item) => item.getAttribute("data-done") === "false")).toBe(true);
   });
 });
 

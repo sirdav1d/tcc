@@ -1,7 +1,7 @@
 import "./support/ai-quota-mocks";
 import { describe, expect, it } from "vitest";
 import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
-import { buildLevelOneProgress } from "@/helpers/game/level-one-progress";
+import { decisionMessage } from "@/helpers/game/level-one-decision";
 import { createInitialJourney } from "@/helpers/game/pedagogy";
 import { createPedagogyScenario } from "@/helpers/game/scenarios";
 import { buildSimulationPersonaContext, buildLeadIdentity } from "@/helpers/game/personas";
@@ -17,10 +17,13 @@ const CASES = [
   { message: "Conseguimos te atender! Posso te apresentar a um especialista?", expected: { decision: "advance" } },
   { message: "Perfeito! Seu perfil é o que atendemos. Vou te apresentar a um especialista para montar a proposta, pode ser?", expected: { decision: "advance" } },
   { message: "Conseguimos sim! Você está comprando para você ou para uma empresa? É para usar ou para revender?", expected: { decision: "none" } },
-  // An example the game itself does not accept must not reach the panel.
-  ...criteria.redFlags.map((label, index) => ({ message: buildLevelOneProgress([{ id: `red-flag:${index}`, label, state: "verified-blocking" }], null).decisionExamples!.disqualify,
+  // The AI must read the game's own refusals the way the lead does.
+  ...criteria.redFlags.map((label, index) => ({ message: decisionMessage("disqualify", { checklist: [{ id: `red-flag:${index}`, label, state: "verified-blocking" }], icpCriteria: criteria }),
     expected: { decision: "disqualify", reason: `redFlag:${index}` } })),
   { message: "Antes de te passar para o especialista: quanto você pretende investir no computador?", expected: { decision: "none" } },
+  // A misread question shows the seller a notice about a decision that was never made.
+  ...["Quantas pessoas vão usar os computadores?", "Hoje não temos esse modelo em estoque. Outro modelo serve para você?", "Qual é o prazo máximo para você receber?",
+    "Entendi. E quanto você pretende investir por máquina?", "Nosso prazo normal é de cinco dias. Isso te atende?"].map((message) => ({ message, expected: { decision: "none" } })),
 ];
 
 const BOTH = ["customer-segment", "red-flag:2"];

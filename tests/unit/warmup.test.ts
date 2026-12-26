@@ -4,7 +4,7 @@ import { WARMUPS } from "@/constants/warmups";
 
 const answers:Record<string,string>[] = [
   { "n1-fit": "investigate", "n1-flag": "exclude", "n1-decision": "disqualify" },
-  { "n2-symptom": "symptom", "n2-cause": "investigate", "n2-summary": "confirm" },
+  { "n2-request": "investigate", "n2-question": "usage", "n2-diagnosis": "grounded" },
   { "n3-type": "cause", "n3-welcome": "acknowledge", "n3-isolate": "isolate" },
   { "n4-priority": "uncertain", "n4-authority": "validate", "n4-bant": "all" },
   { "n5-signal": "specific", "n5-handoff": "complete", "n5-urgency": "legitimate" },

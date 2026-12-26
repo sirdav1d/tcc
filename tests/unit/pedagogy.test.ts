@@ -1,7 +1,6 @@
 import "./support/ai-quota-mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildLevelCase, levelCrm, levelScripts, scriptDiagnosis } from "./support/pedagogy-cases";
-import { confirmedSummary, diagnosisCase, knownDiagnosisEvidence, levelTwoIntents } from "./support/diagnosis";
 import { buildSimulationEvaluation } from "./support/simulation";
 import { evaluateLevelEvidence } from "@/helpers/game/evidence";
 import type { UserJourney } from "@/types/domain";
@@ -15,7 +14,7 @@ import {
   resolveSimulationJourneyState,
 } from "@/helpers/game/pedagogy";
 import { LEVEL_ZERO_MATCHES } from "@/constants/level-zero";
-import { LEVEL_COMPLETION_FEEDBACK, PEDAGOGY_RUBRICS, PEDAGOGY_VIOLATION_FEEDBACK, SUMMARY_PART_LABELS } from "@/constants/pedagogy";
+import { PEDAGOGY_RUBRICS, PEDAGOGY_VIOLATION_FEEDBACK } from "@/constants/pedagogy";
 import { scoreLevelZeroMatches } from "@/helpers/game/level-zero";
 import { getCrmCompletenessPenalty } from "@/helpers/game/crm";
 import type { GameLevelId, SimulationInput } from "@/types/domain";
@@ -105,10 +104,10 @@ describe("pedagogical engine", () => {
   });
 
   it("keeps an ambiguous opening pending without inventing a commercial violation", () => {
-    const evaluation = evaluateSdrInput({ ...buildLevelCase(2, "simulation"), message: "oi" });
+    const evaluation = evaluateSdrInput({ ...buildLevelCase(3, "simulation"), message: "oi" });
     expect(evaluation.failureCodes).not.toContainEqual(expect.stringMatching(/^violated:/));
     expect(evaluation.levelCompleted).toBe(false);
-    expect(evaluation.failureCodes).toContain("missing:n2.cause-investigated");
+    expect(evaluation.failureCodes).toContain("missing:n3.acknowledged");
     expect(evaluation.telemetryVerbs).not.toContain("won-simulation");
   });
 
@@ -136,51 +135,9 @@ describe("pedagogical engine", () => {
     if (levelId !== 1) expect(evaluation.feedback).toBe(PEDAGOGY_VIOLATION_FEEDBACK[code]);
   });
 
-  it.each([
-    { code: "early-offer", intents: levelTwoIntents({ offersSolution: true }), previousEvidence: [] },
-    { code: "early-summary", intents: levelTwoIntents({ summary: confirmedSummary }), previousEvidence: [] },
-  ])("gives Level 2 immediate feedback for the $code notice", ({ code, intents, previousEvidence }) => {
-    const base = buildLevelCase(2, "simulation");
-    const evaluation = evaluateSdrInput({ ...base, scenario: { ...base.scenario!, diagnosis: diagnosisCase }, previousEvidence,
-      diagnosisIntents: intents, message: "Entendi." });
-
-    expect(evaluation.failureCodes).toContain(`violated:${code}`);
-    expect(evaluation.feedback).not.toBe(PEDAGOGY_RUBRICS[2].guidance);
-  });
-
-  it("o retorno de oferta cedo demais desconta o que o lead contou nesta mesma resposta", () => {
-    const base = buildLevelCase(2, "simulation");
-    const feedback = (disclosedFactIds: string[]) => evaluateSdrInput({ ...base, scenario: { ...base.scenario!, diagnosis: diagnosisCase }, previousEvidence: [],
-      diagnosisIntents: levelTwoIntents({ asked: ["cause"], offersSolution: true }), disclosedFactIds, message: "Qual a causa? Temos a solução." }).feedback;
-    expect(feedback([])).toContain(SUMMARY_PART_LABELS.cause);
-    expect(feedback(["pain-cause"])).not.toContain(SUMMARY_PART_LABELS.cause);
-    expect(feedback(["pain-cause"])).toContain(SUMMARY_PART_LABELS.consequence);
-  });
-
-  it("o retorno do Nível 2 muda conforme a parte do resumo que falta ou está errada", () => {
-    const base = buildLevelCase(2, "simulation");
-    const feedbacks = [{ value: 0 }, { consequence: "absent" as const }, { cause: "differs" as const }, { value: 48 }].map((change) => evaluateSdrInput({ ...base,
-      scenario: { ...base.scenario!, diagnosis: diagnosisCase }, previousEvidence: knownDiagnosisEvidence(),
-      diagnosisIntents: levelTwoIntents({ summary: { ...confirmedSummary, ...change } }), message: "Entendi." }).feedback);
-    expect(new Set(feedbacks).size).toBe(4);
-  });
-
-  it("vitória no Nível 2 devolve o texto de conclusão do nível, e o nível 3 não o recebe", () => {
-    const won = winningEvaluation(buildLevelCase(2, "simulation").journey);
-    expect(won.feedback).toBe(LEVEL_COMPLETION_FEEDBACK[2]);
-    expect(winningEvaluation(buildLevelCase(3, "simulation").journey).feedback).not.toBe(LEVEL_COMPLETION_FEEDBACK[2]);
-  });
-
-  it("aponta no Nível 2 o fato perguntado e ainda não respondido", () => {
-    const base = buildLevelCase(2, "simulation");
-    const input = { ...base, scenario: { ...base.scenario!, diagnosis: diagnosisCase }, message: "Os computadores são antigos. O que isso provoca?",
-      diagnosisIntents: levelTwoIntents({ asked: ["cause", "consequence"] }), disclosedFactIds: ["pain-cause"] };
-    expect(evaluateSdrInput(input).levelTwo?.vagueFactId).toBe("pain-consequence");
-    expect(evaluateSdrInput({ ...input, disclosedFactIds: ["pain-cause", "pain-consequence"] }).levelTwo?.vagueFactId).toBeNull();
-  });
 
   it("wins only when the level criteria are completed", () => {
-    const journey = buildLevelCase(2, "simulation").journey;
+    const journey = buildLevelCase(3, "simulation").journey;
     const won = winningEvaluation(journey);
     const partial = evaluateSdrInput({
       ...buildLevelCase(1, "simulation"),
@@ -341,7 +298,7 @@ describe("pedagogical engine", () => {
 
     expect(evaluation.modelUsed).toBe("deterministic-fallback");
     expect(evaluation.aiFallbackReason).toBe("live-ai-provider-or-schema-error");
-    expect(evaluation.aiFailureModels).toEqual(["groq/openai/gpt-oss-20b"]);
+    expect(evaluation.aiFailureModels).toEqual(["groq/openai/gpt-oss-20b", "groq/openai/gpt-oss-120b"]);
     expect(consoleError).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({
@@ -359,6 +316,8 @@ describe("pedagogical engine", () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubEnv("AI_LIVE_MODE", "true");
     vi.stubEnv("GROQ_API_KEY", "groq-test-key");
+    // The same model as the reserve leaves Groq with a single candidate, so the next one is OpenRouter.
+    vi.stubEnv("GROQ_MODEL", "openai/gpt-oss-120b");
     vi.stubEnv("OPENROUTER_API_KEY", "openrouter-test-key");
     vi.stubEnv("OPENROUTER_MODEL", "openai/gpt-oss-20b:free");
     vi.mocked(streamText)
@@ -391,7 +350,7 @@ describe("pedagogical engine", () => {
     expect(streamText).toHaveBeenCalledTimes(2);
     expect(evaluation).toMatchObject({
       modelUsed: "openrouter/openai/gpt-oss-20b:free",
-      aiFailureModels: ["groq/openai/gpt-oss-20b"],
+      aiFailureModels: ["groq/openai/gpt-oss-120b"],
       promptTokens: 14,
       completionTokens: 6,
       totalTokens: 20,
@@ -400,7 +359,7 @@ describe("pedagogical engine", () => {
     expect(consoleError).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({
-        model: "groq/openai/gpt-oss-20b",
+        model: "groq/openai/gpt-oss-120b",
         errorName: "object",
         messageLength: undefined,
       })
@@ -463,7 +422,7 @@ describe("pedagogical engine", () => {
   });
 
   it("emits level-completion telemetry only after all boss criteria", () => {
-    const evaluation = winningEvaluation(buildLevelCase(2,"boss").journey);
+    const evaluation = winningEvaluation(buildLevelCase(4,"boss").journey);
     expect(evaluation.levelCompleted).toBe(true);
     expect(evaluation.telemetryVerbs).toEqual(["won-boss-fight","completed-level"]);
   });
@@ -476,10 +435,10 @@ describe("pedagogical engine", () => {
   });
 
   it("advances a non-final boss completion without unlocking the next boss", () => {
-    const journey = {...buildLevelCase(2,"boss").journey,completedLevels:[0,1] as GameLevelId[]};
-    const next = applyOutcomeToJourney(journey,2,winningEvaluation(journey));
-    expect(next).toMatchObject({currentLevel:3,phase:"briefing",completedLevels:[0,1,2]});
-    expect(next.bossFightsUnlocked[3]).toBe(false);
+    const journey = {...buildLevelCase(4,"boss").journey,completedLevels:[0,1,2,3] as GameLevelId[]};
+    const next = applyOutcomeToJourney(journey,4,winningEvaluation(journey));
+    expect(next).toMatchObject({currentLevel:5,phase:"briefing",completedLevels:[0,1,2,3,4]});
+    expect(next.bossFightsUnlocked[5]).toBe(false);
   });
 
   it("resets recovery after a terminal simulation loss", () => {
@@ -489,10 +448,10 @@ describe("pedagogical engine", () => {
   });
 
   it("keeps recovery boss locked after the first complete simulation win", () => {
-    const journey = {...buildLevelCase(2,"simulation").journey,recoveryWinsNeeded:2,consecutiveSimulationWins:0};
-    const next = applyOutcomeToJourney(journey,2,winningEvaluation(journey));
+    const journey = {...buildLevelCase(3,"simulation").journey,recoveryWinsNeeded:2,consecutiveSimulationWins:0};
+    const next = applyOutcomeToJourney(journey,3,winningEvaluation(journey));
     expect(next).toMatchObject({recoveryWinsNeeded:1,consecutiveSimulationWins:1});
-    expect(next.bossFightsUnlocked[2]).toBe(false);
+    expect(next.bossFightsUnlocked[3]).toBe(false);
   });
 
   it("uses stored journey as source of truth for live simulation state", () => {
@@ -628,7 +587,7 @@ describe("pedagogical engine", () => {
     expect(applyOutcomeToJourney(journey, 1, simulationWin()).bossFightsUnlocked[1]).toBe(unlocked);
     expect(winningEvaluation(journey).bossUnlocked).toBe(unlocked);
   });
-  it.each([[0, false], [1, true]] as const)("com %i vitórias anteriores, vencer no nível 2 libera o desafio: %s", (consecutiveSimulationWins, unlocked) => {
+  it.each([[2, false], [3, true]] as const)("com %i vitórias anteriores, vencer no nível 2 libera o desafio: %s", (consecutiveSimulationWins, unlocked) => {
     const journey = { ...buildLevelCase(2, "simulation").journey, consecutiveSimulationWins };
     expect(applyOutcomeToJourney(journey, 2, simulationWin()).bossFightsUnlocked[2]).toBe(unlocked);
   });
@@ -695,10 +654,10 @@ describe("pedagogical engine", () => {
   });
 
   it("unlocks a recovering boss on the second complete simulation win", () => {
-    const journey={...buildLevelCase(2,"simulation").journey,recoveryWinsNeeded:1,consecutiveSimulationWins:1};
-    const next=applyOutcomeToJourney(journey,2,winningEvaluation(journey));
+    const journey={...buildLevelCase(3,"simulation").journey,recoveryWinsNeeded:1,consecutiveSimulationWins:1};
+    const next=applyOutcomeToJourney(journey,3,winningEvaluation(journey));
     expect(next).toMatchObject({recoveryWinsNeeded:0,consecutiveSimulationWins:2});
-    expect(next.bossFightsUnlocked[2]).toBe(true);
+    expect(next.bossFightsUnlocked[3]).toBe(true);
   });
 
   it("does not invent arena progress for level zero", () => {

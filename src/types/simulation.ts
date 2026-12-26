@@ -1,6 +1,17 @@
 import type { LeadPersona, CrmState, DiSCProfile, GameLevelId, GamePhase, SimulationEvaluation, UserJourney } from "./domain";
 export type ArenaPhase = Extract<GamePhase, "simulation" | "boss">;
 export type AttemptChecklistItem = { id: string; label: string; state: "pending" | "answered" | "verified-ok" | "verified-blocking"; answer?: string | null };
+// What the browser may know about a Level 2 attempt: nothing of the case until it ends.
+export type AttemptDiagnosis = {
+  moment: import("./pedagogy").ConversationMoment; questions: number;
+  stages: Array<{ id: import("./pedagogy").DiagnosisStage; done: boolean }>;
+  hints: Array<{ topic: string; question: string }>;
+  submissionsLeft: number; notice: string | null; draft: string | null;
+  result: null | {
+    need: string; reason: string; diagnosis: string;
+    supports: import("./pedagogy").DiagnosisSupport[]; missed: string[]; comment: string;
+  };
+};
 export type AttemptView = {
   id: string; levelId: GameLevelId; phase: ArenaPhase;
   status: "active" | "completed" | "game_over" | "abandoned";
@@ -13,6 +24,7 @@ export type AttemptView = {
   observedCriteria: string[];
   checklist: AttemptChecklistItem[];
   decisionNotices?: { incomplete: number; mismatch: number } | null;
+  diagnosis?: AttemptDiagnosis | null;
   diagnosisNotices?: { earlyOffer: number; earlySummary: number; incompleteSummary: number; wrongSummary: number; confrontation?: number } | null;
 };
 export type LevelOneSeller = { name: string; company: string };
@@ -22,7 +34,8 @@ export type SimulationClockSyncResult = {
 };
 export type StartAttemptRequest = { requestId: string; expectedJourneyVersion: number; phase: ArenaPhase };
 export type RestartAttemptRequest = StartAttemptRequest & { sessionId: string; expectedStateVersion: number };
-export type TurnRequest = { sessionId: string; requestId: string; expectedStateVersion: number; message: string };
+export type TurnKind = "message" | "diagnosis" | import("./pedagogy").LevelOneDecision;
+export type TurnRequest = { sessionId: string; requestId: string; expectedStateVersion: number; message: string; kind?: TurnKind };
 export type CrmPatchRequest = { sessionId: string; requestId: string; expectedCrmVersion: number; patch: Partial<CrmState> };
 export type TurnResult = { requestId: string; attempt: AttemptView; journey: UserJourney; evaluation: SimulationEvaluation };
 export type SimulationPersonaContext = {
@@ -44,8 +57,8 @@ export type SimulationPedagogyState = {
   ruleVersion: string; revealedFactIds: string[];
   evidence: import("./pedagogy").AssessmentEvidence[];
   claims: unknown[];
-  // Level 2 summary that was wrong or incomplete: the next message may bring only the part to fix.
-  openSummary?: import("./pedagogy").LevelTwoIntents["summary"];
+  // Level two conversation and diagnosis progress; the case itself stays in `scenario`.
+  diagnosis?: import("./pedagogy").DiagnosisProgress;
 };
 export type SimulationScenarioSnapshot = {
   schemaVersion: number; catalogVersion: number; seed: string; levelId: GameLevelId; phase: ArenaPhase;

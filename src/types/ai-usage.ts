@@ -1,5 +1,5 @@
 export type AiUsagePeriod = { start: string; end: string; renewsAt: string };
-export type AiActivity = "tenant-configuration" | "level-zero-examples" | "simulation";
+export type AiActivity = "tenant-configuration" | "level-zero-examples" | "level-two-material" | "simulation";
 export type AiUsageErrorCode = "ai-limit-reached" | "ai-operation-active" | "ai-usage-pending" | "ai-usage-unavailable";
 export type AiUsageErrorPayload = {
   code: AiUsageErrorCode;

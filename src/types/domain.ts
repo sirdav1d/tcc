@@ -143,8 +143,10 @@ export type SimulationInput = {
   history?: SimulationHistoryMessage[];
   crmState?: Partial<CrmState>;
   intents?: import("./pedagogy").LevelOneIntents;
-  diagnosisIntents?: import("./pedagogy").LevelTwoIntents;
   disclosedFactIds?: string[];
+  // Level two: the case stays on the scenario; the progress and the kind of turn come from the attempt.
+  diagnosis?: import("./pedagogy").DiagnosisProgress;
+  turnKind?: import("./simulation").TurnKind;
 };
 
 export type SimulationEvaluation = {
@@ -174,8 +176,13 @@ export type SimulationEvaluation = {
   intents?: import("./pedagogy").LevelOneIntents;
   disclosedFactIds?: string[];
   disclosures?: Array<{ factId: string; quote: string }>;
-  levelOne?: { vagueFactId: string | null; decisionNotice?: import("./pedagogy").LevelOneDecisionNotice | null };
-  levelTwo?: { vagueFactId: string | null };
+  levelOne?: { vagueFactId: string | null; decisionNotice?: import("./pedagogy").LevelOneDecisionNotice | null;
+    // The decision the seller wrote in the chat before the buttons appeared.
+    earlyDecision?: import("./pedagogy").LevelOneDecision };
+  // `ideas`: questions the seller could ask next, written from the lead's last answer.
+  levelTwo?: { vagueFactId: string | null; ideas?: string[] };
+  // Level two: the lead's closing line, shown as a message after the reply.
+  closingText?: string;
 };
 
 export type TelemetryRecord = {

@@ -9,6 +9,8 @@ import {
 } from "react";
 import { BookOpen, CircleAlert } from "lucide-react";
 import { ChecklistItem } from "@/components/simulation/level-one-checklist";
+import { DiagnosisDrawer } from "@/components/simulation/diagnosis-drawer";
+import { DiagnosisPanel } from "@/components/simulation/diagnosis-panel";
 import { LevelCompleteConfetti } from "@/components/simulation/level-complete-confetti";
 import { SimulationChat } from "@/components/simulation/simulation-chat";
 import { SimulationCrm } from "@/components/simulation/simulation-crm";
@@ -27,8 +29,11 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { LEVELS } from "@/constants/levels";
 import { LEAD_OPENED_LEVELS } from "@/constants/game";
+import { LEVEL_ONE_DECISION_PROMPTS } from "@/constants/pedagogy";
 import { useSimulationController } from "@/hooks/use-simulation-controller";
 import { useSimulationClock } from "@/hooks/use-simulation-clock";
+import { useDiagnosisDrawer } from "@/hooks/use-diagnosis-drawer";
+import { useReadingPause } from "@/hooks/use-reading-pause";
 import { useJourneyTransition } from "@/hooks/use-journey-transition";
 import {
   needsLeadOpening,
@@ -41,25 +46,31 @@ import {
   levelOneSupport,
 } from "@/helpers/game/level-one-progress";
 import {
-  buildLevelTwoProgress,
-  buildPendingDiagnosis,
+  decisionMessage,
+  hideVerdicts,
+  levelOneConversation,
+} from "@/helpers/game/level-one-decision";
+import {
+  emptyDiagnosis,
+  questionsLeft,
+  questionsLeftText,
 } from "@/helpers/game/level-two-progress";
 import { getSimulationOutcome } from "@/helpers/simulation/outcome";
 import type {
-  GameLevelId,
   GamePhase,
   IcpCriteria,
   LevelDefinition,
   UserJourney,
 } from "@/types/domain";
 import { cn } from "@/lib/utils";
-import type { LevelOneSupport } from "@/types/pedagogy";
+import type { LevelOneDecision, LevelOneSupport } from "@/types/pedagogy";
 import type {
   ArchivedCrmDraft,
   WorkspaceAuthorityHandle,
 } from "@/types/simulation-ui";
 import type {
   AttemptChecklistItem,
+  AttemptDiagnosis,
   AttemptView,
   LevelOneSeller,
 } from "@/types/simulation";
@@ -164,12 +175,24 @@ function ActiveArena({
   const level = LEVELS[session.attempt.levelId];
   const outcome = getSimulationOutcome(session.attempt, session.journey);
   const resultKey = `${session.attempt.id}:${session.attempt.stateVersion}`;
-  const showResult = Boolean(outcome) && dismissedResult !== resultKey;
+  const [reading, finishReading] = useReadingPause(session.attempt);
+  const showResult =
+    Boolean(outcome) && !reading && dismissedResult !== resultKey;
   const navigationLocked = isBusy || session.attempt.status !== "active";
-  const support = levelOneSupport(session.attempt, remainingMs);
-  const checklist = needsLeadOpening(session.attempt)
-    ? pendingChecklist(session.attempt.levelId, icpCriteria)
-    : session.attempt.checklist;
+  const conversation = levelOneConversation(session.attempt);
+  const support = conversation.closed
+    ? "ended"
+    : levelOneSupport(session.attempt, remainingMs);
+  const checklist = visibleChecklist(session.attempt, icpCriteria, reading);
+  const levelOneQuestionsLeft =
+    session.attempt.levelId === 1 &&
+    session.attempt.status === "active" &&
+    !conversation.closed
+      ? questionsLeft(conversation)
+      : null;
+  const diagnosis = session.attempt.levelId === 2 ? (session.attempt.diagnosis ?? null) : null;
+  const diagnosisActive = session.attempt.status === "active";
+  const [diagnosisOpen, setDiagnosisOpen] = useDiagnosisDrawer(diagnosis?.moment ?? null);
   async function continueFromResult() {
     if (isBusy || leaving.current) return;
     if (outcome?.bossUnlocked) {
@@ -209,17 +232,38 @@ function ActiveArena({
       seller={seller}
       onRestart={restart}
       onReview={onReview}
+      icpCriteria={icpCriteria}
+      onOpenDrawer={
+        diagnosisActive && diagnosis?.moment === "ready" && !diagnosisOpen
+          ? () => setDiagnosisOpen(true)
+          : null
+      }
+      drawer={
+        diagnosis &&
+        diagnosisActive &&
+        diagnosisOpen && (
+          <DiagnosisDrawer
+            key={session.attempt.id}
+            attemptId={session.attempt.id}
+            onClose={
+              diagnosis.moment === "ready" ? () => setDiagnosisOpen(false) : null
+            }
+            leadName={controller.lead?.name}
+            diagnosis={diagnosis}
+            pending={isBusy}
+            onSubmit={(text) => void controller.submitDiagnosis(text)}
+          />
+        )
+      }
       suggestion={
         checklist.length > 0 && (
-          <SupportStep
-            support={support}
-            progress={checklistProgress(
-              session.attempt.levelId,
-              checklist,
-              session.vagueFactId,
-              support,
-            )}
-          />
+          <>
+            <QuestionsLeft count={levelOneQuestionsLeft} />
+            <SupportStep
+              support={support}
+              progress={buildLevelOneProgress(checklist, session.vagueFactId)}
+            />
+          </>
         )
       }
     />
@@ -249,8 +293,9 @@ function ActiveArena({
       <LevelCelebration
         attempt={session.attempt}
         completed={
-          outcome?.kind === "level_complete" ||
-          outcome?.kind === "track_complete"
+          !reading &&
+          (outcome?.kind === "level_complete" ||
+            outcome?.kind === "track_complete")
         }
       />
       <SimulationStageTabs
@@ -291,7 +336,13 @@ function ActiveArena({
       ) : (
         <>
           {outcome && (
-            <Button onClick={() => setDismissedResult("")} variant="outline">
+            <Button
+              onClick={() => {
+                finishReading();
+                setDismissedResult("");
+              }}
+              variant="outline"
+            >
               Ver resultado da tentativa
             </Button>
           )}
@@ -302,8 +353,12 @@ function ActiveArena({
             phase={session.attempt.phase}
             support={support}
             checklist={checklist}
+            questionsLeft={levelOneQuestionsLeft}
             vagueFactId={session.vagueFactId}
             onReview={onReview}
+            diagnosis={diagnosis}
+            leadName={controller.lead?.name}
+            ideas={session.ideas}
           />
         </>
       )}
@@ -333,9 +388,12 @@ type ArenaChatProps = {
   isBusy: boolean;
   backAction?: ReactNode;
   seller?: LevelOneSeller;
+  icpCriteria: IcpCriteria | null;
   onRestart: () => void;
   onReview: (origin?: HTMLElement) => void;
   suggestion?: ReactNode;
+  drawer?: ReactNode;
+  onOpenDrawer?: (() => void) | null;
 };
 
 function ArenaChat({
@@ -344,9 +402,12 @@ function ArenaChat({
   isBusy,
   backAction,
   seller,
+  icpCriteria,
   onRestart,
   onReview,
   suggestion,
+  drawer,
+  onOpenDrawer,
 }: ArenaChatProps) {
   const { session, stream } = controller;
   const awaitingLead = needsLeadOpening(session.attempt);
@@ -364,6 +425,8 @@ function ArenaChat({
     <SimulationChat
       backAction={backAction}
       suggestion={suggestion}
+      drawer={drawer}
+      onOpenDrawer={onOpenDrawer}
       model={{
         bossLocked: session.attempt.status !== "active",
         feedback: session.feedback,
@@ -377,6 +440,10 @@ function ArenaChat({
         awaitingLead,
         lead: controller.lead,
         remainingMs,
+        conversationClosed:
+          levelOneConversation(session.attempt).closed ||
+          session.attempt.diagnosis?.moment === "closed",
+        decision: decisionModel(controller, icpCriteria),
         phase: session.attempt.phase,
         streamState: stream.streamState,
         introduction,
@@ -391,6 +458,25 @@ function ArenaChat({
   );
 }
 
+// The browser sends the message the seller will read; the server judges only which button was pressed.
+function decisionModel(
+  { session, submitDecision }: ArenaChatProps["controller"],
+  icpCriteria: IcpCriteria | null,
+) {
+  const { attempt } = session;
+  if (attempt.status !== "active" || !levelOneConversation(attempt).closed)
+    return null;
+  const open = attempt.checklist.some((item) => item.state === "pending");
+  return {
+    prompt: LEVEL_ONE_DECISION_PROMPTS[open ? "outOfQuestions" : "answered"],
+    onDecide: (decision: LevelOneDecision) =>
+      void submitDecision(
+        decision,
+        decisionMessage(decision, { checklist: attempt.checklist, icpCriteria }),
+      ),
+  };
+}
+
 function ArenaPanels({
   chat,
   crm,
@@ -398,8 +484,12 @@ function ArenaPanels({
   phase,
   support,
   checklist,
+  questionsLeft,
   vagueFactId,
   onReview,
+  diagnosis,
+  leadName,
+  ideas,
 }: {
   chat: React.ReactNode;
   crm: React.ReactNode;
@@ -407,8 +497,12 @@ function ArenaPanels({
   phase: GamePhase;
   support: LevelOneSupport;
   checklist: AttemptChecklistItem[];
+  questionsLeft: number | null;
   vagueFactId: string | null;
   onReview: (origin?: HTMLElement) => void;
+  diagnosis: AttemptDiagnosis | null;
+  leadName: string | null | undefined;
+  ideas: string[] | null;
 }) {
   if (!level.crmRequired)
     return (
@@ -426,8 +520,12 @@ function ArenaPanels({
           phase={phase}
           support={support}
           checklist={checklist}
+          questionsLeft={questionsLeft}
           vagueFactId={vagueFactId}
           onReview={onReview}
+          diagnosis={diagnosis}
+          leadName={leadName}
+          ideas={ideas}
         />
       </div>
     );
@@ -461,26 +559,27 @@ function ArenaPanels({
   );
 }
 
-const ASSISTED_DECISION_TEXT =
-  "O lead já respondeu tudo. Agora a decisão é sua.";
 const PAUSED_ALERT_TEXT = "O relógio pausa enquanto o lead responde.";
 
 type LevelOneProgress = ReturnType<typeof buildLevelOneProgress>;
 
-// The attempt receives its checklist with the lead's first message, so the panel shows these items until then.
-function pendingChecklist(levelId: GameLevelId, icpCriteria: IcpCriteria | null) {
-  return levelId === 2 ? buildPendingDiagnosis() : buildPendingChecklist(icpCriteria);
+// The attempt receives its checklist with the lead's first message, so the panel shows the company's criteria until then.
+function visibleChecklist(
+  attempt: AttemptView,
+  icpCriteria: IcpCriteria | null,
+  reading: boolean,
+) {
+  if (needsLeadOpening(attempt))
+    return attempt.levelId === 2 ? [] : buildPendingChecklist(icpCriteria);
+  return attempt.status === "active" || reading
+    ? hideVerdicts(attempt.checklist)
+    : attempt.checklist;
 }
 
-function checklistProgress(
-  levelId: GameLevelId,
-  checklist: AttemptChecklistItem[],
-  vagueFactId: string | null,
-  support: LevelOneSupport,
-): LevelOneProgress {
-  return levelId === 2
-    ? buildLevelTwoProgress(checklist, vagueFactId)
-    : buildLevelOneProgress(checklist, vagueFactId, support);
+function QuestionsLeft({ count }: { count: number | null }) {
+  return count === null ? null : (
+    <p className="text-sm leading-5 font-medium">{questionsLeftText(count)}</p>
+  );
 }
 
 export function ConversationSupport({
@@ -488,19 +587,27 @@ export function ConversationSupport({
   phase,
   support,
   checklist,
+  questionsLeft,
   vagueFactId,
   onReview,
+  diagnosis,
+  leadName,
+  ideas,
 }: {
   level: LevelDefinition;
   phase: GamePhase;
   support: LevelOneSupport;
   checklist: AttemptChecklistItem[];
+  questionsLeft?: number | null;
   vagueFactId: string | null;
   onReview: (origin?: HTMLElement) => void;
+  diagnosis?: AttemptDiagnosis | null;
+  leadName?: string | null;
+  ideas?: string[] | null;
 }) {
-  const showChecklist = checklist.length > 0;
+  const showChecklist = level.id !== 2 && checklist.length > 0;
   const progress = showChecklist
-    ? checklistProgress(level.id, checklist, vagueFactId, support)
+    ? buildLevelOneProgress(checklist, vagueFactId)
     : null;
   return (
     <Card
@@ -523,18 +630,26 @@ export function ConversationSupport({
               : "flex flex-col gap-4 px-(--card-spacing) pb-2"
           }
         >
-          {showChecklist ? (
+          {level.id === 2 ? (
+            <DiagnosisPanel
+              leadName={leadName}
+              phase={phase}
+              diagnosis={diagnosis ?? emptyDiagnosis(phase)}
+              ideas={ideas}
+            />
+          ) : showChecklist ? (
             <div>
               {/* The first suggestion of the challenge shows up on its own, so screen readers need a region that was already there. */}
               <div
                 aria-live={phase === "boss" ? "polite" : undefined}
                 className="flex flex-col gap-3 not-empty:pb-4 max-lg:hidden"
               >
+                <QuestionsLeft count={questionsLeft ?? null} />
                 <SupportStep support={support} progress={progress} />
               </div>
               <ul
                 className="flex flex-col gap-4"
-                aria-label={level.id === 2 ? "O que descobrir" : "Critérios do ICP"}
+                aria-label="Critérios do ICP"
               >
                 {checklist.map((item) => (
                   <ChecklistItem key={item.id} item={item} />
@@ -585,34 +700,14 @@ function SupportStep({
   support: LevelOneSupport;
   progress: LevelOneProgress | null;
 }) {
-  if (!progress || support === "ended" || support === "independent")
-    return null;
-  if (progress.currentStep)
-    return (
-      <>
-        <p className="text-sm leading-5">{progress.currentStep.instruction}</p>
-        <p className="text-xs leading-5 text-muted-foreground">
-          Ex.: {progress.currentStep.example}
-        </p>
-      </>
-    );
-  if (support === "assisted")
-    return <p className="text-sm leading-5">{ASSISTED_DECISION_TEXT}</p>;
+  if (support === "ended" || support === "independent") return null;
+  if (!progress?.currentStep) return null;
   return (
     <>
-      <p className="text-sm leading-5">{progress.decisionInstruction}</p>
-      {progress.decisionExamples && (
-        <div className="flex flex-col gap-1.5">
-          <p className="text-xs leading-5 text-muted-foreground">
-            <strong className="font-medium">Para avançar:</strong>{" "}
-            {progress.decisionExamples.advance}
-          </p>
-          <p className="text-xs leading-5 text-muted-foreground">
-            <strong className="font-medium">Para desqualificar:</strong>{" "}
-            {progress.decisionExamples.disqualify}
-          </p>
-        </div>
-      )}
+      <p className="text-sm leading-5">{progress.currentStep.instruction}</p>
+      <p className="text-xs leading-5 text-muted-foreground">
+        Ex.: {progress.currentStep.example}
+      </p>
     </>
   );
 }

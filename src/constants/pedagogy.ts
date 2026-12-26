@@ -1,4 +1,4 @@
-import type { DiagnosisPeriod, LevelOneDecisionNotice, LevelRubric, SummaryPart } from "@/types/pedagogy";
+import type { DiagnosisPeriod, DiagnosisStage, LevelOneDecision, LevelRubric, SummaryPart } from "@/types/pedagogy";
 import type { GameLevelId } from "@/types/domain";
 
 export const PEDAGOGY_RULE_VERSION = "pedagogy-v2" as const;
@@ -21,10 +21,19 @@ export const LEVEL_ONE_STEP_INSTRUCTIONS = {
   budget: "Descubra quanto o lead pode investir.",
   delivery: "Descubra até quando o lead precisa receber.",
   redFlag: "Descubra se esta condição vale para o lead.",
-  decision: "Agora decida: avançar ou desqualificar?",
-  decisionBlocked: "Um impedimento já basta para decidir, sem perguntar o resto. Avançar ou desqualificar?",
   retry: "O lead não deu uma resposta clara.",
 } as const;
+
+// Shown above the two decision buttons, by the reason the conversation ended.
+export const LEVEL_ONE_DECISION_PROMPTS = {
+  answered: "O lead respondeu a todos os critérios. A empresa pode atender este lead?",
+  outOfQuestions: "Suas perguntas acabaram. Com o que o lead contou, a empresa pode atender este lead?",
+} as const;
+// The lead's last words after each decision; no AI call writes them.
+export const LEVEL_ONE_FAREWELLS: Readonly<Record<LevelOneDecision, string>> = {
+  qualify: "Pode sim! Fico no aguardo.",
+  disqualify: "Entendi. Valeu por me avisar.",
+};
 
 export const LEVEL_ONE_SEGMENT_QUESTION = "É para uso pessoal ou para a sua empresa?";
 export const LEVEL_ONE_SIZE_QUESTION = "Quantas pessoas trabalham na equipe de vocês?";
@@ -36,10 +45,12 @@ export const LEVEL_TWO_STEPS: ReadonlyArray<{ id: "cause" | "consequence" | "imp
   { id: "impact", factId: "pain-impact", label: "Prejuízo em número", instruction: "Peça um número que mostre o prejuízo.", example: "Quanto se perde com isso por semana, em tempo, vendas ou dinheiro?" },
   { id: "summary", factId: "pain-summary", label: "Resumo confirmado", instruction: "Resuma o problema para o lead confirmar.", example: "Então [causa] provoca [consequência], e isso custa [número]. É isso mesmo?" },
 ];
-export const LEVEL_TWO_INTRODUCTION_QUESTION = "Para entender melhor esse problema, posso fazer algumas perguntas?";
+export const LEVEL_TWO_INTRODUCTION_QUESTION = "Antes de te indicar uma opção, posso fazer algumas perguntas para entender o seu caso?";
 
 // Each criterion of levels 2 to 5 as a short goal; the briefing lists them, so each one must fit half a column.
 export const PEDAGOGY_CRITERION_GOALS: Readonly<Record<string, string>> = {
+  "need-concluded": "Concluir do que o lead precisa",
+  "need-supported": "Se apoiar no que o lead disse",
   "cause-investigated": "Descobrir a causa do problema",
   "consequence-investigated": "Entender o que o problema provoca na rotina",
   "impact-measured": "Conseguir um número que mostre o prejuízo",
@@ -62,8 +73,8 @@ export const PEDAGOGY_CRITERION_GOALS: Readonly<Record<string, string>> = {
 };
 export const PEDAGOGY_RUBRICS: Record<GameLevelId, LevelRubric> = {
   0: { technique: "superficial", criteria: [], guidance: "Conclua as atividades guiadas de fundamentos." },
-  1: { technique: "triagem", criteria: ["segment-confirmed", "size-confirmed", "redflags-checked", "fit-decision"], guidance: "Faça perguntas para confirmar cada critério do que é um cliente ideal (ICP). Depois decida: avançar com o lead ou desqualificar." },
-  2: { technique: "investigacao_de_dor", criteria: ["cause-investigated", "consequence-investigated", "impact-measured", "impact-confirmed"], guidance: "Descubra a causa, a consequência e o número do prejuízo. Depois, resuma o problema para o lead confirmar." },
+  1: { technique: "triagem", criteria: ["segment-confirmed", "size-confirmed", "redflags-checked", "fit-decision"], guidance: "Faça perguntas para confirmar cada critério do que é um cliente ideal (ICP). Depois decida: qualificar ou desqualificar o lead." },
+  2: { technique: "investigacao_de_dor", criteria: ["need-concluded", "need-supported"], guidance: "Converse para entender do que o lead precisa. Depois escreva o diagnóstico, apoiado no que ele contou." },
   3: { technique: "acolhimento_de_objecao", criteria: ["acknowledged", "cause-isolated", "response-aligned"], guidance: "Acolha a preocupação, isole a causa e responda ao critério confirmado." },
   4: { technique: "qualificacao_avancada", criteria: ["budget-checked", "authority-checked", "need-checked", "timing-checked", "risk-checked", "crm-consistent"], guidance: "Investigue BANT e riscos; registre fatos e pendências sem presumir autoridade pelo cargo." },
   5: { technique: "fechamento", criteria: ["value-confirmed", "urgency-grounded", "decision-maker-confirmed", "budget-checked", "risk-checked", "meeting-window-requested", "meeting-agreed", "handoff-complete"], guidance: "Confirme valor, urgência e decisor; combine uma agenda e registre o handoff com riscos." },
@@ -83,11 +94,12 @@ export const SUMMARY_PART_LABELS: Readonly<Record<SummaryPart, string>> = {
 };
 // Text shown when a level is won; levels not listed keep the generic completion line.
 export const LEVEL_COMPLETION_FEEDBACK: Partial<Record<GameLevelId, string>> = {
-  2: "Você descobriu a causa, a consequência e o número do prejuízo, e o lead confirmou o seu resumo.",
+  2: "Você concluiu do que o lead precisa e se apoiou no que ele contou.",
 };
-export const LEVEL_ONE_DECISION_NOTICES: Record<LevelOneDecisionNotice, string> = {
-  incomplete: "Ainda é cedo para decidir. Confirme os critérios que faltam.",
-  mismatch: "A decisão ou o motivo não combina com o que o lead disse. Releia as respostas.",
+// Shown when the seller writes a decision before the buttons. The text never tells whether the lead fits.
+export const LEVEL_ONE_DECISION_NOTICES: Record<LevelOneDecision, string> = {
+  disqualify: "Você desqualificou rápido demais. Continue a conversa e descubra os critérios que faltam antes de decidir.",
+  qualify: "Você qualificou rápido demais. Continue a conversa e descubra os critérios que faltam antes de decidir.",
 };
 
 // Visibility belongs to the frozen case. Each factual answer and its evidence use these same IDs.
@@ -107,5 +119,21 @@ export const PEDAGOGY_FACT_REVEAL_RULES: Record<string, string[]> = {
 export const DIAGNOSIS_TEXT_MAX_CHARACTERS = 140;
 export const DIAGNOSIS_UNIT_MAX_CHARACTERS = 40;
 export const DIAGNOSIS_IMPACT_RANGE = { min: 2, max: 9_999 };
+// A smaller loss in reais is not worth solving; the AI writes 4 or 10 reais now and then.
+export const DIAGNOSIS_MONEY_MIN = 100;
 // Highest believable count for a small team; amounts in reais keep the full range.
 export const DIAGNOSIS_COUNT_LIMITS: Readonly<Record<DiagnosisPeriod, number>> = { "por dia": 5, "por semana": 20, "por mês": 60 };
+
+export const DIAGNOSIS_STAGES: ReadonlyArray<{ id: DiagnosisStage; label: string }> = [
+  { id: "today", label: "Como é hoje" },
+  { id: "obstacle", label: "O que atrapalha" },
+  { id: "goal", label: "O objetivo" },
+];
+export const MAX_SELLER_QUESTIONS = 10;
+// Question ideas the Level 2 simulation offers after each answer of the lead.
+export const IDEAS_PER_REPLY = 3;
+// Share of the words of a fact that a reply must carry to count as telling it when the AI did not report it.
+export const TOLD_FACT_SHARE = 0.7;
+export const DIAGNOSIS_SUBMISSIONS = { simulation: 2, boss: 1 } as const;
+export const MIN_DIAGNOSIS_SUPPORTS = 2;
+export const WRITTEN_DIAGNOSIS_MAX_CHARACTERS = 600;

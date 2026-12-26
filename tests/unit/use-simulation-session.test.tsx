@@ -27,14 +27,19 @@ it("rejects a stale synchronization for an older session even with a higher vers
  act(()=>result.current.hydrate(buildAttempt({stateVersion:99,messages:[{id:"old",role:"user",content:"Antiga"}]})));
  expect(result.current.attempt.id).toBe(newer.id);expect(result.current.messages).toEqual([]);expect(result.current.input).toBe("Rascunho novo");
 });
-it("keeps the level two vague fact for the support panel", () => {
+it("keeps the ideas of the last answer until the next attempt", () => {
  const { result } = renderHook(() => useSimulationSession(journey, buildAttempt({ levelId: 2 })));
- act(() => result.current.setInput("O que acontece depois?"));
- const request = result.current.prepareRequest();
- const turn = buildTurnResult(request.requestId, buildAttempt({ levelId: 2, stateVersion: 1 }));
- turn.evaluation.levelTwo = { vagueFactId: "pain-consequence" };
- act(() => result.current.applyResult(turn));
- expect(result.current.vagueFactId).toBe("pain-consequence");
+ expect(result.current.ideas).toBeNull();
+ const answer = (ideas?: string[]) => {
+  const request = result.current.prepareRequest(`Pergunta ${ideas?.length ?? 0}`);
+  const turn = buildTurnResult(request.requestId, buildAttempt({ levelId: 2, stateVersion: result.current.attempt.stateVersion + 1 }));
+  if (ideas) turn.evaluation.levelTwo = { vagueFactId: null, ideas };
+  act(() => { result.current.applyResult(turn); });
+ };
+ answer(["E ontem, como foi?"]);
+ expect(result.current.ideas).toEqual(["E ontem, como foi?"]);
+ answer();
+ expect(result.current.ideas).toBeNull();
 });
 it("retains failure codes and the vague fact from the last accepted turn", () => {
  const { result } = renderHook(() => useSimulationSession(journey, buildAttempt({ levelId: 1 })));
@@ -42,11 +47,22 @@ it("retains failure codes and the vague fact from the last accepted turn", () =>
  const request = result.current.prepareRequest();
  const turn = buildTurnResult(request.requestId, buildAttempt({ levelId: 1, stateVersion: 1 }));
  turn.evaluation.failureCodes = ["missing:n1.redflags-checked"];
- turn.evaluation.levelOne = { vagueFactId: "red-flag:0", decisionNotice: "incomplete" };
+ turn.evaluation.levelOne = { vagueFactId: "red-flag:0", decisionNotice: "incomplete", earlyDecision: "disqualify" };
  act(() => result.current.applyResult(turn));
  expect(result.current.failureCodes).toEqual(["missing:n1.redflags-checked"]);
  expect(result.current.vagueFactId).toBe("red-flag:0");
- expect(result.current.decisionNotice).toBe("incomplete");
+ expect(result.current.decisionNotice).toBe("disqualify");
  act(() => result.current.restart(buildAttempt({ levelId: 1, stateVersion: 2 })));
  expect(result.current.decisionNotice).toBeNull();
+});
+it("keeps a diagnosis turn out of the conversation and the chat field", () => {
+ const { result } = renderHook(() => useSimulationSession(journey, buildAttempt({ levelId: 2 })));
+ act(() => result.current.setInput("Pergunta em andamento"));
+ let request!: ReturnType<typeof result.current.prepareRequest>;
+ act(() => { request = result.current.prepareRequest("Diagnóstico escrito", "diagnosis"); result.current.showPending(request); });
+ expect(request).toMatchObject({ kind: "diagnosis", message: "Diagnóstico escrito" });
+ expect(result.current.messages).toEqual([]);
+ expect(result.current.input).toBe("Pergunta em andamento");
+ act(() => result.current.restoreInput());
+ expect(result.current.input).toBe("Pergunta em andamento");
 });

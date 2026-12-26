@@ -225,3 +225,48 @@ describe("simulation controller lead opening", () => {
     expect(result.current.lead).toBeNull();
   });
 });
+
+describe("level two diagnosis turn", () => {
+  it("sends the written diagnosis as a diagnosis turn that leaves the chat alone", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response("", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const result = controller(buildAttempt({ levelId: 2 }));
+    act(() => result.current.session.setInput("Qual é a prioridade?"));
+    await act(() => result.current.submitDiagnosis("Ela precisa de mais memória para jogar."));
+    const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(body).toMatchObject({ message: "Ela precisa de mais memória para jogar.", kind: "diagnosis" });
+    expect(result.current.session.input).toBe("Qual é a prioridade?");
+    expect(result.current.session.messages).toEqual([]);
+  });
+});
+
+describe("level one decision turn", () => {
+  it("repeats the same request after a lost connection and adopts the first decision when the player changes their mind", async () => {
+    const ended = buildAttempt({ levelId: 1, status: "completed", stateVersion: 1 });
+    const fetchMock = vi.fn().mockRejectedValueOnce(new Error("offline")).mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(Response.json({ code: "state-conflict", error: "Conflito", attempt: ended }, { status: 409 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const result = controller(buildAttempt({ levelId: 1, messages: [{ id: "o", role: "assistant", content: "Oi" }] }));
+    await act(() => result.current.submitDecision("qualify", "Conseguimos te atender!"));
+    await act(() => result.current.submitDecision("qualify", "Conseguimos te atender!"));
+    await act(() => result.current.submitDecision("disqualify", "Hoje não conseguimos te atender."));
+    const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+    expect(bodies.map((body) => body.kind)).toEqual(["qualify", "qualify", "disqualify"]);
+    expect(bodies[1].requestId).toBe(bodies[0].requestId);
+    expect(bodies[2].requestId).not.toBe(bodies[0].requestId);
+    expect(result.current.session.attempt.status).toBe("completed");
+  });
+  it.each(["with", "without"])("brings the journey and drops the previous feedback after a conflict %s the attempt", async (mode) => {
+    const ended = buildAttempt({ levelId: 1, status: "completed", stateVersion: 1 });
+    const next = buildJourney({ currentLevel: 1, phase: "simulation", version: 5, consecutiveSimulationWins: 4 });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ code: "state-conflict", error: "Conflito", attempt: mode === "with" ? ended : null }, { status: 409 })));
+    mocks.sync.mockResolvedValue({ ok: true, attempt: ended, journey: next });
+    const result = controller(buildAttempt({ levelId: 1, messages: [{ id: "o", role: "assistant", content: "Oi" }] }));
+    expect(result.current.session.feedback).not.toBe("");
+    await act(() => result.current.submitDecision("disqualify", "Hoje não conseguimos te atender."));
+    expect(result.current.session.attempt.status).toBe("completed");
+    expect(result.current.session.journey).toEqual(next);
+    expect(result.current.session.feedback).toBe("");
+    expect(result.current.stream.streamState.status).toBe("idle");
+  });
+});

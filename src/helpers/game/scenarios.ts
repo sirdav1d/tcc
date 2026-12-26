@@ -94,14 +94,17 @@ export function drawLeadMismatch(input: {
     UserJourney,
     "id" | "consecutiveSimulationWins" | "recoveryWinsNeeded"
   >;
+  levelId?: GameLevelId;
 }): boolean {
   if (input.phase === "boss") return stableHash(`${input.seed}:fit`) % 2 === 1;
-  const { id, consecutiveSimulationWins, recoveryWinsNeeded } = input.journey;
+  const { consecutiveSimulationWins, recoveryWinsNeeded } = input.journey;
+  const levelId = input.levelId ?? 1;
+  const id = levelId === 1 ? input.journey.id : `${input.journey.id}:${levelId}`;
   const mode = recoveryWinsNeeded > 0 ? "recovery" : "simulation";
   const deckSize =
     recoveryWinsNeeded > 0
       ? RECOVERY_WINS_REQUIRED
-      : SIMULATION_WINS_TO_UNLOCK[1];
+      : SIMULATION_WINS_TO_UNLOCK[levelId];
   const deck = Math.floor(consecutiveSimulationWins / deckSize);
   const position = consecutiveSimulationWins % deckSize;
   const mismatchedPositions = Array.from(
@@ -115,6 +118,15 @@ export function drawLeadMismatch(input: {
     )
     .slice(0, deckSize / 2);
   return mismatchedPositions.includes(position);
+}
+
+// Level two: in each group of four wins, two leads ask for what they need and two ask for the wrong thing, in a drawn order.
+export function drawRequestFits(input: {
+  seed: string;
+  phase: ArenaPhase;
+  journey: Pick<UserJourney, "id" | "consecutiveSimulationWins" | "recoveryWinsNeeded">;
+}): boolean {
+  return !drawLeadMismatch({ ...input, levelId: 2 });
 }
 
 // Consecutive wins move the level two pain across the tenant pains, so each win asks about a different problem.
@@ -194,8 +206,8 @@ export function createPedagogyScenario(input: {
   >;
   createdAt: string;
   contact: { name: string; role: string };
-  // Level two lead: the segment and the pain are drawn by the caller and the company is named here.
-  qualifiedLead?: { segment: IcpSegment; need: string };
+  // Level two lead: the segment is drawn by the caller; the case itself is written by the AI and stored on the scenario.
+  qualifiedLead?: { segment: IcpSegment };
 }): PedagogyScenario {
   const boss = input.phase === "boss";
   const meeting = new Date(input.createdAt);
@@ -224,7 +236,7 @@ export function createPedagogyScenario(input: {
       market: input.tenantConfig.market,
       offering: input.tenantConfig.productPainPoints.join("; "),
       ...(qualified
-        ? { need: qualified.need }
+        ? {}
         : levelOne.icp && input.tenantConfig.productPainPoints.length
           ? {
               need: pick(

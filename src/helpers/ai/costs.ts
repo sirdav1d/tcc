@@ -1,3 +1,5 @@
+import { AI_GATEWAY_FREE_MODELS } from "@/constants/ai";
+
 type CostInput = {
   model: string;
   promptTokens?: number;
@@ -21,7 +23,7 @@ export function estimateAiCostUsd(input: CostInput): number | null {
     );
   }
 
-  if (isFreeOpenRouterModel(input.model)) {
+  if (isFreeModel(input.model)) {
     return 0;
   }
 
@@ -54,8 +56,10 @@ function readPositiveNumber(key: string) {
   return Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
-function isFreeOpenRouterModel(model: string) {
-  return model.startsWith("openrouter/") && model.endsWith(":free");
+const FREE_GATEWAY_MODELS = new Set(AI_GATEWAY_FREE_MODELS.map((model) => `vercel/${model}`));
+
+function isFreeModel(model: string) {
+  return (model.startsWith("openrouter/") && model.endsWith(":free")) || FREE_GATEWAY_MODELS.has(model);
 }
 
 function roundUsd(value: number) {

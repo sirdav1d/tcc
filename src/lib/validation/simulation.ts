@@ -13,6 +13,8 @@ import {
   DIAGNOSIS_IMPACT_RANGE,
   DIAGNOSIS_TEXT_MAX_CHARACTERS,
   DIAGNOSIS_UNIT_MAX_CHARACTERS,
+  IDEAS_PER_REPLY,
+  WRITTEN_DIAGNOSIS_MAX_CHARACTERS,
 } from "@/constants/pedagogy";
 import type { WarmupLevel } from "@/types/warmup";
 
@@ -103,8 +105,10 @@ export const simulationMessagePayloadSchema = z
     requestId: z.string().uuid(),
     expectedStateVersion: z.number().int().nonnegative(),
     message: z.string().trim().min(1).max(MAX_SIMULATION_MESSAGE_LENGTH),
+    kind: z.enum(["message", "diagnosis", "qualify", "disqualify"]).optional(),
   })
-  .strict();
+  .strict()
+  .refine((value) => value.kind !== "diagnosis" || value.message.length <= WRITTEN_DIAGNOSIS_MAX_CHARACTERS, { path: ["message"] });
 export const startSimulationAttemptSchema = z
   .object({
     requestId: z.string().uuid(),
@@ -139,6 +143,26 @@ export const attemptChecklistItemSchema = z
   })
   .strict();
 
+const diagnosisStage = z.enum(["today", "obstacle", "goal"]);
+export const attemptDiagnosisSchema = z
+  .object({
+    moment: z.enum(["conversation", "ready", "closed"]),
+    questions: z.number().int().nonnegative(),
+    stages: z.array(z.object({ id: diagnosisStage, done: z.boolean() }).strict()).length(3),
+    hints: z.array(z.object({ topic: z.string(), question: z.string() }).strict()),
+    submissionsLeft: z.number().int().nonnegative(),
+    notice: z.string().nullable(),
+    draft: z.string().nullable(),
+    result: z
+      .object({
+        need: z.string(), reason: z.string(), diagnosis: z.string(),
+        supports: z.array(z.object({ diagnosisQuote: z.string(), leadQuote: z.string() }).strict()),
+        missed: z.array(z.string()), comment: z.string(),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
 export const attemptViewSchema = z
   .object({
     id: z.string().uuid(),
@@ -184,6 +208,7 @@ export const attemptViewSchema = z
       .strict()
       .nullable()
       .optional(),
+    diagnosis: attemptDiagnosisSchema.nullable().optional(),
     diagnosisNotices: z
       .object({
         earlyOffer: z.number().int().nonnegative(),
@@ -247,6 +272,23 @@ export const diagnosisCaseSchema = z
       .strict(),
   })
   .strict();
+const caseText = z.string().trim().min(1).max(240);
+const leadClueSchema = z.object({ fact: caseText, topic: caseText, question: caseText }).strict();
+// Each stage has one decisive clue by construction: asking the model to mark it left stages without any.
+const stageClues = z.object({ key: leadClueSchema, extra: leadClueSchema }).strict();
+// What the provider writes for a case: the server assigns ids and stages, and decides whether the request fits.
+export const leadCaseSchema = z
+  .object({
+    complaint: caseText,
+    request: caseText,
+    routine: z.string().trim().min(1).max(600),
+    clues: z.object({ today: stageClues, obstacle: stageClues, goal: stageClues }).strict(),
+    need: caseText,
+    reason: caseText,
+    closing: z.object({ ready: caseText, closed: caseText }).strict(),
+    leadReplyText: z.string().trim().min(1).max(600),
+  })
+  .strict();
 export const levelTwoIntentsSchema = z
   .object({
     asked: z.array(z.enum(["cause", "consequence", "impact"])).max(3),
@@ -272,6 +314,7 @@ export const simulationEvaluationSchema = z
     failureCodes: z.array(z.string()).optional(),
     evidenceIds: z.array(z.string()).optional(),
     leadReplyText: z.string(),
+    closingText: z.string().optional(),
     techniqueIdentified: z.enum([
       "triagem",
       "investigacao_de_dor",
@@ -320,12 +363,14 @@ export const simulationEvaluationSchema = z
           .enum(["incomplete", "mismatch"])
           .nullable()
           .optional(),
+        earlyDecision: z.enum(["qualify", "disqualify"]).optional(),
       })
       .strict()
       .optional(),
     levelTwo: z
       .object({
         vagueFactId: z.string().min(1).nullable(),
+        ideas: z.array(z.string()).max(IDEAS_PER_REPLY).optional(),
       })
       .strict()
       .optional(),

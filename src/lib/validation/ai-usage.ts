@@ -17,7 +17,7 @@ export const personalAiUsageReportSchema = z.object({
   estimatedCostUsd: measured, hasUnknownCosts: z.boolean(), ttfbP95Ms: measured,
   daily: z.array(z.object({ date: z.string().date(), tokens: count })),
   records: z.array(z.object({ id: z.string().uuid(), createdAt: date, model: z.string(),
-    activity: z.enum(["simulation", "level-zero-examples", "tenant-configuration", "historical"]),
+    activity: z.enum(["simulation", "level-zero-examples", "level-two-material", "tenant-configuration", "historical"]),
     promptTokens: count, completionTokens: count, totalTokens: count, estimatedCostUsd: measured, ttfbMs: measured })),
   totalRecords: count, page: count.positive(), pageSize: count.positive(), pendingAttempts: count, activeAttempts: count,
 });

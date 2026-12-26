@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_NVIDIA_MODEL, DEFAULT_OPENROUTER_MODEL } from "@/constants/ai";
+import { DEFAULT_NVIDIA_MODEL, DEFAULT_OPENROUTER_MODEL, OPENROUTER_FALLBACK_MODELS } from "@/constants/ai";
 import {
   getAiMaxOutputTokens,
   getLiveAiModels,
@@ -8,6 +8,7 @@ import {
 } from "@/lib/ai/model";
 
 describe("live AI model selection", () => {
+  const freeReserves = [DEFAULT_OPENROUTER_MODEL, ...OPENROUTER_FALLBACK_MODELS].map((model) => `openrouter/${model}`);
   beforeEach(() => vi.stubEnv("NVIDIA_API_KEY", ""));
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -21,31 +22,37 @@ describe("live AI model selection", () => {
     stubOpenRouterFallback();
     expect(getLiveAiModels().map(({ name }) => name)).toEqual([
       "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/qwen/qwen4-35b-a3b",
       "groq/openai/gpt-oss-20b",
+      "groq/openai/gpt-oss-120b",
       "openrouter/openai/gpt-oss-20b:free",
+      ...freeReserves,
     ]);
     expect(getPrimaryAiModelName()).toBe("nvidia/nemotron-3-ultra-550b-a55b");
     expect(hasLiveAiCredentials()).toBe(true);
   });
 
-  it("selects only the free OpenRouter fallback when the primary provider is absent", () => {
+  it("selects only the free OpenRouter fallbacks when the primary provider is absent", () => {
     vi.stubEnv("GROQ_API_KEY", "");
     stubOpenRouterFallback();
 
     expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
       "openrouter/openai/gpt-oss-20b:free",
+      ...freeReserves,
     ]);
     expect(getPrimaryAiModelName()).toBe("openrouter/openai/gpt-oss-20b:free");
     expect(hasLiveAiCredentials()).toBe(true);
   });
 
-  it("skips an incompatible primary model and retains the compatible free fallback", () => {
+  it("skips an incompatible primary model and retains the compatible reserves", () => {
     vi.stubEnv("GROQ_API_KEY", "groq-test-key");
     vi.stubEnv("GROQ_MODEL", "llama-3.3-70b-versatile");
     stubOpenRouterFallback();
 
     expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
+      "groq/openai/gpt-oss-120b",
       "openrouter/openai/gpt-oss-20b:free",
+      ...freeReserves,
     ]);
   });
 
@@ -66,7 +73,9 @@ describe("live AI model selection", () => {
 
     expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
       "groq/openai/gpt-oss-20b",
+      "groq/openai/gpt-oss-120b",
       "openrouter/openai/gpt-oss-20b:free",
+      ...freeReserves,
     ]);
     expect(getAiMaxOutputTokens()).toBe(1200);
 
@@ -86,8 +95,10 @@ describe("live AI model selection", () => {
 
     expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
       DEFAULT_NVIDIA_MODEL,
+      "nvidia/qwen/qwen4-35b-a3b",
       "groq/openai/gpt-oss-20b",
-      `openrouter/${DEFAULT_OPENROUTER_MODEL}`,
+      "groq/openai/gpt-oss-120b",
+      ...freeReserves,
     ]);
   });
 });

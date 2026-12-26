@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DISC_DIRECTIVES, LEAD_COMPANY_NAMES, LEAD_FIRST_NAMES, LEAD_ROLES, LEAD_SURNAMES, LEVEL_ONE_BUYER_ROLES, LEVEL_ONE_CONSUMER_ROLES, LEVEL_ONE_DISC_DIRECTIVES, LEVEL_ONE_MOOD_DIRECTIVES, MOOD_DIRECTIVES } from "@/constants/personas";
+import { DISC_DIRECTIVES, LEAD_COMPANY_NAMES, LEAD_FIRST_NAMES, LEAD_ROLES, LEAD_SURNAMES, LEVEL_ONE_BUYER_ROLES, LEVEL_ONE_CONSUMER_ROLES, MOOD_DIRECTIVES } from "@/constants/personas";
 import { PROFILE_AVATARS } from "@/constants/profile-avatars";
 import { demoTenantConfig } from "@/constants/demo";
 import { buildLeadIdentity, buildSimulationPersonaContext, leadAvatarIdForPersona } from "@/helpers/game/personas";
@@ -228,11 +228,11 @@ describe("Level 2 qualified lead", () => {
     expect(drawPainPoint({ journey: { id: "journey-0", consecutiveSimulationWins: 3 }, painPoints: ["Editar vídeo"] })).toBe("Editar vídeo");
   });
 
-  it("gives the Level 2 scenario the qualified segment, the drawn pain and a company name", () => {
+  it("gives the Level 2 scenario the qualified segment and a company name, without the need", () => {
     const scenario = createPedagogyScenario({ seed: "qualified-1", levelId: 2, phase: "simulation", tenantConfig: { ...demoTenantConfig, productPainPoints: painPoints },
-      createdAt: "2026-12-23T12:00:00Z", contact: { name: "Ana Souza", role: "Gerente" }, qualifiedLead: { segment: "B2C", need: "Editar vídeo" } });
+      createdAt: "2026-12-23T12:00:00Z", contact: { name: "Ana Souza", role: "Gerente" }, qualifiedLead: { segment: "B2C" } });
     expect(scenario.segment).toBe("B2C");
-    expect(scenario.context.need).toBe("Editar vídeo");
+    expect(scenario.context.need).toBeUndefined();
     expect(LEAD_COMPANY_NAMES).toContain(scenario.identity.company.name);
   });
 });
@@ -282,28 +282,22 @@ describe("Level 1 inbound lead", () => {
     expect(needsLeadOpening({ levelId: 3, status: "active", messages: [] })).toBe(false);
   });
 
-  it("speaks in a customer voice at Level 1 and keeps the sales directives on the other levels", () => {
-    for (const disc of ALL_DISC) for (const phase of ["simulation", "boss"] as const) {
+  it("gives each profile and mood one customer voice, the same on every level", () => {
+    for (const disc of ALL_DISC) for (const levelId of [1, 2, 3, 4, 5] as const) for (const phase of ["simulation", "boss"] as const) {
       const lead = { name: "Ana Souza", role: "Cliente", disc };
-      const levelOne = buildSimulationPersonaContext({ seed: `voice-${disc}`, levelId: 1, phase, lead });
-      expect(levelOne.behaviorDirectives).toContain(LEVEL_ONE_DISC_DIRECTIVES[disc]);
-      expect(levelOne.behaviorDirectives).toContain(LEVEL_ONE_MOOD_DIRECTIVES[levelOne.persona.mood]);
-      expect(levelOne.behaviorDirectives).not.toContain(DISC_DIRECTIVES[disc]);
-      const levelThree = buildSimulationPersonaContext({ seed: `voice-${disc}`, levelId: 3, phase, lead });
-      expect(levelThree.behaviorDirectives).toContain(DISC_DIRECTIVES[disc]);
-      expect(levelThree.behaviorDirectives).toContain(MOOD_DIRECTIVES[levelThree.persona.mood]);
+      const { persona, behaviorDirectives } = buildSimulationPersonaContext({ seed: `voice-${disc}`, levelId, phase, lead });
+      expect(behaviorDirectives).toContain(DISC_DIRECTIVES[disc]);
+      expect(behaviorDirectives).toContain(MOOD_DIRECTIVES[persona.mood]);
     }
+    expect(new Set(Object.values(DISC_DIRECTIVES)).size).toBe(ALL_DISC.length);
   });
 
-  it("speaks in a customer voice at Level 2 and stays curious in the simulation and the challenge", () => {
+  it("stays curious at Level 2 in the simulation and the challenge", () => {
     for (let index = 0; index < 20; index += 1) {
       const seed = `diagnosis-voice-${index}`;
       const lead = buildLeadIdentity({ seed, levelId: 2 });
       for (const phase of ["simulation", "boss"] as const) {
-        const context = buildSimulationPersonaContext({ seed, levelId: 2, phase, lead });
-        expect(context.behaviorDirectives).toContain(LEVEL_ONE_DISC_DIRECTIVES[context.persona.disc]);
-        expect(context.behaviorDirectives).not.toContain(DISC_DIRECTIVES[context.persona.disc]);
-        expect(context.persona.mood).toBe("curioso");
+        expect(buildSimulationPersonaContext({ seed, levelId: 2, phase, lead }).persona.mood).toBe("curioso");
       }
     }
   });

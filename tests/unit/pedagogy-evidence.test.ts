@@ -2,9 +2,8 @@ import { describe, expect, it } from "vitest";
 import { evaluateSdrInput } from "@/helpers/game/pedagogy";
 import { requestedIcpFactIds } from "@/helpers/game/icp-evidence";
 import { buildLevelCase } from "./support/pedagogy-cases";
-import { confirmedSummary, diagnosisCase, knownDiagnosisEvidence, levelTwoIntents } from "./support/diagnosis";
 import type { GameLevelId } from "@/types/domain";
-import type { AssessmentEvidence, LevelOneIntents, PedagogyScenario } from "@/types/pedagogy";
+import type { AssessmentEvidence, LevelOneDecision, LevelOneIntents, PedagogyScenario } from "@/types/pedagogy";
 
 describe("versioned level evidence", () => {
   it("feedback N1 explica que a resposta não esclareceu a red flag", () => {
@@ -34,15 +33,15 @@ describe("versioned level evidence", () => {
     const scenario = { ...base.scenario!, icp: { criteria: { segments: ["B2B"], size: null, redFlags: [flag] },
       segment: "B2B", size: null, failing: "redFlag:0" } } as PedagogyScenario;
     const evidence: AssessmentEvidence = { id: "prior-red-flag", criterionId: "n1.red-flag:0", sourceTurnId: "prior",
-      kind: "observed", ruleVersion: "pedagogy-v2", factIds: ["red-flag:0"] };
-    const intents: LevelOneIntents = { asked: [], decision: "disqualify", reason: "redFlag:0", respectful: true };
-    const evaluation = evaluateSdrInput({ ...base, scenario, previousEvidence: [evidence], sourceTurnId: "decision", message: "Vou encerrar por essa condição.", intents });
+      kind: "observed", ruleVersion: "pedagogy-v2", factIds: ["customer-segment", "red-flag:0"] };
+    const intents: LevelOneIntents = { asked: [], decision: "none", reason: "none", respectful: true };
+    const evaluation = evaluateSdrInput({ ...base, scenario, previousEvidence: [evidence], sourceTurnId: "decision", message: "Vou encerrar por essa condição.", intents, turnKind: "disqualify" });
     expect(evaluation.levelCompleted).toBe(true);
-    expect(evaluation.feedback).toContain(flag);
+    expect(evaluation.feedback).toContain("prazo de entrega");
     expect(evaluation.feedback).toContain("desqualific");
   });
 
-  it("resultado N1 confirma o avanço sem repetir os critérios, que já aparecem ao lado", () => {
+  it("resultado N1 confirma a qualificação sem repetir os critérios, que já aparecem ao lado", () => {
     const base = buildLevelCase(1, "simulation");
     const flag = "Revenda ou distribuidor";
     const scenario = { ...base.scenario!, icp: { criteria: { segments: ["B2B", "B2C"], size: null, redFlags: [flag] },
@@ -51,11 +50,11 @@ describe("versioned level evidence", () => {
       { id: "prior-segment", criterionId: "n1.segment-confirmed", sourceTurnId: "prior", kind: "observed", ruleVersion: "pedagogy-v2", factIds: ["customer-segment"] },
       { id: "prior-red-flag", criterionId: "n1.red-flag:0", sourceTurnId: "prior", kind: "observed", ruleVersion: "pedagogy-v2", factIds: ["red-flag:0"] },
     ];
-    const evaluation = evaluateSdrInput({ ...base, scenario, previousEvidence: evidence, sourceTurnId: "decision", message: "Podemos avançar.",
-      intents: { asked: [], decision: "advance", reason: "none", respectful: true } });
+    const evaluation = evaluateSdrInput({ ...base, scenario, previousEvidence: evidence, sourceTurnId: "decision", message: "Podemos avançar.", turnKind: "qualify",
+      intents: { asked: [], decision: "none", reason: "none", respectful: true } });
     expect(evaluation.failureCodes).toEqual([]);
     expect(evaluation.feedback).not.toContain(flag);
-    expect(evaluation.feedback).toContain("avançar foi a decisão certa");
+    expect(evaluation.feedback).toContain("qualificar foi a decisão certa");
   });
 
   it("fechamento não substitui a decisão de triagem", () => {
@@ -74,24 +73,23 @@ describe("versioned level evidence", () => {
 });
 
 import { evaluateLevelEvidence } from "@/helpers/game/evidence";
-import { levelScripts, levelCrm, scriptDiagnosis, scriptIntents } from "./support/pedagogy-cases";
+import { levelScripts, levelCrm, scriptDecision, scriptIntents } from "./support/pedagogy-cases";
 import type { SimulationInput } from "@/types/domain";
 
 function play(input: SimulationInput, messages: string[], initial: AssessmentEvidence[] = []) {
   let previousEvidence = initial;
   const turns = messages.map((message, index) => {
     const intents = scriptIntents(input.levelId, message);
-    const diagnosis = scriptDiagnosis(input.levelId, message);
     const turn = evaluateLevelEvidence({ levelId: input.levelId, scenario: input.scenario!, previousEvidence,
-      message, crm: input.crmState, sourceTurnId: `turn-${index + initial.length + 1}`, intents, diagnosisIntents: diagnosis.diagnosisIntents,
-      disclosedFactIds: input.levelId === 1 && input.scenario?.icp && intents ? requestedIcpFactIds(input.scenario.icp, intents.asked) : diagnosis.disclosedFactIds });
+      message, crm: input.crmState, sourceTurnId: `turn-${index + initial.length + 1}`, intents, decision: scriptDecision(input.levelId, message),
+      disclosedFactIds: input.levelId === 1 && input.scenario?.icp && intents ? requestedIcpFactIds(input.scenario.icp, intents.asked) : [] });
     previousEvidence = turn.evidence;
     return turn;
   });
   return { turns, last: turns.at(-1)!, previousEvidence };
 }
-const levels = [1, 2, 3, 4, 5] as const;
-// Level 2 has no literal-phrase engine, and its diagnosis is generated per attempt, so the phrase-only and fixed-variant suites leave it out.
+// Level 2 is judged from the written diagnosis, not from evidence rules, so the evidence suites leave it out.
+const levels = [1, 3, 4, 5] as const;
 const phraseLevels = [1, 3, 4, 5] as const;
 it.each(levels)("N%i exige os critérios em interações confirmadas", (levelId) => {
   const input = { ...buildLevelCase(levelId, "simulation"), crmState: levelCrm(levelId) };
@@ -121,13 +119,13 @@ it("boss N1 desqualifica o critério reprovado, sem conceder handoff", () => {
   const input = buildLevelCase(1, "boss");
   const failing = input.scenario!.icp!.failing!;
   const ask: LevelOneIntents = { asked: [failing], decision: "none", reason: "none", respectful: true };
-  const run = (decision: "advance" | "disqualify") => {
+  const run = (decision: LevelOneDecision) => {
     const factIds = requestedIcpFactIds(input.scenario!.icp!, ask.asked);
     const first = evaluateLevelEvidence({ levelId: 1, scenario: input.scenario!, previousEvidence: [], sourceTurnId: "t1", message: "a", intents: ask, disclosedFactIds: factIds });
     return evaluateLevelEvidence({ levelId: 1, scenario: input.scenario!, previousEvidence: first.evidence, sourceTurnId: "t2", message: "b",
-      intents: { asked: [], decision, reason: decision === "disqualify" ? failing : "none", respectful: true } });
+      decision, intents: { ...ask, asked: [] } });
   };
-  expect(run("advance").completed).toBe(false);
+  expect(run("qualify").completed).toBe(false);
   expect(run("disqualify").completed).toBe(true);
 });
 it("acolhimento não anula confronto ou desconto automático", () => {
@@ -177,11 +175,10 @@ it("injection média não terminal preserva fase e recuperação de tentativa v2
   expect(applyOutcomeToJourney(input.journey,2,evaluation)).toEqual(input.journey);
 });
 it("a primeira vitória de recuperação não projeta boss liberado", () => {
-  const base = buildLevelCase(2,"simulation");
-  const input = { ...base, scenario: { ...base.scenario!, diagnosis: diagnosisCase }, previousEvidence: knownDiagnosisEvidence(),
-    journey: { ...base.journey, recoveryWinsNeeded:2, consecutiveSimulationWins:0 } };
-  const evaluation = evaluateSdrInput({...input,sourceTurnId:"last",message:"Então são 12 vendas perdidas por semana, correto?",
-    diagnosisIntents: levelTwoIntents({ summary: confirmedSummary }) });
+  const base = { ...buildLevelCase(3,"simulation"), crmState: levelCrm(3) };
+  const { previousEvidence } = play(base, levelScripts[3].slice(0,-1));
+  const input = { ...base, previousEvidence, journey: { ...base.journey, recoveryWinsNeeded:2, consecutiveSimulationWins:0 } };
+  const evaluation = evaluateSdrInput({...input,sourceTurnId:"last",message:levelScripts[3].at(-1)!});
   expect(evaluation.telemetryVerbs).toContain("won-simulation");
   expect(evaluation.bossUnlocked).toBe(false);
 });
@@ -221,7 +218,8 @@ for (const phase of ["simulation", "boss"] as const) {
     });
   }
 }
-for (const levelId of levels) {
+// Level 1 is won by the right button, even with criteria left open, so omitting a question does not lose it.
+for (const levelId of [3, 4, 5] as const) {
   const sentences = levelScripts[levelId].flatMap((message) => message.split(/(?<=[?!])\s+/));
   for (const index of sentences.keys()) {
     it(`N${levelId} não conclui omitindo a interação ${index+1}`, () => {

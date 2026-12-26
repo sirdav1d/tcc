@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { submitWarmupAction } from "@/actions/game";
 import { WARMUPS, WARMUP_VERSION } from "@/constants/warmups";
 import type { UserJourney } from "@/types/domain";
-import type { WarmupLevel, WarmupResult } from "@/types/warmup";
+import type { WarmupLevel, WarmupQuestion, WarmupResult } from "@/types/warmup";
 
 const WARMUP_TOAST_ID = "warmup-result";
 const CHECK_FAILURE = "Não foi possível conferir a resposta agora. Sua escolha continua marcada. Tente de novo.";
@@ -13,8 +13,9 @@ const CHECK_FAILURE = "Não foi possível conferir a resposta agora. Sua escolha
 export type WarmupPractice = ReturnType<typeof useWarmupPractice>;
 
 // One situation at a time. The server grades every answer given so far, so the last right one also completes the warmup.
-export function useWarmupPractice(journey: UserJourney, onJourneyChanged: (journey: UserJourney) => void) {
-  const questions = WARMUPS[journey.currentLevel as WarmupLevel];
+// Level two passes its company situations; the other levels use the fixed warmup.
+export function useWarmupPractice(journey: UserJourney, onJourneyChanged: (journey: UserJourney) => void, situations?: WarmupQuestion[]) {
+  const questions = situations ?? WARMUPS[journey.currentLevel as WarmupLevel];
   const [index, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [graded, setGraded] = useState<Extract<WarmupResult, { ok: true }> | null>(null);

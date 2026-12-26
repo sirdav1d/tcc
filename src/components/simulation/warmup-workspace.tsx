@@ -8,19 +8,29 @@ import { WarmupSituation } from "@/components/simulation/warmup-situation";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
+import { useLevelTwoMaterial } from "@/hooks/use-level-two-material";
 import { useWarmupPractice, type WarmupPractice } from "@/hooks/use-warmup-practice";
-import type { UserJourney } from "@/types/domain";
+import type { GameLevelId, UserJourney } from "@/types/domain";
 import type { WarmupQuestion } from "@/types/warmup";
 
-export function WarmupWorkspace({ journey, onJourneyChanged, onAdvance, disabled = false, backAction, allowPractice = false }: {
+type WarmupProps = {
   journey: UserJourney;
   onJourneyChanged: (journey: UserJourney) => void;
   onAdvance?: () => void;
   disabled?: boolean;
   backAction?: ReactNode;
   allowPractice?: boolean;
-}) {
-  const practice = useWarmupPractice(journey, onJourneyChanged);
+};
+
+export function WarmupWorkspace(props: WarmupProps) {
+  // Level two situations come from the company material; the other levels keep their fixed warmup.
+  const material = useLevelTwoMaterial(props.journey.currentLevel === 2);
+  if (material.status === "loading") return <WarmupPreparing levelId={props.journey.currentLevel} backAction={props.backAction} />;
+  return <WarmupCard {...props} situations={material.status === "ready" ? material.view.questions : undefined} />;
+}
+
+function WarmupCard({ journey, onJourneyChanged, onAdvance, disabled = false, backAction, allowPractice = false, situations }: WarmupProps & { situations?: WarmupQuestion[] }) {
+  const practice = useWarmupPractice(journey, onJourneyChanged, situations);
   const wasCompleted = Boolean(journey.warmupCompletedLevels?.includes(journey.currentLevel));
   // A seller who comes back sees the finished warmup; managers testing the levels answer it again.
   const showSummary = wasCompleted && !allowPractice && !practice.isComplete;
@@ -42,6 +52,20 @@ export function WarmupWorkspace({ journey, onJourneyChanged, onAdvance, disabled
           {backAction ?? <p className="text-xs text-muted-foreground">{showSummary || practice.isComplete ? "Tudo pronto. Você já pode ir para a simulação." : "Acerte as três situações para liberar a simulação."}</p>}
           <WarmupAction practice={practice} canAdvance={showSummary || practice.isComplete} disabled={disabled} onAdvance={onAdvance} />
         </CardFooter>
+      </Card>
+    </section>
+  );
+}
+
+function WarmupPreparing({ levelId, backAction }: { levelId: GameLevelId; backAction?: ReactNode }) {
+  return (
+    <section aria-label="Aquecimento" className="flex flex-1 flex-col">
+      <Card variant="lesson" className="h-auto min-h-(--simulation-panel-height)">
+        <LessonHeader levelId={levelId} title="O que você faria?" description="As situações deste treino são preparadas com o contexto da sua empresa." />
+        <CardContent>
+          <p role="status" className="px-(--card-spacing) pb-3 text-sm text-muted-foreground">Aguarde um instante enquanto as situações são preparadas.</p>
+        </CardContent>
+        <CardFooter className="flex-wrap border-0">{backAction}</CardFooter>
       </Card>
     </section>
   );

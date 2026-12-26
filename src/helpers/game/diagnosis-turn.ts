@@ -1,0 +1,63 @@
+import { DIAGNOSIS_STAGES, DIAGNOSIS_SUBMISSIONS } from "@/constants/pedagogy";
+import { completedStages, conversationMoment } from "./lead-case";
+import type { ArenaPhase } from "@/types/simulation";
+import type { SimulationHistoryMessage } from "@/types/domain";
+import type { ConversationMoment, DiagnosisProgress, DiagnosisReview, DiagnosisStage, LeadCase, ToldClue } from "@/types/pedagogy";
+
+export const EMPTY_DIAGNOSIS_PROGRESS: DiagnosisProgress = { toldClues: [], questions: 0, moment: "conversation", submissions: [], notice: null };
+
+// The lead opens the conversation, so the first seller message is the only one without a question before it.
+export function isPresentation(history: SimulationHistoryMessage[]): boolean {
+  return !history.some((message) => message.role === "user");
+}
+
+export function leadTexts(history: SimulationHistoryMessage[]): { opening: string; replies: string[] } {
+  const lead = history.filter((message) => message.role === "assistant").map((message) => message.content);
+  return { opening: lead[0] ?? "", replies: lead.slice(1) };
+}
+
+function mergeTold(known: ToldClue[], fresh: ToldClue[]): ToldClue[] {
+  const ids = new Set(known.map((clue) => clue.clueId));
+  return [...known, ...fresh.filter((clue) => !ids.has(clue.clueId) && ids.add(clue.clueId))];
+}
+
+export type ConversationStep = { progress: DiagnosisProgress; closing: Exclude<ConversationMoment, "conversation"> | null; completed: DiagnosisStage[] };
+
+// Each seller message after the presentation is a question; the lead's closing is said once, when the moment first changes to it.
+export function advanceConversation(input: { progress: DiagnosisProgress; leadCase: LeadCase; told: ToldClue[]; presentation: boolean }): ConversationStep {
+  const { progress, leadCase } = input;
+  const toldClues = mergeTold(progress.toldClues, input.told);
+  const questions = progress.questions + (input.presentation ? 0 : 1);
+  const completed = completedStages(leadCase.clues, new Set(toldClues.map((clue) => clue.clueId)));
+  const moment = conversationMoment({ completed: completed.length, questions });
+  const closing = moment !== "conversation" && moment !== progress.moment ? moment : null;
+  return { progress: { ...progress, toldClues, questions, moment }, closing, completed };
+}
+
+export function submissionLimit(phase: ArenaPhase): number {
+  return DIAGNOSIS_SUBMISSIONS[phase === "boss" ? "boss" : "simulation"];
+}
+
+// The notice never reveals the need: it names a stage the lead talked about, or the sentence the seller invented.
+export function diagnosisNotice(review: DiagnosisReview, leadName: string): string {
+  const name = leadName.trim().split(/\s+/)[0];
+  if (review.problem === "invented") return `${name} não disse isto: “${review.invented ?? ""}”. Tire esse trecho do diagnóstico.`;
+  if (review.problem === "support") return `Você entendeu do que ${name} precisa. Agora cite pelo menos duas coisas que ${name} contou.`;
+  const stage = DIAGNOSIS_STAGES.find((item) => item.id === review.missedStage);
+  const first = `Ainda não é disso que ${name} precisa.`;
+  return stage ? `${first} Releia o que ${name} contou sobre: ${stage.label.toLowerCase()}.` : first;
+}
+
+export type VerdictStep = { progress: DiagnosisProgress; approved: boolean; lost: boolean };
+
+// The submission is spent whatever the verdict; a rejected one leaves a notice only while another submission is left.
+export function recordSubmission(progress: DiagnosisProgress, input: { text: string; review: DiagnosisReview; comment: string; phase: ArenaPhase; leadName: string }): VerdictStep {
+  const submissions = [...progress.submissions, { text: input.text, review: input.review, comment: input.comment }];
+  if (input.review.approved) return { progress: { ...progress, submissions, notice: null }, approved: true, lost: false };
+  const left = submissionLimit(input.phase) - submissions.length;
+  return {
+    progress: { ...progress, submissions, notice: left > 0 ? diagnosisNotice(input.review, input.leadName) : null },
+    approved: false,
+    lost: left <= 0,
+  };
+}

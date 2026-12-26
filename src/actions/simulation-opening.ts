@@ -13,26 +13,30 @@ import {
   drawIcpSegment,
   drawLeadMismatch,
   drawPainPoint,
+  drawRequestFits,
 } from "@/helpers/game/scenarios";
+import { generateLeadCase } from "@/lib/ai/diagnosis";
 import { generateLevelOneOpening } from "@/lib/ai/level-one";
-import { generateLevelTwoOpening } from "@/lib/ai/level-two";
 import { readJourneyV2 } from "@/lib/supabase/journey-store";
 import {
   commitSimulationOpening,
   getPreviousSimulationLead,
+  getRecentLeadOpenings,
   prepareSimulationOpening,
 } from "@/lib/supabase/simulation-store";
 import type { CurrentActor } from "@/types/auth";
-import type { DiagnosisCase, PedagogyScenario } from "@/types/pedagogy";
+import type { Company } from "@/helpers/ai/diagnosis-prompts";
+import type { PedagogyScenario } from "@/types/pedagogy";
 import type { AttemptView, SimulationPersonaContext } from "@/types/simulation";
 
 const defaults = {
   prepareSimulationOpening,
   commitSimulationOpening,
   getPreviousSimulationLead,
+  getRecentLeadOpenings,
   readJourneyV2,
   generateLevelOneOpening,
-  generateLevelTwoOpening,
+  generateLeadCase,
 };
 export type SimulationOpeningDependencies = typeof defaults;
 type OpeningEvents = {
@@ -53,22 +57,17 @@ export async function openSimulationConversation(
   if (prepared.kind === "opened") return { attempt: prepared.attempt };
   const { seed, levelId, phase, tenantConfig } =
     prepared.context.scenarioSnapshot;
-  const [previous, journey] = await Promise.all([
+  const [previous, journey, recentOpenings] = await Promise.all([
     dependencies.getPreviousSimulationLead(actor, { levelId, sessionId }),
     dependencies.readJourneyV2(actor),
+    levelId === 2
+      ? dependencies.getRecentLeadOpenings(actor, sessionId)
+      : Promise.resolve([]),
   ]);
   const mismatch = levelId === 1 && drawLeadMismatch({ seed, phase, journey });
   const drawnSegment = drawIcpSegment({ seed, mismatch, tenantConfig });
   const qualifiedLead =
-    levelId === 2
-      ? {
-          segment: drawnSegment ?? "B2B",
-          need: drawPainPoint({
-            journey,
-            painPoints: tenantConfig.productPainPoints,
-          }),
-        }
-      : undefined;
+    levelId === 2 ? { segment: drawnSegment ?? "B2B" } : undefined;
   const segment = qualifiedLead?.segment ?? drawnSegment;
   const lead = buildLeadIdentity({
     seed,
@@ -95,6 +94,15 @@ export async function openSimulationConversation(
           sessionId,
           scenario,
           persona,
+          {
+            company: tenantConfig,
+            pain: drawPainPoint({
+              journey,
+              painPoints: tenantConfig.productPainPoints,
+            }),
+            requestFits: drawRequestFits({ seed, phase, journey }),
+            recentOpenings,
+          },
           dependencies,
         )
       : {
@@ -127,23 +135,24 @@ async function generateLevelTwoOpeningDraw(
   sessionId: string,
   scenario: PedagogyScenario,
   personaContext: SimulationPersonaContext,
+  draw: {
+    company: Company;
+    pain: string;
+    requestFits: boolean;
+    recentOpenings: string[];
+  },
   dependencies: SimulationOpeningDependencies,
 ): Promise<{
   scenario: PedagogyScenario;
   opening: { text: string; model: string };
 }> {
-  const {
-    diagnosis,
-    leadReplyText,
-    model,
-  }: { diagnosis: DiagnosisCase; leadReplyText: string; model: string } =
-    await dependencies.generateLevelTwoOpening(
-      { scenario, personaContext, sessionId },
-      { actor },
-    );
+  const written = await dependencies.generateLeadCase(
+    { ...draw, scenario, personaContext, sessionId },
+    { actor },
+  );
   return {
-    scenario: { ...scenario, diagnosis },
-    opening: { text: leadReplyText, model },
+    scenario: { ...scenario, leadCase: written.leadCase },
+    opening: { text: written.openingText, model: written.model },
   };
 }
 

@@ -11,6 +11,7 @@ const completeEnv = {
   GROQ_API_KEY: "groq-secret",
   OPENROUTER_API_KEY: "openrouter-secret",
   OPENROUTER_MODEL: "openai/gpt-oss-20b:free",
+  AI_GATEWAY_API_KEY: "gateway-secret",
 };
 
 describe("operational readiness", () => {
@@ -66,12 +67,12 @@ describe("operational readiness", () => {
   });
 
   it("names absent primary and fallback credentials without exposing configured values", () => {
-    const { readiness, ai } = getAiReadiness({ NVIDIA_API_KEY: "", GROQ_API_KEY: "", OPENROUTER_API_KEY: "" });
+    const { readiness, ai } = getAiReadiness({ NVIDIA_API_KEY: "", GROQ_API_KEY: "", OPENROUTER_API_KEY: "", AI_GATEWAY_API_KEY: "" });
 
     expect(readiness.status).toBe("blocked");
     expect(ai).toMatchObject({
       status: "blocked",
-      missingEnv: ["NVIDIA_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"],
+      missingEnv: ["NVIDIA_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "AI_GATEWAY_API_KEY"],
     });
     expect(JSON.stringify(readiness)).not.toContain("service-role-secret");
   });
@@ -93,11 +94,8 @@ describe("operational readiness", () => {
 
   it.each([
     {
-      name: "paid OpenRouter fallback models and Vercel AI Gateway env",
-      env: {
-        OPENROUTER_MODEL: "openai/gpt-oss-120b",
-        AI_GATEWAY_API_KEY: "gateway-secret",
-      },
+      name: "paid OpenRouter fallback models",
+      env: { OPENROUTER_MODEL: "openai/gpt-oss-120b" },
       secret: "gateway-secret",
     },
     {

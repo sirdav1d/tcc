@@ -22,12 +22,6 @@ export type OperationalReadinessSnapshot = {
   checks: ReadinessCheck[];
 };
 
-const aiGatewayEnvNames = [
-  "AI_GATEWAY_API_KEY",
-  "VERCEL_AI_GATEWAY_API_KEY",
-  "AI_GATEWAY_BASE_URL",
-];
-
 export function getOperationalReadiness(
   env: EnvSource = process.env,
   now = new Date()
@@ -68,25 +62,23 @@ function supabaseReadiness(env: EnvSource): ReadinessCheck {
 }
 
 function aiReadiness(env: EnvSource): ReadinessCheck {
-  const missingEnv = missing(env, ["NVIDIA_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"]);
+  const missingEnv = missing(env, ["NVIDIA_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "AI_GATEWAY_API_KEY"]);
   const groqModel = getConfiguredGroqModelName(env);
   const groqStructuredOutputUnsupported =
     hasValue(env.GROQ_API_KEY) && isKnownUnsupportedGroqStructuredOutputModel(groqModel);
   const openRouterModel = getConfiguredOpenRouterModelName(env);
-  const gatewayConfigured = aiGatewayEnvNames.filter((name) => hasValue(env[name]));
   const fallbackIsFree = isFreeOpenRouterModel(openRouterModel);
   const aiLiveEnabled = env.AI_LIVE_MODE === "true";
   const input: AiReadinessInput = {
     aiLiveEnabled,
     fallbackIsFree,
-    gatewayConfigured,
     groqStructuredOutputUnsupported,
     missingEnv,
   };
 
   return {
     id: "ai",
-    title: "IA direta via NVIDIA/Groq/OpenRouter",
+    title: "IA via NVIDIA/Groq/OpenRouter/Vercel AI Gateway",
     status: aiReadinessStatus(input),
     summary: buildAiSummary(input),
     missingEnv,
@@ -96,9 +88,8 @@ function aiReadiness(env: EnvSource): ReadinessCheck {
         ? [`GROQ_MODEL=${groqModel} não suporta saída estruturada json_schema.`]
         : []),
       "OpenRouter deve permanecer apenas como fallback com modelo gratuito terminado em `:free`.",
-      "AI Gateway da Vercel não deve ser configurado neste projeto.",
+      "O AI Gateway da Vercel é o último fallback e usa somente os modelos gratuitos de `src/constants/ai.ts`.",
       ...(fallbackIsFree ? [] : ["`OPENROUTER_MODEL` precisa apontar para um modelo gratuito `:free`."]),
-      ...gatewayConfigured.map((name) => `${name} deve ser removida para evitar AI Gateway.`),
     ],
   };
 }
@@ -113,7 +104,6 @@ function hasAiBlocker(input: AiReadinessInput) {
     input.missingEnv.length > 0,
     input.groqStructuredOutputUnsupported,
     !input.fallbackIsFree,
-    input.gatewayConfigured.length > 0,
   ].some(Boolean);
 }
 
@@ -134,18 +124,13 @@ function aggregateStatus(checks: ReadinessCheck[]): ReadinessStatus {
 type AiReadinessInput = {
   aiLiveEnabled: boolean;
   fallbackIsFree: boolean;
-  gatewayConfigured: string[];
   groqStructuredOutputUnsupported: boolean;
   missingEnv: string[];
 };
 
 function buildAiSummary(input: AiReadinessInput) {
-  if (input.gatewayConfigured.length > 0) {
-    return "AI Gateway da Vercel foi detectado, mas o projeto deve usar AI SDK direto.";
-  }
-
   if (input.missingEnv.length > 0) {
-    return "Credenciais diretas de IA ainda não estão completas.";
+    return "Credenciais de IA ainda não estão completas.";
   }
 
   if (input.groqStructuredOutputUnsupported) {
@@ -160,5 +145,5 @@ function buildAiSummary(input: AiReadinessInput) {
     return "Credenciais existem, mas `AI_LIVE_MODE` está desativado; simulações usam fallback determinístico.";
   }
 
-  return "NVIDIA principal, Groq e OpenRouter gratuito de fallback estão configurados sem AI Gateway.";
+  return "NVIDIA principal e os fallbacks Groq, OpenRouter gratuito e Vercel AI Gateway gratuito estão configurados.";
 }

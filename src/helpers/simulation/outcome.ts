@@ -28,8 +28,12 @@ export function getUnlockProgress(journey: UserJourney, levelId: GameLevelId) {
 }
 
 // While a Level 1 challenge is active, the browser must not learn the lead type from the evaluation.
+// While a Level 2 attempt is active, the judge's comment stays out of the browser unless it was already said in the conversation.
 export function playerVisibleTurn(result: TurnResult): TurnResult {
   const { attempt, evaluation } = result;
+  if (attempt.levelId === 2 && attempt.status === "active" && !attempt.messages.some((message) => message.role === "assistant" && message.content === evaluation.leadReplyText)) {
+    return { ...result, evaluation: { ...evaluation, leadReplyText: "" } };
+  }
   if (attempt.levelId !== 1 || attempt.phase !== "boss" || attempt.status !== "active") return result;
   const visible: SimulationEvaluation = { ...evaluation, feedback: "", evidenceIds: [],
     failureCodes: evaluation.failureCodes?.filter((code) => code === "violated:confrontation") };

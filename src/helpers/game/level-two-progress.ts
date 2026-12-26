@@ -1,20 +1,69 @@
-import { LEVEL_ONE_STEP_INSTRUCTIONS, LEVEL_TWO_STEPS } from "@/constants/pedagogy";
-import type { buildLevelOneProgress } from "@/helpers/game/level-one-progress";
-import type { AttemptChecklistItem } from "@/types/simulation";
+import { DIAGNOSIS_STAGES, DIAGNOSIS_SUBMISSIONS, MAX_SELLER_QUESTIONS } from "@/constants/pedagogy";
+import type { AttemptDiagnosis } from "@/types/simulation";
+import type { ConversationMoment, DiagnosisStage } from "@/types/pedagogy";
+import type { GamePhase } from "@/types/domain";
 
-type LevelOneProgress = ReturnType<typeof buildLevelOneProgress>;
+export type DiagnosisPanelModel = {
+  stages: Array<{ id: DiagnosisStage; label: string; done: boolean }>;
+  // Only the simulation tells the player that the diagnosis is open; the challenge never shows suggestions.
+  complete: boolean;
+  ideas: string[];
+};
 
-// The attempt only receives its checklist with the lead's first message. Until then the panel shows the same four items, all pending.
-export function buildPendingDiagnosis(): AttemptChecklistItem[] {
-  return LEVEL_TWO_STEPS.map(({ id, label }) => ({ id, label, state: "pending" as const }));
+// Until the server sends the diagnosis, the panel shows an attempt that has not started the conversation.
+export function emptyDiagnosis(phase: GamePhase): AttemptDiagnosis {
+  return {
+    moment: "conversation",
+    questions: 0,
+    stages: DIAGNOSIS_STAGES.map(({ id }) => ({ id, done: false })),
+    hints: [],
+    submissionsLeft: phase === "boss" ? DIAGNOSIS_SUBMISSIONS.boss : DIAGNOSIS_SUBMISSIONS.simulation,
+    notice: null,
+    draft: null,
+    result: null,
+  };
 }
 
-// Level 2 has no decision step. Nothing pending only happens when the attempt ended, and the support hides the decision for an ended attempt.
-export function buildLevelTwoProgress(checklist: AttemptChecklistItem[], vagueFactId: string | null): LevelOneProgress {
-  const pending = new Set(checklist.filter((item) => item.state === "pending").map((item) => item.id));
-  const vague = LEVEL_TWO_STEPS.find((step) => step.factId === vagueFactId);
-  const current = vague && pending.has(vague.id) ? vague : LEVEL_TWO_STEPS.find((step) => pending.has(step.id));
-  if (!current) return { currentStep: null, decisionReady: true, decisionInstruction: LEVEL_ONE_STEP_INSTRUCTIONS.decision, decisionExamples: null };
-  const instruction = current === vague ? `${LEVEL_ONE_STEP_INSTRUCTIONS.retry} ${current.instruction}` : current.instruction;
-  return { currentStep: { factId: current.id, label: current.label, instruction, example: current.example }, decisionReady: false, decisionInstruction: LEVEL_ONE_STEP_INSTRUCTIONS.decision, decisionExamples: null };
+export function questionsLeft(diagnosis: Pick<AttemptDiagnosis, "questions">) {
+  return Math.max(0, MAX_SELLER_QUESTIONS - diagnosis.questions);
+}
+
+export function questionsLeftText(count: number) {
+  if (count === 0) return "Não restam perguntas.";
+  return count === 1 ? "Resta 1 pergunta." : `Restam ${count} perguntas.`;
+}
+
+// The draft outlives the drawer and a page reload, but only for the attempt it belongs to.
+export function diagnosisDraftKey(attemptId: string) {
+  return `cernify:level-two-diagnosis:${attemptId}`;
+}
+
+// The AI writes some of them the way the lead types, all in lower case.
+const startsUpper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+// `ideas` follow the lead's last answer. After a reload, or when they fail, the ones written with the case take their place.
+export function buildDiagnosisPanel(diagnosis: AttemptDiagnosis, phase: GamePhase, ideas: string[] | null = null): DiagnosisPanelModel {
+  const stages = DIAGNOSIS_STAGES.map(({ id, label }) => ({
+    id,
+    label,
+    done: diagnosis.stages.some((stage) => stage.id === id && stage.done),
+  }));
+  const open = phase === "simulation" && !stages.every((stage) => stage.done);
+  return {
+    stages,
+    complete: phase === "simulation" && !open && diagnosis.moment === "ready",
+    ideas: open ? (ideas ?? diagnosis.hints.map((hint) => hint.question)).map(startsUpper) : [],
+  };
+}
+
+// true opens the drawer, false closes it, null leaves it as it is.
+export function diagnosisDrawerTransition(before: ConversationMoment, after: ConversationMoment): boolean | null {
+  if (after === "conversation") return false;
+  if (after === "closed") return true;
+  return before === "conversation" ? true : null;
+}
+
+export function leadFirstName(name: string | null | undefined): string | null {
+  const first = name?.trim().split(/\s+/)[0];
+  return first ? first : null;
 }

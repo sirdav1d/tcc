@@ -16,7 +16,9 @@ export type LevelOneIntents = {
   asked: IcpCriterionRef[]; decision: "none" | "advance" | "disqualify";
   reason: IcpCriterionRef | "none"; respectful: boolean;
 };
-// Why a level one decision was not accepted, without revealing whether the lead is approvable.
+// The button the seller presses once the level one conversation has ended.
+export type LevelOneDecision = "qualify" | "disqualify";
+// Recorded when the seller writes a decision before the buttons; attempts played before the buttons may hold "mismatch".
 export type LevelOneDecisionNotice = "incomplete" | "mismatch";
 export type LevelOneSupport = "guided" | "independent" | "assisted" | "ended";
 // Level 2 facts the lead can hold back: the cause, the consequence and the loss figure.
@@ -47,7 +49,7 @@ export type PedagogyScenario = {
   levelId: GameLevelId; phase: ArenaPhase; context: { market: string; offering: string; need?: string };
   identity: { company: { id: string; name: string }; contact: { name: string; role: string } };
   publicFactIds: string[]; revealRules: Record<string, string[]>;
-  segment: "B2B" | "B2C"; teamSize: number; icp?: IcpScenarioFacts; diagnosis?: DiagnosisCase;
+  segment: "B2B" | "B2C"; teamSize: number; icp?: IcpScenarioFacts; diagnosis?: DiagnosisCase; leadCase?: LeadCase;
   objection: "adoption" | "implementation";
   budget: "approved" | "pending"; risk: "none" | "legal";
   meetingAt: string; meetingWindowEnd: string;
@@ -59,7 +61,7 @@ export type PedagogyCrmClaim = {
 export type LevelEvidenceInput = {
   levelId: GameLevelId; scenario: PedagogyScenario;
   previousEvidence: AssessmentEvidence[]; sourceTurnId: string;
-  message: string; crm?: Partial<CrmState>; intents?: LevelOneIntents; diagnosisIntents?: LevelTwoIntents;
+  message: string; crm?: Partial<CrmState>; intents?: LevelOneIntents; decision?: LevelOneDecision | null; diagnosisIntents?: LevelTwoIntents;
   disclosedFactIds?: string[];
 };
 export type LevelEvidenceResult = {
@@ -73,3 +75,30 @@ export type EvidenceRule = {
   check?: (input: LevelEvidenceInput) => boolean;
 };
 export type LevelRubric = { technique: SalesTechnique; criteria: string[]; guidance: string };
+
+// Level 2 free conversation: the lead knows the clues; only the server knows the need, the reason and which clues matter.
+export type DiagnosisStage = "today" | "obstacle" | "goal";
+export type LeadClue = { id: string; stage: DiagnosisStage; fact: string; topic: string; question: string; decisive: boolean };
+export type LeadCase = {
+  complaint: string; request: string; requestFits: boolean; clues: LeadClue[];
+  // The names and habits the lead answers with when the question is not about a clue. Attempts opened before it have none.
+  routine?: string;
+  need: string; reason: string; closing: { ready: string; closed: string };
+};
+export type ToldClue = { clueId: string; quote: string };
+export type ConversationMoment = "conversation" | "ready" | "closed";
+export type DiagnosisSupport = { diagnosisQuote: string; leadQuote: string };
+export type DiagnosisJudgement = {
+  conclusion: "matches" | "differs" | "absent"; conclusionQuote: string;
+  supports: DiagnosisSupport[]; invented: string[]; comment: string;
+};
+export type DiagnosisReview = {
+  approved: boolean; problem: "conclusion" | "invented" | "support" | null;
+  supports: DiagnosisSupport[]; invented: string | null; missedStage: DiagnosisStage | null;
+};
+// Private to the server, kept in the attempt's pedagogy state.
+export type DiagnosisSubmission = { text: string; review: DiagnosisReview; comment: string };
+export type DiagnosisProgress = {
+  toldClues: ToldClue[]; questions: number; moment: ConversationMoment;
+  submissions: DiagnosisSubmission[]; notice: string | null;
+};

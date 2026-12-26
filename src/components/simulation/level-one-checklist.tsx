@@ -31,16 +31,9 @@ const CHECKLIST_STATE_VIEW: Record<
 
 const DETAIL_CLASS = "text-[13px] leading-5 text-muted-foreground";
 
-export function ChecklistItem({
-  item,
-  pendingLabel,
-}: {
-  item: AttemptChecklistItem;
-  pendingLabel?: string;
-}) {
+export function ChecklistItem({ item }: { item: AttemptChecklistItem }) {
   const { Icon, iconClass, stateLabel } = CHECKLIST_STATE_VIEW[item.state];
   const { title, limit } = criterionView(item);
-  const visibleState = item.state === "pending" ? pendingLabel : undefined;
   return (
     <li className="flex min-w-0 items-start gap-2.5">
       <Icon
@@ -49,9 +42,7 @@ export function ChecklistItem({
       />
       <div className="flex min-w-0 flex-1 flex-col [overflow-wrap:anywhere]">
         <span className="text-sm leading-5 font-medium">{title}</span>
-        <span className={visibleState ? DETAIL_CLASS : "sr-only"}>
-          {visibleState ?? stateLabel}
-        </span>
+        <span className="sr-only">{stateLabel}</span>
         {limit && <span className={DETAIL_CLASS}>{limit}</span>}
         {item.answer && (
           <q className={cn("line-clamp-2", DETAIL_CLASS)} title={item.answer}>

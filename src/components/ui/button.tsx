@@ -25,6 +25,7 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         "destructive-solid": "bg-destructive font-medium text-background hover:bg-destructive/90 focus-visible:ring-destructive/40",
+        "success-solid": "bg-success font-medium text-background hover:bg-success/90 focus-visible:ring-success/40",
         link: "text-foreground underline-offset-4 hover:underline",
         "link-primary": "text-primary hover:underline underline-offset-4 [&_svg]:text-current",
         "link-muted": "text-muted-foreground hover:underline underline-offset-4",

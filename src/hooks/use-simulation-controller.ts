@@ -20,8 +20,9 @@ import { useSimulationSession } from "@/hooks/use-simulation-session";
 import { useSimulationStream } from "@/hooks/use-simulation-stream";
 import { useCrmSync } from "@/hooks/use-crm-sync";
 import type { UserJourney } from "@/types/domain";
+import type { LevelOneDecision } from "@/types/pedagogy";
 import type { ArchivedCrmDraft } from "@/types/simulation-ui";
-import type { AttemptView } from "@/types/simulation";
+import type { AttemptView, TurnKind } from "@/types/simulation";
 
 export function useSimulationController(
   initialJourney: UserJourney,
@@ -37,6 +38,7 @@ export function useSimulationController(
   );
   const crm = useCrmSync(initialAttempt);
   const submitting = useRef(false);
+  const conflicted = useRef(false);
   const [pending, setPending] = useState(false);
   const [opening, setOpening] = useState<{
     sessionId: string;
@@ -59,6 +61,7 @@ export function useSimulationController(
     return true;
   }
   function rejectTurn(attempt: AttemptView | null) {
+    conflicted.current = true;
     session.rejectRequest();
     hydrate(attempt);
   }
@@ -97,7 +100,7 @@ export function useSimulationController(
         "interrupted",
       );
   }
-  async function submitMessage(message = session.input) {
+  async function submitTurn(message: string, kind: TurnKind) {
     if (
       submitting.current ||
       !message.trim() ||
@@ -110,7 +113,7 @@ export function useSimulationController(
     try {
       await crm.flush();
       controller.signal.throwIfAborted();
-      const request = session.prepareRequest(message);
+      const request = session.prepareRequest(message, kind);
       session.showPending(request);
       const response = await sendSimulationTurn(request, controller.signal);
       await consumeStream(response);
@@ -125,6 +128,18 @@ export function useSimulationController(
       submitting.current = false;
       setPending(false);
     }
+  }
+  function submitMessage(message = session.input) {
+    return submitTurn(message, "message");
+  }
+  function submitDiagnosis(text: string) {
+    return submitTurn(text, "diagnosis");
+  }
+  // A conflict here means an earlier click was already stored: the attempt ended and the journey moved on without this page.
+  async function submitDecision(decision: LevelOneDecision, message: string) {
+    conflicted.current = false;
+    await submitTurn(message, decision);
+    if (conflicted.current) await synchronize();
   }
   async function openConversation() {
     if (submitting.current || !needsLeadOpening(session.attempt)) return;
@@ -227,6 +242,8 @@ export function useSimulationController(
         : null),
     openConversation,
     submitMessage,
+    submitDiagnosis,
+    submitDecision,
     synchronize,
     restart,
     prepareDeparture,

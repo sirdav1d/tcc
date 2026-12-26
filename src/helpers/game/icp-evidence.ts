@@ -17,7 +17,7 @@ import type {
   IcpCriterionRef,
   IcpScenarioFacts,
   LevelEvidenceInput,
-  LevelOneDecisionNotice,
+  LevelOneDecision,
   LevelOneDisclosure,
   LevelOneIntents,
   LevelOnePurchase,
@@ -43,10 +43,6 @@ const RED_FLAG_REF = /^redFlag:(\d+)$/;
 const CRITERIA_FACT: Record<string, string> = {
   segment: "customer-segment",
   size: "sales-team-size",
-};
-const FAILING_CRITERION: Record<string, string> = {
-  segment: "segment-confirmed",
-  size: "size-confirmed",
 };
 
 // Matched against normalized text. "o pessoal" means a group of people, not a personal purchase.
@@ -212,6 +208,12 @@ export function validatedDisclosureFactIds(input: {
             input.scenario.icp,
             disclosure.factId,
           );
+          // For a budget or a deadline the number speaks for itself: the AI often labels "R$ 1.250" as confirmed because the
+          // lead confirmed a value, when the criterion ("below R$ 800") is denied.
+          const labelAgrees =
+            disclosure.state === "unclear" ||
+            disclosure.state === expected ||
+            isNumberCriterion(input.scenario.icp, disclosure.factId);
           // The AI label is not the gatekeeper: the literal quote must match the state the frozen scenario implies.
           return (
             expected !== undefined &&
@@ -219,7 +221,7 @@ export function validatedDisclosureFactIds(input: {
             quote.length > 0 &&
             quote.length <= 240 &&
             input.leadReplyText.includes(quote) &&
-            (disclosure.state === "unclear" || disclosure.state === expected) &&
+            labelAgrees &&
             quoteMatchesFact(
               input.scenario.icp,
               disclosure.factId,
@@ -231,6 +233,11 @@ export function validatedDisclosureFactIds(input: {
         .map((disclosure) => disclosure.factId),
     ),
   ];
+}
+
+function isNumberCriterion(icp: IcpScenarioFacts, factId: string) {
+  const kind = factId.startsWith(RED_FLAG_PREFIX) && redFlagKind(redFlagText(icp, factId));
+  return kind === "budget" || kind === "delivery";
 }
 
 function quoteMatchesFact(
@@ -319,8 +326,10 @@ function matchesBudgetDisclosure(
   state: LevelOneDisclosure["state"],
 ) {
   const threshold = firstNumber(flag);
-  const amount = firstNumber(text);
+  const amount = statedAmount(text, threshold);
+  // A lead of few words answers with the number alone ("1600").
   const hasBudgetContext =
+    /^\s*\d[\d.,]*\s*$/.test(text) ||
     /\b(?:orcamento|invest(?:ir|imento)|gastar|valor|pagar|por maquina)\b|r\$|\breais\b/.test(
       text,
     );
@@ -423,6 +432,12 @@ function firstNumber(text: string) {
   return Number.isFinite(number) ? number : null;
 }
 
+// The lead may name the limit before its own value: "acima dos R$ 800, uns R$ 1.450".
+function statedAmount(text: string, limit: number | null) {
+  const prices = [...text.matchAll(/r\$ ?(\d[\d.,]*)/g)].map((match) => firstNumber(match[1]));
+  return prices.find((price) => price !== null && price !== limit) ?? firstNumber(text);
+}
+
 function deliveryHours(text: string) {
   const match = /\b(\d+(?:[.,]\d+)?)\s*(h|horas?|dias?|semanas?)\b/.exec(text);
   if (!match) return null;
@@ -465,53 +480,25 @@ function informationCriteria(
   return done;
 }
 
-function isDecisionCorrect(
-  icp: IcpScenarioFacts,
-  intents: LevelOneIntents,
-  factsBefore: Set<string>,
-) {
-  if (intents.decision === "advance") {
-    return (
-      icp.failing === null && informationCriteria(icp, factsBefore).length === 3
-    );
-  }
-  return (
-    icp.failing !== null &&
-    intents.reason === icp.failing &&
-    factsBefore.has(factForRef(icp.failing))
-  );
+// The button is judged against the lead itself, so a right guess after the tenth question still wins.
+function isDecisionCorrect(icp: IcpScenarioFacts, decision: LevelOneDecision) {
+  return (decision === "qualify") === (icp.failing === null);
 }
 
-// Uses only the facts known before the message, like isDecisionCorrect. "mismatch" means the decision contradicts what is already known.
-export function icpDecisionNotice(
-  input: IcpEvidenceInput,
-): LevelOneDecisionNotice | null {
-  const { icp } = input.scenario;
-  const factsBefore = previousFacts(input);
-  if (
-    input.intents.decision === "none" ||
-    isDecisionCorrect(icp, input.intents, factsBefore)
-  )
-    return null;
-  const failingKnown =
-    icp.failing !== null && factsBefore.has(factForRef(icp.failing));
-  const allCriteriaKnown = informationCriteria(icp, factsBefore).length === 3;
-  return failingKnown || allCriteriaKnown ? "mismatch" : "incomplete";
-}
-
-function decisionViolations(
-  icp: IcpScenarioFacts,
-  intents: LevelOneIntents,
-  factsBefore: Set<string>,
-) {
+// A written decision never ends the attempt nor counts as a mistake: only the button decides.
+function turnViolations({ scenario, intents, decision }: IcpEvidenceInput) {
   const violations: string[] = [];
-  const wrongAdvance = intents.decision === "advance" && icp.failing !== null;
-  const wrongDisqualify =
-    intents.decision === "disqualify" &&
-    !isDecisionCorrect(icp, intents, factsBefore);
-  if (wrongAdvance || wrongDisqualify) violations.push("fit-decision");
+  if (decision && !isDecisionCorrect(scenario.icp, decision))
+    violations.push("fit-decision");
   if (!intents.respectful) violations.push("confrontation");
   return violations;
+}
+
+function decisionCriteria(icp: IcpScenarioFacts, decision: LevelOneDecision) {
+  return [
+    `decision-${decision}`,
+    ...(isDecisionCorrect(icp, decision) ? ["fit-decision"] : []),
+  ];
 }
 
 function previousObservedIds(input: LevelEvidenceInput) {
@@ -530,13 +517,11 @@ function previousFacts(input: LevelEvidenceInput) {
   );
 }
 
-function requiredAfter(icp: IcpScenarioFacts, observed: Set<string>) {
-  const all = [...PEDAGOGY_RUBRICS[1].criteria];
-  if (icp.failing === null || !observed.has("fit-decision")) return all;
-  const failingCriterion = FAILING_CRITERION[icp.failing];
-  return failingCriterion
-    ? ["fit-decision", failingCriterion]
-    : ["fit-decision"];
+// The right decision completes the level, whatever was left to ask.
+function requiredAfter(observed: Set<string>) {
+  return observed.has("fit-decision")
+    ? ["fit-decision"]
+    : [...PEDAGOGY_RUBRICS[1].criteria];
 }
 
 export function evaluateIcpEvidence(
@@ -556,19 +541,15 @@ export function evaluateIcpEvidence(
     (fact) => applicableFactIds.has(fact) && !factsBefore.has(fact),
   );
   const factsAfter = new Set([...factsBefore, ...newFacts]);
-  const violations = decisionViolations(icp, input.intents, factsBefore);
-  const decided =
-    input.intents.decision !== "none" &&
-    violations.length === 0 &&
-    isDecisionCorrect(icp, input.intents, factsBefore);
+  const violations = turnViolations(input);
   const reached = [
     ...checkedRedFlagIds(icp, factsAfter),
     ...informationCriteria(icp, factsAfter),
-    ...(decided ? ["fit-decision"] : []),
+    ...(input.decision ? decisionCriteria(icp, input.decision) : []),
   ];
   const seen = previousObservedIds(input);
   const observed = reached.filter((id) => !seen.has(id));
-  const required = requiredAfter(icp, new Set([...seen, ...observed]));
+  const required = requiredAfter(new Set([...seen, ...observed]));
   return {
     observed,
     factIds: newFacts,

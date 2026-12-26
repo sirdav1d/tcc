@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { evaluateLevelEvidence } from "@/helpers/game/evidence";
-import { icpDecisionNotice, purchaseUseAnswers, revealedIcpFacts, validatedDisclosureFactIds, withCurrentReplyQuote } from "@/helpers/game/icp-evidence";
+import { purchaseUseAnswers, revealedIcpFacts, validatedDisclosureFactIds, withCurrentReplyQuote } from "@/helpers/game/icp-evidence";
 import { createPedagogyScenario, drawLeadMismatch } from "@/helpers/game/scenarios";
 import { demoTenantConfig } from "@/constants/demo";
 import type { IcpCriteria } from "@/types/domain";
-import type { AssessmentEvidence, IcpCriterionRef, IcpScenarioFacts, LevelOneIntents, PedagogyScenario } from "@/types/pedagogy";
+import type { AssessmentEvidence, IcpCriterionRef, IcpScenarioFacts, LevelOneDecision, LevelOneIntents, PedagogyScenario } from "@/types/pedagogy";
 
 const criteria: IcpCriteria = { segments: ["B2B"], size: { label: "pessoas em vendas", minimum: 10 }, redFlags: ["a", "b"] };
 
@@ -26,12 +26,12 @@ function checkSegment(segment: "B2B" | "B2C", quote: string) {
     disclosures: [{ factId: "customer-segment", state: "confirmed", quote }], leadReplyText: quote });
 }
 
-type TestTurn = Partial<LevelOneIntents> & { disclosedFactIds?: string[] };
+type TestTurn = Partial<LevelOneIntents> & { disclosedFactIds?: string[]; button?: LevelOneDecision };
 function run(scenario: PedagogyScenario, turns: TestTurn[]) {
   let previousEvidence: AssessmentEvidence[] = [];
   const results = turns.map((patch, index) => {
-    const { disclosedFactIds, ...intentPatch } = patch;
-    const result = evaluateLevelEvidence({ levelId: 1, scenario, previousEvidence, sourceTurnId: `t${index}`, message: "x", intents: intents(intentPatch), disclosedFactIds });
+    const { disclosedFactIds, button, ...intentPatch } = patch;
+    const result = evaluateLevelEvidence({ levelId: 1, scenario, previousEvidence, sourceTurnId: `t${index}`, message: "x", intents: intents(intentPatch), disclosedFactIds, decision: button });
     previousEvidence = result.evidence;
     return result;
   });
@@ -74,31 +74,25 @@ describe("regras do nível 1 sobre intenções", () => {
     const { observedIds } = run(scenario, [{}]);
     expect(observedIds(0)).toEqual(expect.arrayContaining(["n1.size-confirmed", "n1.redflags-checked"]));
   });
-  it("lead dentro do ICP, tudo verificado e avanço respeitoso conclui", () => {
-    const asked: IcpCriterionRef[] = ["segment", "size", "redFlag:0", "redFlag:1"];
-    const disclosedFactIds = ["customer-segment", "sales-team-size", "red-flag:0", "red-flag:1"];
-    const { results } = run(buildScenario({ failing: null }), [{ asked, disclosedFactIds }, { decision: "advance" }]);
-    expect(results[0].completed).toBe(false);
-    expect(results[1].completed).toBe(true);
+  const everything = { disclosedFactIds: ["customer-segment", "sales-team-size", "red-flag:0", "red-flag:1"] };
+  it.each([
+    ["qualify", null, true], ["disqualify", null, false], ["qualify", "size", false], ["disqualify", "size", true],
+  ] as const)("o botão %s com impedimento %s vence: %s", (button, failing, wins) => {
+    for (const before of [[everything], []]) {
+      const { last } = run(buildScenario({ failing }), [...before, { button }]);
+      expect(last.completed).toBe(wins);
+      expect(last.failureCodes.includes("violated:fit-decision")).toBe(!wins);
+      expect(last.evidence).toContainEqual(expect.objectContaining({ criterionId: `n1.decision-${button}`, kind: "observed" }));
+    }
   });
-  it("desqualificar pelo critério reprovado já verificado conclui sem os demais", () => {
-    const scenario = buildScenario({ failing: "size", size: 4 });
-    const { results } = run(scenario, [{ asked: ["size"], disclosedFactIds: ["sales-team-size"] }, { decision: "disqualify", reason: "size" }]);
-    expect(results[1].completed).toBe(true);
-    expect(results[1].failureCodes).toEqual([]);
-  });
-  it("desqualificar sem ter verificado o critério é violação", () => {
-    const { last } = run(buildScenario({ failing: "size", size: 4 }), [{ decision: "disqualify", reason: "size" }]);
-    expect(last.failureCodes).toContain("violated:fit-decision");
-    expect(last.completed).toBe(false);
-  });
-  it("avançar com lead fora do ICP é violação; decisão correta sem respeito é confronto", () => {
-    const scenario = buildScenario({ failing: "size", size: 4 });
-    const checkedSize = { asked: ["size"] as IcpCriterionRef[], disclosedFactIds: ["sales-team-size"] };
-    expect(run(scenario, [checkedSize, { decision: "advance" }]).last.failureCodes).toContain("violated:fit-decision");
-    const rude = run(scenario, [checkedSize, { decision: "disqualify", reason: "size", respectful: false }]).last;
-    expect(rude.failureCodes).toContain("violated:confrontation");
-    expect(rude.completed).toBe(false);
+  it.each([["advance", null], ["disqualify", "size"], ["advance", "size"], ["disqualify", null]] as const)(
+    "a decisão escrita %s com impedimento %s não encerra nem viola", (decision, failing) => {
+      const { last } = run(buildScenario({ failing }), [everything, { decision, reason: failing ?? "none" }]);
+      expect(last.completed).toBe(false);
+      expect(last.failureCodes).not.toContain("violated:fit-decision");
+    });
+  it("mensagem sem respeito é confronto", () => {
+    expect(run(buildScenario(), [{ respectful: false }]).last.failureCodes).toContain("violated:confrontation");
   });
   it("referência inválida do classificador é ignorada", () => {
     const { last } = run(buildScenario(), [{ asked: ["redFlag:5" as IcpCriterionRef] }]);
@@ -226,6 +220,29 @@ describe("regras do nível 1 sobre intenções", () => {
     expect(checkDisclosure(reseller, "confirmed", "sem revenda")).toEqual([]);
     expect(checkDisclosure(reseller, "confirmed", "Não é para uso próprio, é para revenda.")).toEqual(["red-flag:0"]);
     expect(checkDisclosure(reseller, "confirmed", "Não vou revender; sou revendedora.")).toEqual([]);
+  });
+
+  describe("orçamento e prazo que o lead respondeu com um número", () => {
+    const criteria = { segments: ["B2C"], size: null, redFlags: ["Orçamento abaixo de R$ 800 por máquina", "Precisa de entrega em menos de 48 horas"] } as IcpCriteria;
+    const read = (failing: IcpScenarioFacts["failing"], factId: string, state: "confirmed" | "denied", quote: string) => validatedDisclosureFactIds({
+      scenario: buildScenario({ segment: "B2C", failing }, criteria), intents: intents(), disclosures: [{ factId, state, quote }], leadReplyText: quote });
+    it("contam mesmo quando a IA erra a etiqueta", () => {
+      expect(read(null, "red-flag:0", "confirmed", "Tenho um orçamento de R$ 1.250 por máquina.")).toEqual(["red-flag:0"]);
+      expect(read(null, "red-flag:1", "confirmed", "Preciso receber em 6 dias.")).toEqual(["red-flag:1"]);
+      expect(read("redFlag:0", "red-flag:0", "denied", "R$ 520 por máquina")).toEqual(["red-flag:0"]);
+    });
+    it("aceitam a resposta que é só o número", () => {
+      expect(read(null, "red-flag:0", "confirmed", "1600")).toEqual(["red-flag:0"]);
+      expect(read(null, "red-flag:0", "denied", "Somos 1600")).toEqual([]);
+    });
+    it("continuam pendentes quando o número contradiz o caso do lead", () => {
+      expect(read("redFlag:0", "red-flag:0", "confirmed", "Tenho um orçamento de R$ 1.250 por máquina.")).toEqual([]);
+      expect(read(null, "red-flag:1", "denied", "Preciso receber em 12 horas.")).toEqual([]);
+    });
+    it("leem o valor do lead, e não o limite que ele citou junto", () => {
+      expect(read(null, "red-flag:0", "denied", "Pensei em algo acima dos R$ 800, por exemplo uns R$ 1.450 por máquina.")).toEqual(["red-flag:0"]);
+      expect(read(null, "red-flag:0", "denied", "Uns R$ 800 por máquina.")).toEqual([]);
+    });
   });
 
   it("mantém orçamento sem valor concreto pendente", () => {
@@ -478,31 +495,6 @@ describe("tipo do lead no nível 1", () => {
     const scenario = createPedagogyScenario({ seed: "s", levelId: 1, phase: "simulation", mismatch: true, tenantConfig: { ...demoTenantConfig, icpCriteria },
       createdAt: "2026-09-07T12:00:00Z", contact: { name: "Ana", role: "Head" } });
     expect(scenario.icp?.failing).toBeNull();
-  });
-});
-
-describe("aviso de decisão do nível 1", () => {
-  const notice = (failing: IcpCriterionRef | null, factIds: string[], patch: Partial<LevelOneIntents>) => icpDecisionNotice({
-    levelId: 1, scenario: buildScenario({ failing }), sourceTurnId: "t", message: "x", intents: intents(patch),
-    previousEvidence: [{ id: "e", criterionId: "n1.x", sourceTurnId: "p", kind: "observed", ruleVersion: "pedagogy-v2", factIds }] });
-  const all = ["customer-segment", "sales-team-size", "red-flag:0", "red-flag:1"];
-
-  it.each(["advance", "disqualify"] as const)("%s precipitado gera o mesmo aviso para lead aprovável e reprovável", (decision) => {
-    for (const failing of [null, "size"] as const) expect(notice(failing, ["customer-segment"], { decision })).toBe("incomplete");
-  });
-  it.each([
-    ["avançar com red flag já respondida", "redFlag:0", ["red-flag:0"], { decision: "advance" }],
-    ["desqualificar com o motivo errado", "redFlag:0", ["red-flag:0"], { decision: "disqualify", reason: "size" }],
-    ["desqualificar lead aprovável com tudo respondido", null, all, { decision: "disqualify", reason: "size" }],
-  ] as const)("%s é incompatível", (_name, failing, facts, patch) => {
-    expect(notice(failing, [...facts], patch)).toBe("mismatch");
-  });
-  it.each([
-    ["sem decisão", null, [], {}],
-    ["avanço correto", null, all, { decision: "advance" }],
-    ["desqualificação correta", "redFlag:0", ["red-flag:0"], { decision: "disqualify", reason: "redFlag:0" }],
-  ] as const)("%s não gera aviso", (_name, failing, facts, patch) => {
-    expect(notice(failing, [...facts], patch)).toBeNull();
   });
 });
 

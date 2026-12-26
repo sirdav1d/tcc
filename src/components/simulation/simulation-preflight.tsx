@@ -68,11 +68,17 @@ function simulationReassurances(level: LevelDefinition): Reassurance[] {
   return [
     { icon: Clock3, text: "Não há limite de tempo. Pense com calma antes de responder ao lead." },
     { icon: RotateCcw, text: "Se você errar, a conversa continua. Corrija na mensagem seguinte." },
-    { icon: Lightbulb, text: LEAD_OPENED_LEVELS.has(level.id) ? "Você tem ajuda: sua apresentação já vem pronta e cada pergunta tem um exemplo." : MESSAGE_TIP },
+    { icon: Lightbulb, text: simulationHelp(level) },
   ];
 }
 
 const MESSAGE_TIP = "Depois de cada mensagem sua, uma dica orienta o próximo passo.";
+
+// The diagnosis panel shows what is still missing and the ideas; the other levels offer an example for each question.
+function simulationHelp(level: LevelDefinition) {
+  if (level.id === 2) return "Você tem ajuda: o painel mostra o que falta descobrir e sugere perguntas.";
+  return LEAD_OPENED_LEVELS.has(level.id) ? "Você tem ajuda: sua apresentação já vem pronta e cada pergunta tem um exemplo." : MESSAGE_TIP;
+}
 
 function bossReassurances(level: LevelDefinition): Reassurance[] {
   return [

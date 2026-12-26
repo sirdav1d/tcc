@@ -35,6 +35,7 @@ const protectedTables = [
 const applicationTables = [
   "ai_generation_attempts",
   "ai_usage",
+  "level_two_material",
   "personal_ai_limits",
   "simulation_sessions",
   "simulation_turns",

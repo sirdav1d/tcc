@@ -9,7 +9,7 @@ import { SimulationStateConflict } from "@/lib/supabase/simulation-store";
 import { buildSdrActor } from "./support/actors";
 import { buildAttempt } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
-import { diagnosisCase } from "./support/diagnosis";
+import { leadCase, caseOpening } from "./support/lead-case";
 import type { TenantConfig } from "@/types/domain";
 
 const actor = buildSdrActor();
@@ -99,8 +99,9 @@ function buildLevelTwo(icpCriteria: TenantConfig["icpCriteria"] = { segments: ["
   const preparation = { kind: "pending" as const, attempt: buildAttempt({ levelId: 2 }), context: { scenarioSnapshot: { seed: "opening-seed", levelId: 2 as const, phase: "simulation" as const,
     tenantConfig: { ...demoTenantConfig, productPainPoints: ["Editar vídeo", "Rodar jogos"], icpCriteria, version: "v" }, persona: null } } };
   return { prepareSimulationOpening: vi.fn().mockResolvedValue(preparation), commitSimulationOpening: vi.fn().mockResolvedValue(buildAttempt({ levelId: 2, stateVersion: 1 })),
-    getPreviousSimulationLead: vi.fn().mockResolvedValue(null), readJourneyV2: vi.fn().mockResolvedValue(buildJourney({ currentLevel: 2, phase: "simulation" })),
-    generateLevelOneOpening: vi.fn(), generateLevelTwoOpening: vi.fn().mockResolvedValue({ diagnosis: diagnosisCase, leadReplyText: "Oi, vocês montam PC?", usage, model: "primary" }) };
+    getPreviousSimulationLead: vi.fn().mockResolvedValue(null), getRecentLeadOpenings: vi.fn().mockResolvedValue(["Oi, abertura antiga"]),
+    readJourneyV2: vi.fn().mockResolvedValue(buildJourney({ currentLevel: 2, phase: "simulation" })),
+    generateLevelOneOpening: vi.fn(), generateLeadCase: vi.fn().mockResolvedValue({ leadCase, openingText: caseOpening, usage, model: "primary" }) };
 }
 
 describe("level two opening orchestration", () => {
@@ -109,28 +110,35 @@ describe("level two opening orchestration", () => {
   beforeEach(() => { levelTwo = buildLevelTwo(); vi.spyOn(console, "error").mockImplementation(() => undefined); });
   afterEach(() => vi.restoreAllMocks());
 
-  it("commits the scenario with the drawn case and the opening from the model", async () => {
+  it("commits the scenario with the written case and the opening from the model", async () => {
     await runLevelTwo();
     const commit = levelTwo.commitSimulationOpening.mock.calls[0][1];
-    expect(commit.scenario.diagnosis).toEqual(diagnosisCase);
+    expect(commit.scenario.leadCase).toEqual(leadCase);
     expect(commit.scenario.segment).toBe("B2B");
-    expect(["Editar vídeo", "Rodar jogos"]).toContain(commit.scenario.context.need);
-    expect(commit.opening).toEqual({ text: "Oi, vocês montam PC?", model: "primary" });
-    expect(levelTwo.generateLevelTwoOpening).toHaveBeenCalledWith(expect.objectContaining({ sessionId }), { actor });
+    expect(commit.scenario.context.need).toBeUndefined();
+    expect(commit.opening).toEqual({ text: caseOpening, model: "primary" });
+  });
+  it("asks the model for the company, the drawn pain, the request and the recent openings", async () => {
+    await runLevelTwo();
+    const [input] = levelTwo.generateLeadCase.mock.calls[0];
+    expect(input).toMatchObject({ sessionId, company: expect.objectContaining({ market: demoTenantConfig.market }), recentOpenings: ["Oi, abertura antiga"] });
+    expect(["Editar vídeo", "Rodar jogos"]).toContain(input.pain);
+    expect(typeof input.requestFits).toBe("boolean");
+    expect(levelTwo.generateLeadCase).toHaveBeenCalledWith(expect.anything(), { actor });
   });
   it("returns the opening text without the case", async () => {
     const result = await runLevelTwo();
     const serialised = JSON.stringify(result);
-    expect(result.openingText).toBe("Oi, vocês montam PC?");
-    expect(serialised).not.toContain(diagnosisCase.cause);
-    expect(serialised).not.toContain(diagnosisCase.consequence);
-    expect(serialised).not.toContain(diagnosisCase.impact.unit);
+    expect(result.openingText).toBe(caseOpening);
+    expect(serialised).not.toContain(leadCase.need);
+    expect(serialised).not.toContain(leadCase.reason);
+    expect(serialised).not.toContain(leadCase.clues[0].fact);
   });
   it("emits the lead before the AI call and never streams partial text", async () => {
     const onLead = vi.fn(); const onPartial = vi.fn();
     await runLevelTwo({ onLead, onPartial });
     expect(onLead).toHaveBeenCalledWith({ name: levelTwo.commitSimulationOpening.mock.calls[0][1].persona.persona.name });
-    expect(onLead.mock.invocationCallOrder[0]).toBeLessThan(levelTwo.generateLevelTwoOpening.mock.invocationCallOrder[0]);
+    expect(onLead.mock.invocationCallOrder[0]).toBeLessThan(levelTwo.generateLeadCase.mock.invocationCallOrder[0]);
     expect(onPartial).not.toHaveBeenCalled();
   });
   it("draws a consumer lead when the ICP is only B2C", async () => {
@@ -156,7 +164,7 @@ describe("level two opening orchestration", () => {
     }
   });
   it("rejects without committing when the AI fails, with no template fallback", async () => {
-    levelTwo.generateLevelTwoOpening.mockRejectedValue(new Error("Level two AI unavailable"));
+    levelTwo.generateLeadCase.mockRejectedValue(new Error("Level two AI unavailable"));
     await expect(runLevelTwo()).rejects.toThrow("Level two AI unavailable");
     expect(levelTwo.commitSimulationOpening).not.toHaveBeenCalled();
   });

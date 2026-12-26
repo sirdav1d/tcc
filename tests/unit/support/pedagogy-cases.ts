@@ -3,7 +3,7 @@ import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
 import { createInitialJourney } from "@/helpers/game/pedagogy";
 import type { GameLevelId, SimulationInput } from "@/types/domain";
 import type { ArenaPhase } from "@/types/simulation";
-import type { LevelOneIntents, LevelTwoIntents } from "@/types/pedagogy";
+import type { LevelOneDecision, LevelOneIntents, LevelTwoIntents } from "@/types/pedagogy";
 import { confirmedSummary, diagnosisCase, levelTwoIntents } from "./diagnosis";
 
 const caseContact = { name: "Marcos Ito", role: "Head de vendas" };
@@ -96,7 +96,7 @@ const levelOneScriptIntents = new Map<string, LevelOneIntents>([
   ],
   [
     levelScripts[1][1],
-    { asked: [], decision: "advance", reason: "none", respectful: true },
+    { asked: [], decision: "none", reason: "none", respectful: true },
   ],
 ]);
 export function scriptIntents(
@@ -104,6 +104,11 @@ export function scriptIntents(
   message: string,
 ): LevelOneIntents | undefined {
   return levelId === 1 ? levelOneScriptIntents.get(message) : undefined;
+}
+
+// The last Level 1 step is the button, not a message.
+export function scriptDecision(levelId: GameLevelId, message: string): LevelOneDecision | undefined {
+  return levelId === 1 && message === levelScripts[1][1] ? "qualify" : undefined;
 }
 
 // Level 2 is judged from classified intents too; each scripted message carries the intents and the facts the lead told in reply.

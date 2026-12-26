@@ -50,6 +50,10 @@ describe("simulation validation", () => {
     ).toBe(false);
   });
 
+  it.each([["qualify", true], ["disqualify", true], ["advance", false]] as const)("accepts the turn kind %s: %s", (kind, accepted) => {
+    expect(simulationMessagePayloadSchema.safeParse({ sessionId, requestId: sessionId, expectedStateVersion: 0, message: "Texto", kind }).success).toBe(accepted);
+  });
+
   it("rejects CRM fields longer than the shared safety limit", () => {
     expect(
       crmStateSchema.safeParse({ authority: "a".repeat(MAX_CRM_FIELD_LENGTH + 1) })

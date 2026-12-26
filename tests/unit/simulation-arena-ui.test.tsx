@@ -9,10 +9,10 @@ import { ConversationSupport } from "@/components/simulation/simulation-active-w
 import { BOSS_TIME_ANNOUNCEMENTS_MS } from "@/constants/game";
 import { LEVELS } from "@/constants/levels";
 import { LEVEL_ZERO_CARD_LABELS } from "@/constants/level-zero";
-import { LEVEL_ONE_DECISION_NOTICES, LEVEL_TWO_STEPS } from "@/constants/pedagogy";
-import { buildLevelOneProgress, levelOneSupport } from "@/helpers/game/level-one-progress";
-import { buildPendingDiagnosis } from "@/helpers/game/level-two-progress";
-import type { LevelOneDecisionNotice, LevelOneSupport } from "@/types/pedagogy";
+import { LEVEL_ONE_DECISION_NOTICES } from "@/constants/pedagogy";
+import { buildAttemptDiagnosis } from "./support/diagnosis-view";
+import { buildLevelOneProgress } from "@/helpers/game/level-one-progress";
+import type { LevelOneDecision, LevelOneSupport } from "@/types/pedagogy";
 import { buildCrmState } from "./support/simulation";
 
 const BOSS_DURATION_MS = 480_000;
@@ -22,7 +22,7 @@ function chatModel() {
   return { bossLocked: false, feedback: "Investigue a prioridade", failureCodes: [], input: "Qual é o impacto?", isBusy: false, isStreaming: false,
     level: LEVELS[4], phase: "simulation" as const, remainingMs: null as number | null, lead: null as typeof lead | null | { name: string; role: string | null; disc: null }, awaitingLead: false,
     messages: [{ id: "lead", role: "assistant" as const, content: "Precisamos de continuidade" }, { id: "sdr", role: "user" as const, content: "Quem aprova?" }],
-    decisionNotice: null as LevelOneDecisionNotice | null, streamState: { status: "idle" as const }, introduction: null, onIntroduce: vi.fn(), onInputChange: vi.fn(), onSubmit: vi.fn(), onSynchronize: vi.fn(), onRestart: vi.fn(), onReview: vi.fn() };
+    decisionNotice: null as LevelOneDecision | null, streamState: { status: "idle" as const }, introduction: null, onIntroduce: vi.fn(), onInputChange: vi.fn(), onSubmit: vi.fn(), onSynchronize: vi.fn(), onRestart: vi.fn(), onReview: vi.fn() };
 }
 
 function FoundationsDrawerHarness({ phase = "simulation" as const, isBusy = false }: { phase?: "simulation" | "boss"; isBusy?: boolean }) {
@@ -153,12 +153,6 @@ describe("level one criteria map", () => {
     expect(new Set(screen.getAllByRole("listitem").map((item) => item.textContent)).size).toBe(states.length);
   });
 
-  it("shows the decision instruction when all applicable criteria are verified", () => {
-    const verified = checklist.map((item) => ({ ...item, state: "verified-ok" as const }));
-    render(<ConversationSupport level={LEVELS[1]} phase="simulation" support="guided" checklist={verified} vagueFactId={null} onReview={vi.fn()} />);
-    expect(screen.getByText("Agora decida: avançar ou desqualificar?")).toBeTruthy();
-  });
-
   it("preserves the warmup list for other levels and keeps the boss alert below the map", () => {
     const { rerender } = render(<ConversationSupport level={LEVELS[3]} phase="simulation" support="guided" checklist={[]} vagueFactId={null} onReview={vi.fn()} />);
     expect(screen.getByText(LEVELS[3].warmup[0])).toBeTruthy();
@@ -180,7 +174,7 @@ describe("level one criteria map", () => {
 
   it("suggests a question in the challenge only when the help starts, and announces it", () => {
     const answered = checklist.map((item) => item.state === "pending" ? item : { ...item, state: "answered" as const, answer: "É para a empresa." });
-    const example = buildLevelOneProgress(answered, null, "assisted").currentStep!.example;
+    const example = buildLevelOneProgress(answered, null).currentStep!.example;
     const panel = (support: LevelOneSupport) => <ConversationSupport level={LEVELS[1]} phase="boss" support={support} checklist={answered} vagueFactId={null} onReview={vi.fn()} />;
     const { rerender } = render(panel("independent"));
     const region = screen.getByRole("region", { name: "Apoio à conversa" });
@@ -196,28 +190,23 @@ describe("level one criteria map", () => {
 
 describe("level two conversation", () => {
   const levelTwo = () => ({ ...chatModel(), level: LEVELS[2], awaitingLead: false, lead });
-  const [cause, consequence, impact] = LEVEL_TWO_STEPS;
-  const diagnosis = buildPendingDiagnosis().map((item) => item.id === cause.id ? { ...item, state: "answered" as const, answer: "As máquinas antigas quebram toda semana." } : item);
 
-  it("lists the four diagnosis items with the lead's words", () => {
-    render(<ConversationSupport level={LEVELS[2]} phase="simulation" support="guided" checklist={diagnosis} vagueFactId={null} onReview={vi.fn()} />);
-    const list = screen.getByRole("list", { name: "O que descobrir" });
-    expect(within(list).getAllByRole("listitem")).toHaveLength(LEVEL_TWO_STEPS.length);
-    expect(screen.getByText("As máquinas antigas quebram toda semana.")).toBeTruthy();
+  it("shows the diagnosis panel with the stages instead of a checklist", () => {
+    render(<ConversationSupport level={LEVELS[2]} phase="simulation" support="guided" checklist={[]} vagueFactId={null} onReview={vi.fn()} diagnosis={buildAttemptDiagnosis({ questions: 4 })} leadName={lead.name} />);
+    expect(screen.getByRole("list", { name: "Etapas do diagnóstico" })).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "O que descobrir" })).toBeNull();
   });
 
-  it("suggests one question at a time in the simulation", () => {
-    render(<ConversationSupport level={LEVELS[2]} phase="simulation" support="guided" checklist={diagnosis} vagueFactId={null} onReview={vi.fn()} />);
-    const region = screen.getByRole("region", { name: "Apoio à conversa" });
-    expect(region.textContent).toContain(consequence.example);
-    expect(region.textContent).not.toContain(impact.example);
+  it("gives no idea in the challenge", () => {
+    const diagnosis = buildAttemptDiagnosis({ hints: [{ topic: "frequência de uso", question: "Usa todo dia?" }] });
+    render(<ConversationSupport level={LEVELS[2]} phase="boss" support="independent" checklist={[]} vagueFactId={null} onReview={vi.fn()} diagnosis={diagnosis} leadName={lead.name} />);
+    expect(screen.queryByRole("button", { name: "Outra ideia" })).toBeNull();
   });
 
-  it.each([480_000, 240_000, 1])("gives no question in the challenge with %i ms remaining", (remainingMs) => {
-    const support = levelOneSupport({ levelId: 2, phase: "boss", status: "active", bossTimeLimitMs: BOSS_DURATION_MS }, remainingMs);
-    render(<ConversationSupport level={LEVELS[2]} phase="boss" support={support} checklist={diagnosis} vagueFactId={null} onReview={vi.fn()} />);
-    const region = screen.getByRole("region", { name: "Apoio à conversa" });
-    for (const step of LEVEL_TWO_STEPS) expect(region.textContent).not.toContain(step.example);
+  it("locks the field once the conversation is closed, so only the diagnosis can go on", () => {
+    render(<SimulationChat model={{ ...levelTwo(), conversationClosed: true, input: "Mais uma pergunta" }} />);
+    expect((screen.getByLabelText("Mensagem ao lead") as HTMLTextAreaElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Enviar mensagem" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("shows the server feedback as a notice only when the message broke a rule the player can fix", () => {
@@ -288,11 +277,27 @@ describe("level 1 inbound conversation", () => {
     expect(screen.queryByText("Feedback do treino")).toBeNull();
     expect(screen.queryByRole("region", { name: "Feedback do treino" })).toBeNull();
     expect(screen.queryByText(model.feedback)).toBeNull();
-    rerender(<SimulationChat model={{ ...model, decisionNotice: "incomplete" }} />);
+    rerender(<SimulationChat model={{ ...model, decisionNotice: "disqualify" }} />);
     expect(screen.getAllByRole("alert")).toHaveLength(1);
-    expect(screen.getByRole("alert").textContent).toBe(LEVEL_ONE_DECISION_NOTICES.incomplete);
+    expect(screen.getByRole("alert").textContent).toBe(LEVEL_ONE_DECISION_NOTICES.disqualify);
     rerender(<SimulationChat model={{ ...model, failureCodes: [], streamState: { status: "error" as const, message: "Falha de conexão" } }} />);
     expect(screen.getByRole("alert").textContent).toContain("Falha de conexão");
+    expect(screen.getByRole("button", { name: "Atualizar conversa" })).toBeTruthy();
+  });
+
+  it("warns about an early written decision only while the conversation is open", () => {
+    const { rerender } = render(<SimulationChat model={{ ...levelOne(), decisionNotice: "disqualify" }} />);
+    expect(screen.getByRole("alert").textContent).toBe(LEVEL_ONE_DECISION_NOTICES.disqualify);
+    rerender(<SimulationChat model={{ ...levelOne(), decisionNotice: "disqualify", conversationClosed: true }} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps the decisions on screen, disabled while busy, next to a stream error", () => {
+    const model = { ...levelOne(), conversationClosed: true, decision: { prompt: "A empresa pode atender?", onDecide: vi.fn() } };
+    const { rerender } = render(<SimulationChat model={{ ...model, isBusy: true }} />);
+    expect(screen.getByRole("button", { name: "Qualificar lead" })).toHaveProperty("disabled", true);
+    rerender(<SimulationChat model={{ ...model, streamState: { status: "interrupted" as const, message: "Falha" } }} />);
+    expect(screen.getByRole("button", { name: "Qualificar lead" })).toHaveProperty("disabled", false);
     expect(screen.getByRole("button", { name: "Atualizar conversa" })).toBeTruthy();
   });
 
@@ -343,7 +348,7 @@ describe("latest message visibility", () => {
   });
 
   it("shows the lead's reply when the notice above the composer goes away", async () => {
-    const model = { ...chatModel(), level: LEVELS[1], decisionNotice: "incomplete" as LevelOneDecisionNotice | null };
+    const model = { ...chatModel(), level: LEVELS[1], decisionNotice: "disqualify" as LevelOneDecision | null };
     const { rerender } = render(<SimulationChat model={model} />);
     const viewport = screen.getByRole("region", { name: "Mensagens" });
     await act(() => new Promise((resolve) => setTimeout(resolve, 250))); // the scroller ignores its own scroll for 180 ms

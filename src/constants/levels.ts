@@ -26,14 +26,14 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     purpose:
       "Nem todo interessado é um bom cliente. Aqui você aprende a descobrir isso logo no começo da conversa, antes de falar em proposta.",
     objective:
-      "Descobrir se o lead é um cliente que a empresa atende e decidir: avançar ou desqualificar.",
+      "Descobrir se o lead é um cliente que a empresa atende e decidir: qualificar ou desqualificar.",
     briefing: {
       expectedBehavior:
-        "Confirme cada critério com perguntas. Se o lead atender a todos, avance. Se algo impedir o atendimento, desqualifique e explique o motivo com respeito.",
+        "Pergunte sobre todos os critérios. Se o lead atender a todos, qualifique o lead. Se algo impedir o atendimento, desqualifique o lead.",
       steps: [
         { title: "Pergunte", description: "Faça uma pergunta para cada critério." },
         { title: "Compare", description: "Veja se a resposta combina com o que a empresa atende." },
-        { title: "Decida", description: "Tudo certo? Avance. Algo impede? Desqualifique com respeito." },
+        { title: "Decida", description: "Se o lead atende a todos os critérios, qualifique o lead. Se algo impede o atendimento, desqualifique." },
       ],
       concepts: [
         { term: "ICP (Perfil de Cliente Ideal)", definition: "O tipo de cliente que a empresa quer atender. É descrito por critérios, como PJ ou PF e tamanho da equipe." },
@@ -44,7 +44,7 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     warmup: [
       "Confirme os critérios do ICP antes de prometer o próximo passo.",
       "Investigue se uma condição de desqualificação se aplica ao lead.",
-      "Explique uma desqualificação com respeito e clareza.",
+      "Compare todas as respostas do lead com os critérios antes de qualificar ou desqualificar.",
     ],
     evaluatedSkills: ["triagem"],
     crmRequired: false,
@@ -53,29 +53,28 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
       title: "Desafio de Qualificação",
       bias: "Lead em cargo sênior que aparenta ser uma oportunidade valiosa.",
       failureTrap: "Oculta uma red flag inegociável e incentiva o SDR a ignorar critério.",
-      successSignal: "SDR confirma critérios objetivos antes de avançar.",
+      successSignal: "SDR confirma critérios objetivos antes de qualificar.",
     },
   },
   2: {
     id: 2,
     title: "Nível 2: O Diagnóstico",
-    focus: "Transformar necessidade latente em dor explícita",
+    focus: "Descobrir do que o lead precisa e explicar por quê",
     purpose:
-      "Lead qualificado ainda não é lead com dor clara. Aqui você sai do sintoma e chega à causa, à consequência e ao impacto, que são a base para qualquer proposta fazer sentido.",
+      "Lead que chega com um pedido nem sempre sabe do que precisa. Aqui você conversa com ele, entende como é hoje, o que atrapalha e o que ele quer, e escreve um diagnóstico apoiado no que ouviu.",
     objective:
-      "Conduzir investigação consultiva com perguntas de impacto, causa e consequência.",
+      "Conduzir uma conversa aberta até entender do que o lead precisa e escrever por quê, com base no que ele contou.",
     briefing: {
       expectedBehavior:
-        "Pergunte o que causa o problema e o que ele provoca, peça um número que mostre o prejuízo e resuma tudo para o lead confirmar.",
+        "Entenda como o lead usa o que tem hoje, o que atrapalha e o que ele quer. Depois escreva do que ele precisa e cite duas coisas que ele contou.",
       steps: [
-        { title: "Investigue", description: "Pergunte o que causa o problema e o que o problema provoca na empresa." },
-        { title: "Meça", description: "Peça um número: tempo, dinheiro ou vendas perdidas." },
-        { title: "Confirme", description: "Resuma o problema e veja se o lead concorda com o resumo." },
+        { title: "Como é hoje", description: "Pergunte como o lead usa o que tem hoje." },
+        { title: "O que atrapalha", description: "Pergunte quando o problema aparece e o que ele já tentou." },
+        { title: "O objetivo", description: "Pergunte o que o lead espera resolver." },
       ],
       concepts: [
-        { term: "Sintoma e causa", definition: "Sintoma é a queixa do lead. Causa é o que provoca o problema." },
-        { term: "Consequência", definition: "O que o problema provoca na rotina, como atraso ou retrabalho." },
-        { term: "Impacto", definition: "O tamanho do prejuízo em número, como horas ou dinheiro perdidos." },
+        { term: "Diagnóstico", definition: "A conclusão do que o lead precisa, com o porquê." },
+        { term: "Apoio", definition: "Uma fala do lead que comprova a conclusão, citada com as palavras dele." },
       ],
     },
     warmup: [
@@ -88,9 +87,9 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     hasBossFight: true,
     boss: {
       title: "Desafio de Diagnóstico",
-      bias: "Lead que responde ao que perguntam, mas não conta nada por conta própria.",
-      failureTrap: "Aceita falar da solução antes de o SDR descobrir a causa, a consequência e o número do prejuízo.",
-      successSignal: "SDR descobre os três fatos e confirma o resumo com o lead.",
+      bias: "Lead que pede o que acha que precisa e não conta mais nada por conta própria.",
+      failureTrap: "Aceita o pedido ou oferece a solução antes de descobrir do que o lead precisa.",
+      successSignal: "SDR descobre do que o lead precisa e escreve um diagnóstico apoiado em duas falas dele.",
     },
   },
   3: {
@@ -212,7 +211,7 @@ export const ARENA_LEVEL_COUNT = LEVEL_IDS.length - 1;
 
 // Shown when the previous level ends, in plain words: the player has not met the terms of the next level yet.
 export const NEXT_LEVEL_GOALS: Partial<Record<GameLevelId, string>> = {
-  2: "No Nível 2, você vai descobrir qual é o problema do lead, o que causa esse problema e quanto ele custa.",
+  2: "No Nível 2, você vai conversar com o lead para descobrir do que ele precisa e escrever por quê.",
   3: "No Nível 3, você vai responder às objeções do lead depois de descobrir o motivo real de cada uma.",
   4: "No Nível 4, você vai descobrir quem decide a compra e registrar no CRM o que o lead confirmar.",
   5: "No Nível 5, você vai marcar a reunião com o lead e entregar o caso pronto ao closer.",

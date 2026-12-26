@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin-client";
 import { AiUsageError } from "@/lib/ai/usage-error";
-import { AI_ATTEMPT_TIMEOUT_MS } from "@/constants/ai-usage";
+import { AI_ATTEMPT_ABANDONED_GRACE_MS, AI_ATTEMPT_TIMEOUT_MS } from "@/constants/ai-usage";
 import type { CurrentActor } from "@/types/auth";
 import type { AiActivity, AiAttemptUsage } from "@/types/ai-usage";
 
@@ -16,15 +16,49 @@ const admissionSchema = z.discriminatedUnion("admitted", [
 
 export async function admitAiAttempt(input: AiAttemptContext) {
   assertUsageActor(input.actor);
+  let admission = await requestAdmission(input);
+  if (!admission.admitted && await blockedByAbandonedAttempt(input.actor, admission)) admission = await requestAdmission(input);
+  if (!admission.admitted) {
+    const { code, limit, used, renewsAt } = admission;
+    throw new AiUsageError(code, { limit, used, renewsAt });
+  }
+}
+
+async function requestAdmission(input: AiAttemptContext) {
   const { data, error } = await createAdminSupabaseClient().rpc("admit_ai_attempt", {
     ...ownership(input), p_model: input.model, p_activity: input.activity,
     p_session_id: input.sessionId ?? null, p_lease_ms: AI_ATTEMPT_TIMEOUT_MS,
   });
   const parsed = admissionSchema.safeParse(data);
   if (error || !parsed.success) throw new AiUsageError("ai-usage-unavailable");
-  if (!parsed.data.admitted) {
-    const { code, limit, used, renewsAt } = parsed.data;
-    throw new AiUsageError(code, { limit, used, renewsAt });
+  return parsed.data;
+}
+
+// Any refusal but the token limit may come from a call left open. True when one was released, so the caller asks again.
+export async function blockedByAbandonedAttempt(actor: CurrentActor, answer: { code?: string } | null): Promise<boolean> {
+  if (!answer?.code || answer.code === "ai-limit-reached") return false;
+  return releaseAbandonedAiAttempt(actor);
+}
+
+// The database allows one open call per user and never closes it by itself. A server that dies in the middle of one would
+// leave the user without AI for good. The tokens it spent are unknown, because the provider's answer never arrived.
+export async function releaseAbandonedAiAttempt(actor: CurrentActor): Promise<boolean> {
+  try {
+    assertUsageActor(actor);
+    const client = createAdminSupabaseClient();
+    const deadline = new Date(Date.now() - AI_ATTEMPT_ABANDONED_GRACE_MS).toISOString();
+    const { data: open } = await client.from("ai_generation_attempts").select("id, related_session_id")
+      .eq("user_id", actor.user.id).eq("tenant_id", actor.tenant.id).in("state", ["active", "uncertain"]).lt("expires_at", deadline).maybeSingle();
+    if (!open) return false;
+    const owner = { p_tenant_id: actor.tenant.id, p_user_id: actor.user.id };
+    const { error } = await client.rpc("cancel_uninvoked_ai_attempt", { ...owner, p_attempt_id: open.id });
+    if (error) return false;
+    // The clock sync also closes the message that was waiting for this call, which holds the conversation.
+    if (open.related_session_id) await client.rpc("sync_simulation_clock", { ...owner, p_session_id: open.related_session_id });
+    console.error("Abandoned AI attempt released.", { attemptId: open.id });
+    return true;
+  } catch {
+    return false;
   }
 }
 

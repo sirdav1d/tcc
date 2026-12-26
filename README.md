@@ -108,10 +108,20 @@ OPENROUTER_API_KEY=
 OPENROUTER_MODEL=nvidia/nemotron-3.5-super-vl:free
 GROQ_API_KEY=
 GROQ_MODEL=openai/gpt-oss-20b
+AI_GATEWAY_API_KEY=
 ```
 
-Com `AI_LIVE_MODE=true`, a aplicação tenta NVIDIA NIM, Groq e OpenRouter
-gratuito, nessa ordem, com admissão e registro por chamada. Se os provedores
+Com `AI_LIVE_MODE=true`, a aplicação tenta NVIDIA NIM, Groq, OpenRouter
+gratuito e Vercel AI Gateway gratuito, nessa ordem, com admissão e registro por chamada. NVIDIA e Groq têm
+dois modelos cada na mesma chave: o da variável e a reserva de
+`src/constants/ai.ts`. O OpenRouter tem três, só gratuitos (`:free`): um modelo
+pago na variável é ignorado. A cota gratuita do OpenRouter é da conta, somada
+entre os modelos: 50 chamadas por dia, ou 1000 depois de comprar 10 créditos. O
+Vercel AI Gateway tem dois, também gratuitos, com um limite curto de chamadas
+seguidas; os provedores deles podem guardar as conversas para melhorar os modelos. Um modelo que recusa a chamada (por exemplo, erro 429)
+ou passa de 20 segundos sem responder vai para o fim da fila por 1 minuto, ou
+pelo tempo que o provedor pedir, e a mesma mensagem segue no próximo. A troca é
+automática e a pausa vale por instância do servidor. Se os provedores
 falharem, o simulador mantém o motor determinístico, exceto nos Níveis 1 e 2. O Nível 0
 pode usar IA para preparar exemplos, mas a correção e a progressão continuam determinísticas.
 A NVIDIA usa streaming nativo com contagem de tokens e raciocínio desativado;
@@ -121,7 +131,11 @@ As chaves permanecem no servidor.
 No Nível 1, o gestor cadastra os critérios do ICP (segmentos B2B/B2C, porte
 mínimo opcional e até 3 red flags) no chat de "Contexto da empresa". O cenário
 nasce deles, a IA classifica a mensagem do SDR e o lead só revela fatos
-liberados; sem IA ao vivo o nível não roda. Tenants criados ou semeados antes
+liberados; sem IA ao vivo o nível não roda. A conversa termina quando o lead
+respondeu a todos os critérios ou na décima pergunta, sem contar a apresentação.
+O SDR então decide em dois botões, qualificar ou desqualificar, e só o resultado
+diz quais critérios o lead atende. Uma decisão escrita no chat antes disso gera
+um aviso e não encerra a partida. Tenants criados ou semeados antes
 dessa mudança não têm critérios: o gestor deve completá-los antes do início.
 
 No Nível 2, o lead conversa livremente com o SDR e a IA ao vivo conduz a
@@ -129,7 +143,7 @@ conversa. O caso é montado pela IA a partir das "Dores resolvidas" cadastradas
 pelo gestor; sem IA ao vivo o nível também não roda. Quando o resumo sai errado
 ou incompleto, o aviso diz qual parte corrigir, e basta escrever só essa parte.
 
-Quatro vitórias em simulações liberam o desafio do Nível 1, e duas liberam o do
+Quatro vitórias em simulações liberam o desafio do Nível 1, e quatro liberam o do
 Nível 2; nos demais níveis, uma basta. No Nível 1, a cada quatro simulações,
 dois leads atendem ao ICP e dois não, em ordem sorteada.
 
@@ -267,8 +281,8 @@ GET /api/admin/readiness
 ```
 
 O check retorna apenas nomes de variáveis pendentes. Ele valida Supabase,
-NVIDIA/Groq/OpenRouter direto pelo AI SDK e a ausência de configuração do AI Gateway
-da Vercel.
+as chaves de NVIDIA, Groq, OpenRouter e Vercel AI Gateway e se o modelo
+configurado no OpenRouter é gratuito.
 
 ## Verificação
 

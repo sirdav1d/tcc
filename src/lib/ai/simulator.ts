@@ -1,10 +1,10 @@
 import { evaluateSdrInput } from "@/helpers/game/pedagogy";
 import { normalizeSimulationFeedback } from "@/helpers/ai/simulation-feedback";
+import { levelOneDecision } from "@/helpers/game/level-one-decision";
 import { buildLeadIdentity, buildSimulationPersonaContext } from "@/helpers/game/personas";
 import { getLiveAiModels, hasLiveAiCredentials } from "@/lib/ai/model";
-import { LEAD_OPENED_LEVELS } from "@/constants/game";
+import { startingWith } from "@/lib/ai/model-routing";
 import { generateLevelOneReply } from "@/lib/ai/level-one";
-import { generateLevelTwoReply } from "@/lib/ai/level-two";
 import { generateSimulationAttempt } from "@/lib/ai/simulation-attempt";
 import { AiUsageError } from "@/lib/ai/usage-error";
 import type { CurrentActor } from "@/types/auth";
@@ -32,7 +32,8 @@ export async function simulateLeadResponse(
   assertOpenAiPhase(input);
   const deterministic = options.deterministicEvaluation ?? evaluateSdrInput(input);
   const personaContext = options.personaContext ?? defaultPersonaContext(input);
-  if (LEAD_OPENED_LEVELS.has(input.levelId) && !deterministic.promptInjectionDetected) {
+  // Level two is answered by simulateLevelTwoTurn; here it only reaches the deterministic path for a prompt injection.
+  if (input.levelId === 1 && !deterministic.promptInjectionDetected && !levelOneDecision(input.turnKind)) {
     return simulateLevelOneResponse(input, deterministic, personaContext, options);
   }
   if (usesDeterministicEngine(input, deterministic)) {
@@ -48,7 +49,7 @@ function assertOpenAiPhase(input: SimulationInput) {
 }
 
 function usesDeterministicEngine(input: SimulationInput, deterministic: SimulationEvaluation) {
-  return deterministic.promptInjectionDetected || input.levelId === 0 || !shouldUseLiveAi();
+  return deterministic.promptInjectionDetected || input.levelId === 0 || levelOneDecision(input.turnKind) !== null || !shouldUseLiveAi();
 }
 
 function defaultPersonaContext(input: SimulationInput) {
@@ -67,7 +68,7 @@ async function simulateWithLiveModels(
   options: SimulationStreamOptions
 ): Promise<SimulationEvaluation> {
   const failedModels: string[] = [];
-  for (const [index, candidate] of getLiveAiModels().entries()) {
+  for (const [index, candidate] of startingWith(getLiveAiModels(), options.preadmitted?.model).entries()) {
     try {
       const preadmitted = index === 0 ? options.preadmitted : await options.admitFallback?.(candidate.name);
       const { output, usage } = await generateSimulationAttempt(candidate, { input, deterministic, personaContext, options: { ...options, preadmitted } });
@@ -97,7 +98,7 @@ async function simulateWithLiveModels(
   });
 }
 
-// Levels 1 and 2 have no deterministic fallback: without live AI or after every model fails, the turn rejects.
+// Level 1 has no deterministic fallback: without live AI or after every model fails, the turn rejects.
 async function simulateLevelOneResponse(
   input: SimulationInput,
   deterministic: SimulationEvaluation,
@@ -105,8 +106,7 @@ async function simulateLevelOneResponse(
   options: SimulationStreamOptions
 ): Promise<SimulationEvaluation> {
   if (!shouldUseLiveAi() || !options.admitReply) throw new Error("This level requires live AI");
-  const generateReply = input.levelId === 2 ? generateLevelTwoReply : generateLevelOneReply;
-  const reply = await generateReply(input, {
+  const reply = await generateLevelOneReply(input, {
     actor: options.actor, personaContext, revealedFactIds: options.revealedFactIds ?? [], admitReply: options.admitReply,
     abortSignal: options.abortSignal, onPartial: options.onPartial,
   });
@@ -117,8 +117,7 @@ async function simulateLevelOneResponse(
   const finalEvaluation = evaluateSdrInput({ ...input, disclosedFactIds }, { feedbackOnlyFactIds: reply.feedbackOnlyFactIds });
   return {
     ...finalEvaluation,
-    // The Level 2 classification stays out of the evaluation: its intents belong to Level 1 only.
-    ...(input.levelId === 1 ? { intents: input.intents } : {}),
+    intents: input.intents,
     disclosedFactIds,
     disclosures,
     modelUsed: reply.model,

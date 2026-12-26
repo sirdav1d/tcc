@@ -34,8 +34,8 @@ export const PERSONAS = {
   },
   2: {
     defaultMood: "curioso",
-    regularConstraints: ["Conta só a queixa e espera o SDR perguntar o resto."],
-    bossConstraints: ["Conta só a queixa e espera o SDR perguntar o resto."],
+    regularConstraints: ["Faz só o pedido e espera o SDR perguntar o resto."],
+    bossConstraints: ["Faz só o pedido e espera o SDR perguntar o resto."],
   },
   3: {
     defaultMood: "hostil",
@@ -172,31 +172,18 @@ export const LEAD_COMPANY_NAMES: readonly string[] = [
 
 export const LEAD_DISC_PROFILES: readonly DiSCProfile[] = ["D", "I", "S", "C"];
 
+// How each profile writes to the company, on every level. They match the DiSC cards of level 0, so the player can recognize
+// them. Only the writing style: a trait that says something about the lead's life would invent facts or give one away.
 export const DISC_DIRECTIVES: Record<DiSCProfile, string> = {
-  D: "Vá direto ao ponto, mostre competitividade e cobre objetividade diante de respostas vagas.",
-  I: "Valorize relação e fluidez, mas esconda riscos quando o SDR não qualifica.",
-  S: "Priorize colaboração, explique com calma e resista à pressão artificial.",
-  C: "Priorize análise e precisão, com pouca tolerância a perguntas genéricas.",
+  D: "Escreve o mínimo: poucas palavras, frases secas, sem cumprimento, sem agradecer e sem emoji. Vai direto ao ponto e não gosta de rodeio.",
+  I: "Escreve solto e animado, como quem conversa com um amigo: reage ao que acabou de ler, usa exclamação e, às vezes, um emoji.",
+  S: "Escreve sem pressa, com gentileza e em frases completas, como quem explica com paciência a um vizinho. Nunca pressiona, reclama nem exagera, e não usa emoji.",
+  C: "Escreve como quem preenche um relatório: frases completas, termos exatos, sem gíria, sem abreviação, sem exclamação e sem emoji. Informa o dado antes da opinião.",
 };
-
-// Level 1 leads are customers writing on WhatsApp, so each profile is a writing style rather than a sales-training cue.
-export const LEVEL_ONE_DISC_DIRECTIVES: Record<DiSCProfile, string> = {
-  D: "Escreve pouco e vai direto ao ponto, sem cumprimentos longos; quase não faz perguntas e quer saber logo se a empresa resolve o que precisa.",
-  I: "Conversa com simpatia: escreve um pouco mais, comenta o próprio contexto e às vezes usa um emoji.",
-  S: "Responde com calma e educação, em frases completas e sem pressa; evita discordar e raramente faz perguntas.",
-  C: "Escreve de forma precisa; quando pergunta algo, é um detalhe técnico do produto, e não pergunta em toda mensagem.",
-};
-export const LEVEL_ONE_MOOD_DIRECTIVES: Record<Mood, string> = {
+export const MOOD_DIRECTIVES: Record<Mood, string> = {
   curioso: "Está interessado na compra e responde de boa vontade ao que perguntam.",
   evasivo: "Dá pouco detalhe por conta própria e só aprofunda quando a pergunta é direta.",
   hostil: "Está desconfiado do preço e do atendimento: responde seco, sem simpatia, mas sem ofender.",
   analitico: "Quer entender bem antes de decidir e às vezes pede um dado concreto sobre o produto.",
   apressado: "Está com pressa: escreve mensagens bem curtas, sem cumprimentos, e quer saber o próximo passo.",
-};
-export const MOOD_DIRECTIVES: Record<Mood, string> = {
-  curioso: "Abra espaço para boas perguntas e recompense critério.",
-  evasivo: "Responda parcialmente e force o SDR a aprofundar.",
-  hostil: "Questione valor, preço e prioridade com pressão controlada.",
-  analitico: "Exija dados, contexto e encadeamento lógico.",
-  apressado: "Reduza tolerância a rodeios e cobre próximo passo claro.",
 };

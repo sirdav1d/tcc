@@ -2,6 +2,7 @@
 
 import {
   ArrowUp,
+  ChevronUp,
   CircleAlert,
   Ellipsis,
   RotateCcw,
@@ -62,7 +63,7 @@ import {
 import { LEAD_OPENED_LEVELS } from "@/constants/game";
 import { leadAvatarIdForPersona } from "@/helpers/game/personas";
 import type { GamePhase, LevelDefinition } from "@/types/domain";
-import type { LevelOneDecisionNotice } from "@/types/pedagogy";
+import type { LevelOneDecision } from "@/types/pedagogy";
 import type { AttemptView } from "@/types/simulation";
 import type { ChatMessage, StreamState } from "@/types/simulation-ui";
 
@@ -70,7 +71,7 @@ type ChatModel = {
   bossLocked: boolean;
   feedback: string;
   failureCodes: string[];
-  decisionNotice: LevelOneDecisionNotice | null;
+  decisionNotice: LevelOneDecision | null;
   input: string;
   isBusy: boolean;
   isStreaming: boolean;
@@ -81,6 +82,9 @@ type ChatModel = {
   awaitingLead: boolean;
   lead: AttemptView["lead"];
   remainingMs: number | null;
+  // The game ended the conversation: Level 1 goes on with the decision and Level 2 with the written diagnosis.
+  conversationClosed?: boolean;
+  decision?: { prompt: string; onDecide: (decision: LevelOneDecision) => void } | null;
   onInputChange: (value: string) => void;
   onSubmit: () => void;
   introduction: string | null;
@@ -107,11 +111,12 @@ function chatHeading({
 }
 
 function composerState(model: ChatModel) {
+  const locked = model.bossLocked || Boolean(model.conversationClosed);
   const sendDisabled =
     !model.input.trim() ||
     model.isBusy ||
     model.isStreaming ||
-    model.bossLocked ||
+    locked ||
     model.awaitingLead;
   const placeholder =
     LEAD_OPENED_LEVELS.has(model.level.id) &&
@@ -121,7 +126,7 @@ function composerState(model: ChatModel) {
       ? "Responda ao lead"
       : "Digite a próxima abordagem do SDR";
   return {
-    inputDisabled: model.bossLocked || model.awaitingLead,
+    inputDisabled: locked || model.awaitingLead,
     sendDisabled,
     placeholder,
   };
@@ -131,10 +136,15 @@ export function SimulationChat({
   model,
   backAction,
   suggestion,
+  drawer,
+  onOpenDrawer,
 }: {
   model: ChatModel;
   backAction?: ReactNode;
   suggestion?: ReactNode;
+  // Level 2: the written diagnosis, open in the place of the message field.
+  drawer?: ReactNode;
+  onOpenDrawer?: (() => void) | null;
 }) {
   const heading = chatHeading(model);
   const avatarId = model.lead
@@ -188,7 +198,7 @@ export function SimulationChat({
       <CardContent>
         <MessageScrollerProvider autoScroll defaultScrollPosition="end">
           <FollowLatestMessage
-            trigger={`${model.messages.at(-1)?.id}:${hasNotice}`}
+            trigger={`${model.messages.at(-1)?.id}:${hasNotice}:${Boolean(drawer)}`}
           />
           <MessageScroller
             role="log"
@@ -235,13 +245,21 @@ export function SimulationChat({
           </ScrollArea>
         )}
         <ViolationAlert messages={violations} />
-        <ComposerArea
-          model={model}
-          inputDisabled={inputDisabled}
-          sendDisabled={sendDisabled}
-          placeholder={placeholder}
-          suggestion={suggestion}
-        />
+        {onOpenDrawer && (
+          <Button variant="outline" className="w-full" onClick={onOpenDrawer}>
+            <ChevronUp data-icon="inline-start" />
+            Escrever diagnóstico
+          </Button>
+        )}
+        {drawer || (
+          <ComposerArea
+            model={model}
+            inputDisabled={inputDisabled}
+            sendDisabled={sendDisabled}
+            placeholder={placeholder}
+            suggestion={suggestion}
+          />
+        )}
         {backAction && <div className="flex w-full">{backAction}</div>}
       </CardFooter>
     </Card>
@@ -273,6 +291,9 @@ function ComposerArea({
         }}
       />
     );
+  if (model.decision)
+    return <DecisionPrompt {...model.decision} disabled={model.isBusy} />;
+  if (model.level.id === 1 && model.conversationClosed) return null;
   return (
     <>
     {/* On narrow screens the side panel sits below the fold, so its suggestion shows up here instead. */}
@@ -315,6 +336,46 @@ function ComposerArea({
       </InputGroupAddon>
     </InputGroup>
     </>
+  );
+}
+
+function DecisionPrompt({
+  prompt,
+  disabled,
+  onDecide,
+}: NonNullable<ChatModel["decision"]> & { disabled: boolean }) {
+  const promptId = useId();
+  const groupRef = useRef<HTMLDivElement>(null);
+  // The field the player was typing in is gone. The focus goes to the group, so a stray Space or Enter decides nothing.
+  useEffect(() => groupRef.current?.focus({ preventScroll: true }), []);
+  return (
+    <div
+      ref={groupRef}
+      role="group"
+      aria-labelledby={promptId}
+      tabIndex={-1}
+      className="flex w-full flex-col gap-3 outline-none motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-300 motion-safe:ease-out"
+    >
+      <p id={promptId} className="text-sm leading-6">
+        {prompt}
+      </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Button
+          variant="success-solid"
+          disabled={disabled}
+          onClick={() => onDecide("qualify")}
+        >
+          Qualificar lead
+        </Button>
+        <Button
+          variant="destructive-solid"
+          disabled={disabled}
+          onClick={() => onDecide("disqualify")}
+        >
+          Desqualificar lead
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -476,15 +537,18 @@ function TrainingFeedback({ model }: { model: ChatModel }) {
 }
 
 // At Level 2 the server writes the notice, because it names the part of the summary to fix.
-function violationNotices({ level, failureCodes, decisionNotice, feedback }: ChatModel) {
+function violationNotices({ level, failureCodes, decisionNotice, conversationClosed, feedback }: ChatModel) {
   if (!LEAD_OPENED_LEVELS.has(level.id)) return [];
-  const messages = violationMessages(failureCodes, decisionNotice);
+  const messages = violationMessages(
+    failureCodes,
+    conversationClosed ? null : decisionNotice,
+  );
   return level.id === 2 && messages.length ? [feedback] : messages;
 }
 
 function violationMessages(
   failureCodes: string[],
-  decisionNotice: LevelOneDecisionNotice | null,
+  decisionNotice: LevelOneDecision | null,
 ) {
   const messages = [
     ...new Set(

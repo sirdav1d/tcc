@@ -1,5 +1,7 @@
 import "server-only";
+import { z } from "zod";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin-client";
+import { blockedByAbandonedAttempt, releaseAbandonedAiAttempt } from "@/lib/supabase/ai-attempts";
 import { AiUsageError } from "@/lib/ai/usage-error";
 import { AI_ATTEMPT_TIMEOUT_MS } from "@/constants/ai-usage";
 import type { AiUsageErrorCode } from "@/types/ai-usage";
@@ -23,6 +25,11 @@ async function invoke(actor: CurrentActor, name: string, input = {}) {
   if (error) throw new Error("Tentativa inválida ou indisponível.");
   return data;
 }
+// A message interrupted by a dead server blocks the conversation until its AI call is released.
+async function invokeUnblocked(actor: CurrentActor, name: string, input: object) {
+  const data = await invoke(actor, name, input);
+  return await blockedByAbandonedAttempt(actor, data) ? invoke(actor, name, input) : data;
+}
 function mutationAttempt(data: { code?: string; attempt?: unknown; journeyVersion?: number }): AttemptView {
   if (data.code === "state-conflict") throw new SimulationStateConflict(data.attempt ? parseAttempt(data.attempt) : null, data.journeyVersion);
   return parseAttempt(data.attempt);
@@ -32,18 +39,19 @@ export async function getActiveAttempt(actor: CurrentActor): Promise<AttemptView
   return data === null ? null : parseAttempt(data);
 }
 export async function startSimulationAttempt(actor: CurrentActor, input: StartAttemptRequest): Promise<AttemptView> {
-  return mutationAttempt(await invoke(actor, "start_simulation_attempt", startParameters(input)));
+  return mutationAttempt(await invokeUnblocked(actor, "start_simulation_attempt", startParameters(input)));
 }
 function startParameters(input: StartAttemptRequest) {
   return { p_request_id: input.requestId, p_expected_journey_version: input.expectedJourneyVersion, p_phase: input.phase };
 }
 export async function restartSimulationAttempt(actor: CurrentActor, input: RestartAttemptRequest): Promise<AttemptView> {
-  return mutationAttempt(await invoke(actor, "start_simulation_attempt", { ...startParameters(input), p_restart_session_id: input.sessionId, p_expected_state_version: input.expectedStateVersion }));
+  return mutationAttempt(await invokeUnblocked(actor, "start_simulation_attempt", { ...startParameters(input), p_restart_session_id: input.sessionId, p_expected_state_version: input.expectedStateVersion }));
 }
 export async function patchSimulationCrm(actor: CurrentActor, input: CrmPatchRequest): Promise<AttemptView> {
   return mutationAttempt(await invoke(actor, "patch_simulation_crm", { p_session_id: input.sessionId, p_request_id: input.requestId, p_expected_crm_version: input.expectedCrmVersion, p_patch: input.patch }));
 }
 export async function syncSimulationClock(actor: CurrentActor, input: { sessionId: string }): Promise<SimulationClockSyncResult> {
+  await releaseAbandonedAiAttempt(actor);
   const data = await invoke(actor, "sync_simulation_clock", { p_session_id: input.sessionId });
   return {
     attempt: parseAttempt(data.attempt),
@@ -60,13 +68,19 @@ export async function commitSimulationOpening(actor: CurrentActor, input: Simula
 }
 
 export async function reserveSimulationTurn(actor: CurrentActor, input: import("@/types/simulation").TurnRequest, model: string): Promise<SimulationTurnReservation> {
-  const data = await invoke(actor, "reserve_simulation_turn", { p_session_id: input.sessionId, p_request_id: input.requestId,
-    p_expected_state_version: input.expectedStateVersion, p_message: input.message, p_model: model, p_lease_ms: AI_ATTEMPT_TIMEOUT_MS });
+  const data = await invokeUnblocked(actor, "reserve_simulation_turn", { p_session_id: input.sessionId, p_request_id: input.requestId,
+    p_expected_state_version: input.expectedStateVersion, p_message: input.message, p_model: model, p_lease_ms: AI_ATTEMPT_TIMEOUT_MS, // A level one decision is a line of the conversation, so the database stores it as a message.
+    p_kind: input.kind === "diagnosis" ? "diagnosis" : "message" });
   checkTurnRejection(data);
   if (data.kind === "replay") return { kind: "replay" as const, result: parseTurnResult(data.result) };
   if (data.kind !== "reserved" || !data.turnId || !data.attemptId || !data.context?.scenarioSnapshot) throw new Error("Reserva indisponível.");
   parseAttempt(data.attempt); simulationJourneySchema.parse(data.journey);
   return data as ReservedSimulationTurn;
+}
+// The openings the player already heard at level two, most recent first, so the next case does not repeat one.
+export async function getRecentLeadOpenings(actor: CurrentActor, sessionId: string): Promise<string[]> {
+  const data = await invoke(actor, "get_recent_lead_openings", { p_session_id: sessionId });
+  return z.array(z.string()).parse(data ?? []);
 }
 export async function getPreviousSimulationLead(actor: CurrentActor, input: { levelId: GameLevelId; sessionId: string }): Promise<{ name: string; disc: string } | null> {
   return await invoke(actor, "get_previous_simulation_lead", { p_level_id: input.levelId, p_session_id: input.sessionId });

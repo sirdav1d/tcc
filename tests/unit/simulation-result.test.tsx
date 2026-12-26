@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { SimulationResult } from "@/components/simulation/simulation-result";
 import { ANALYTICS_GAP_LABELS } from "@/constants/analytics";
 import { LEVEL_ZERO_CARD_LABELS, LEVEL_ZERO_FLASHCARDS } from "@/constants/level-zero";
-import { LEVEL_TWO_STEPS, PEDAGOGY_RUBRICS } from "@/constants/pedagogy";
+import { PEDAGOGY_RUBRICS } from "@/constants/pedagogy";
 import { buildAttempt } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
 import type { AttemptView } from "@/types/simulation";
@@ -104,7 +104,7 @@ describe("simulation result", () => {
     expect(within(cause).getAllByRole("listitem").map((item) => item.textContent)).toEqual(expected);
   });
 
-  it.each([1, 2, 3, 4, 5] as const)("labels every criterion of level %s when none was observed", (levelId) => {
+  it.each([1, 3, 4, 5] as const)("labels every criterion of level %s when none was observed", (levelId) => {
     render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId, phase: "boss", status: "game_over", terminationReason: "time_expired" })} />);
     const labels = within(screen.getByRole("alert")).getAllByRole("listitem").map((item) => item.textContent);
     expect(labels).toEqual(PEDAGOGY_RUBRICS[levelId].criteria.map((id) => ANALYTICS_GAP_LABELS[id]));
@@ -158,26 +158,28 @@ describe("simulation result", () => {
 });
 
 describe("level one review", () => {
-  it.each([
-    [[{ id: "segment", label: "Segmento", state: "verified-ok" as const }], "Você avançou o lead"],
-    [[{ id: "red-flag:0", label: "Orçamento abaixo de R$ 800", state: "verified-blocking" as const }], "Você desqualificou o lead"],
-  ])("mostra a decisão que venceu o Nível 1", (checklist, decision) => {
-    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 1, status: "completed", checklist })} />);
-    expect(screen.getByText(decision)).toBeTruthy();
+  it.each([["decision-qualify", "Você qualificou o lead"], ["decision-disqualify", "Você desqualificou o lead"]])("mostra a decisão tomada na vitória e na derrota (%s)", (id, label) => {
+    for (const status of ["completed", "game_over"] as const) {
+      const { unmount } = render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 1, status, checklist, observedCriteria: [`n1.${id}`] })} />);
+      expect(screen.getByText(label)).toBeTruthy();
+      unmount();
+    }
   });
-  it("não atribui uma decisão a quem perdeu", () => {
+  it("não atribui uma decisão a quem não decidiu", () => {
     const checklist = [{ id: "red-flag:0", label: "Orçamento abaixo de R$ 800", state: "verified-blocking" as const }];
     render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 1, phase: "boss", status: "game_over", terminationReason: "time_expired", checklist })} />);
     expect(screen.queryByText("Você desqualificou o lead")).toBeNull();
   });
   it("no tempo esgotado, só aponta critérios em aberto quando algum ficou sem resposta", () => {
-    const alertFor = (state: "pending" | "verified-ok") => {
-      const { unmount } = render(<SimulationResult {...resultProps()} feedback="" attempt={buildAttempt({ levelId: 1, phase: "boss", status: "game_over", terminationReason: "time_expired", checklist: [{ id: "segment", label: "Segmento", state }] })} />);
+    const blocking = { id: "red-flag:0", label: "Revenda", state: "verified-blocking" as const };
+    const alertFor = (state: "pending" | "verified-ok", others: AttemptView["checklist"] = []) => {
+      const { unmount } = render(<SimulationResult {...resultProps()} feedback="" attempt={buildAttempt({ levelId: 1, phase: "boss", status: "game_over", terminationReason: "time_expired", checklist: [{ id: "segment", label: "Segmento", state }, ...others] })} />);
       const text = screen.getByRole("alert").textContent;
       unmount();
       return text;
     };
     expect(alertFor("pending")).not.toBe(alertFor("verified-ok"));
+    expect(alertFor("pending", [blocking])).toBe(alertFor("pending"));
   });
   const checklist = [{ id: "segment", label: "Segmento", state: "verified-ok" as const, answer: "É para a empresa." },
     { id: "red-flag:0", label: "Orçamento abaixo de R$ 800", state: "verified-blocking" as const, answer: "Uns R$ 500." }];
@@ -187,16 +189,6 @@ describe("level one review", () => {
     expect(within(review).getAllByRole("listitem")).toHaveLength(2);
     for (const { answer } of checklist) expect(review.textContent).toContain(answer);
     expect(within(screen.getByRole("list", { name: "Pontos de atenção" })).getAllByRole("listitem")).toHaveLength(1);
-  });
-  it("treats what was left open as unnecessary only after a blocking answer decided the conversation", () => {
-    const open = { id: "red-flag:1", label: "Entrega em menos de 48 horas", state: "pending" as const };
-    const openState = (attempt: Partial<AttemptView>) => {
-      const { unmount } = render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 1, checklist: [...checklist, open], ...attempt })} />);
-      const text = screen.getAllByRole("listitem").find((item) => item.textContent?.includes("48 horas"))!.textContent;
-      unmount();
-      return text;
-    };
-    expect(openState({ status: "completed" })).not.toBe(openState({ phase: "boss", status: "game_over", terminationReason: "time_expired" }));
   });
   it("still works for attempts without quotes or notices", () => {
     render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 1, status: "completed", checklist: [{ id: "segment", label: "Segmento", state: "verified-ok" }] })} />);
@@ -215,64 +207,45 @@ describe("level one review", () => {
 });
 
 describe("level two review", () => {
-  const checklist = LEVEL_TWO_STEPS.map(({ id, label }, index) => ({ id, label, state: index === 0 ? "answered" as const : "pending" as const }));
-  const notices = (overrides: Partial<NonNullable<AttemptView["diagnosisNotices"]>>) => ({ earlyOffer: 0, earlySummary: 0, incompleteSummary: 0, wrongSummary: 0, ...overrides });
-
-  it("lists every level two step the lead answered or left open", () => {
-    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 2, status: "completed", checklist })} />);
-    expect(within(screen.getByRole("list", { name: "O que o lead respondeu" })).getAllByRole("listitem")).toHaveLength(LEVEL_TWO_STEPS.length);
+  const result = {
+    need: "Trocar a memória e a placa de vídeo do notebook.",
+    reason: "Ele engasga nos lançamentos e quer jogar com os amigos.",
+    diagnosis: "Ele precisa de um notebook com placa de vídeo, porque engasga nos jogos novos.",
+    supports: [{ diagnosisQuote: "engasga nos jogos novos", leadQuote: "Engasga nos lançamentos." }],
+    missed: ["Ele joga com os amigos no fim de semana."],
+    comment: "Boa conclusão, com um apoio só.",
+  };
+  const diagnosis = (overrides: Partial<NonNullable<AttemptView["diagnosis"]>> = {}): NonNullable<AttemptView["diagnosis"]> => ({
+    moment: "closed", questions: 10, stages: [], hints: [], submissionsLeft: 0, notice: null, draft: null, result, ...overrides,
   });
 
-  it("shows one attention point per kind of slip, repeated as many times as it happened", () => {
-    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 2, status: "completed", checklist, diagnosisNotices: notices({ earlyOffer: 1, wrongSummary: 2 }) })} />);
-    expect(within(screen.getByRole("list", { name: "Pontos de atenção" })).getAllByRole("listitem")).toHaveLength(2);
+  it("shows the written diagnosis with each support next to the lead's words", () => {
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 2, status: "completed", diagnosis: diagnosis() })} />);
+    const section = within(screen.getByRole("region", { name: "Diagnóstico escrito" }));
+    expect(section.getByText(result.need)).toBeTruthy();
+    expect(section.getByText(result.diagnosis)).toBeTruthy();
+    expect(section.getByText(`“${result.supports[0].diagnosisQuote}”`)).toBeTruthy();
+    expect(section.getByText(result.supports[0].leadQuote, { exact: false })).toBeTruthy();
   });
 
-  it("counts a rude message as an attention point, also when the attempt has no count for it", () => {
-    const pointsFor = (extra: { confrontation?: number }) => {
-      const { unmount } = render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 2, status: "completed", checklist, diagnosisNotices: notices({ earlyOffer: 1, ...extra }) })} />);
-      const count = within(screen.getByRole("list", { name: "Pontos de atenção" })).getAllByRole("listitem").length;
-      unmount();
-      return count;
-    };
-    expect(pointsFor({ confrontation: 1 })).toBe(2);
-    expect(pointsFor({})).toBe(1);
+  it("lists the decisive facts the diagnosis missed", () => {
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 2, status: "completed", diagnosis: diagnosis() })} />);
+    expect(within(screen.getByRole("list", { name: "Pistas que faltaram" })).getAllByRole("listitem")).toHaveLength(1);
   });
 
-  it("hides the attention points when the level two slips are all zero", () => {
-    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 2, status: "completed", checklist, diagnosisNotices: notices({}) })} />);
-    expect(screen.queryByRole("list", { name: "Pontos de atenção" })).toBeNull();
+  it("shows no written diagnosis while the attempt has no result", () => {
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 2, status: "completed", diagnosis: diagnosis({ result: null }) })} />);
+    expect(screen.queryByRole("region", { name: "Diagnóstico escrito" })).toBeNull();
   });
 
-  it("gives level two no decision badge, even after every step was answered", () => {
-    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 2, status: "completed", checklist: checklist.map((item) => ({ ...item, state: "answered" as const })) })} />);
+  it("gives level two no decision badge", () => {
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 2, status: "completed", diagnosis: diagnosis() })} />);
     expect(screen.queryByText("Você avançou o lead")).toBeNull();
     expect(screen.queryByText("Você desqualificou o lead")).toBeNull();
   });
 
-  it("points a timed-out level two to the open steps instead of saying the answers were enough", () => {
-    const alertFor = (items: typeof checklist) => {
-      const { unmount } = render(<SimulationResult {...resultProps()} feedback="" attempt={buildAttempt({ levelId: 2, phase: "boss", status: "game_over", terminationReason: "time_expired", checklist: items })} />);
-      const text = screen.getByRole("alert").textContent;
-      unmount();
-      return text;
-    };
-    const answered = checklist.map((item) => ({ ...item, state: "answered" as const }));
-    expect(alertFor(checklist)).not.toBe(alertFor(answered));
-  });
-
-  it("advises a lost level two on the steps left open, not always the same text", () => {
-    const adviceFor = (answered: number) => {
-      const items = checklist.map((item, index) => ({ ...item, state: index < answered ? "answered" as const : "pending" as const }));
-      const { unmount } = render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 2, phase: "boss", status: "game_over", terminationReason: "time_expired", checklist: items })} />);
-      const text = screen.getByText(/^Na próxima conversa:/).textContent!;
-      unmount();
-      return text;
-    };
-    const [cause, , impact, summary] = LEVEL_TWO_STEPS.map(({ instruction }) => instruction.slice(1, -1));
-    expect(adviceFor(0)).toContain(cause);
-    const afterTwo = adviceFor(2);
-    expect(afterTwo).not.toContain(cause);
-    for (const step of [impact, summary]) expect(afterTwo).toContain(step);
+  it("explains a timed-out challenge without criteria to tick", () => {
+    render(<SimulationResult {...resultProps()} feedback="" attempt={buildAttempt({ levelId: 2, phase: "boss", status: "game_over", terminationReason: "time_expired", diagnosis: diagnosis({ result: null }) })} />);
+    expect(screen.getByRole("alert").textContent).toContain("O diagnóstico não foi enviado a tempo.");
   });
 });

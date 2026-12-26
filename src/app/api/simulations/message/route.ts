@@ -14,6 +14,8 @@ export async function POST(request: Request) {
     const actor = await requireRouteActor("sdr");
     if (request.signal.aborted) return new Response(null, { status: 499 });
     const prepared = await prepareSimulationTurn({ actor, input: payload.data });
+    // A written diagnosis is not a line of the lead: its judge comment never becomes a message.
+    const isDiagnosis = payload.data.kind === "diagnosis";
     const stream = createSseStream(async (emit) => {
       emit("meta", { preparationMs: Math.round(performance.now() - prepared.startedAt), mode: "live" });
       const leadReply = createLeadReplyEventEmitter(emit);
@@ -21,7 +23,7 @@ export async function POST(request: Request) {
       const turn = runSimulationTurn(prepared, undefined, leadReply.onPartial);
       after(() => turn.then(() => undefined, () => undefined));
       const completed = await turn;
-      leadReply.complete(completed.result.evaluation.leadReplyText);
+      if (!isDiagnosis) leadReply.complete(completed.result.evaluation.leadReplyText);
       emit("final", completed.result);
     });
     return new Response(stream, { headers: { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache, no-transform", Connection: "keep-alive" } });
