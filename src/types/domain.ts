@@ -54,7 +54,7 @@ export type AppUser = {
   avatarId?: string | null;
 };
 
-export type BossFightDefinition = {
+type BossFightDefinition = {
   title: string;
   bias: string;
   failureTrap: string;
@@ -73,7 +73,7 @@ export type LevelCriterionRow = { id: string; label: string; value: string | str
 // The manager's ICP as level one shows it: what the lead must match and what blocks the sale.
 export type LevelOneFit = { accepted: string[]; blockers: string[] };
 
-export type CompanyContextSummary = Pick<TenantConfig, "productPainPoints" | "commonObjections" | "averageTicket" | "decisionCriteria"> & {
+export type CompanyContextSummary = Pick<TenantConfig, "productPainPoints" | "commonObjections"> & {
   market: string;
   icpCriteria: IcpCriteria | null;
   canConfigure: boolean;
@@ -82,12 +82,10 @@ export type CompanyContextSummary = Pick<TenantConfig, "productPainPoints" | "co
 export type LevelDefinition = {
   id: GameLevelId;
   title: string;
-  focus: string;
   purpose: string;
   objective: string;
   briefing: LevelBriefing | null;
   warmup: string[];
-  evaluatedSkills: SalesTechnique[];
   crmRequired: boolean;
   hasBossFight: boolean;
   boss?: BossFightDefinition;
@@ -132,7 +130,6 @@ export type SimulationInput = {
   scenario?: import("./pedagogy").PedagogyScenario;
   previousEvidence?: import("./pedagogy").AssessmentEvidence[];
   confirmedHistory?: Array<{ role: "user" | "assistant"; content: string }>;
-  revealedSummary?: string;
   sourceTurnId?: string;
   tenant: Tenant;
   tenantConfig: TenantConfig;
@@ -150,6 +147,8 @@ export type SimulationInput = {
   diagnosis?: import("./pedagogy").DiagnosisProgress;
   // Level three: the case stays on the scenario; the progress lives in the attempt's pedagogy state.
   negotiation?: import("./pedagogy").NegotiationProgress;
+  // Level five: what the seller handed over so far; the times stay on the scenario.
+  handoff?: import("./pedagogy").HandoffProgress;
   turnKind?: import("./simulation").TurnKind;
 };
 
@@ -176,7 +175,6 @@ export type SimulationEvaluation = {
   totalTokens?: number;
   estimatedCostUsd?: number;
   aiFallbackReason?: "live-ai-provider-or-schema-error";
-  aiFailureModels?: string[];
   intents?: import("./pedagogy").LevelOneIntents;
   disclosedFactIds?: string[];
   disclosures?: Array<{ factId: string; quote: string }>;

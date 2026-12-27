@@ -14,7 +14,6 @@ import { SimulationPreparation } from "@/components/simulation/simulation-prepar
 import { ManagerSimulatorEntry } from "@/components/simulation/manager-simulator-entry";
 import { Button } from "@/components/ui/button";
 import { LEVELS } from "@/constants/levels";
-import { LEAD_OPENED_LEVELS } from "@/constants/game";
 import { cn } from "@/lib/utils";
 import type { CompanyContextSummary, GameLevelId, UserJourney } from "@/types/domain";
 import type { AttemptView, LevelOneSeller } from "@/types/simulation";
@@ -22,7 +21,7 @@ import type { AttemptView, LevelOneSeller } from "@/types/simulation";
 const LevelZeroWorkspace = dynamic(() => import("@/components/simulation/level-zero-workspace").then((module) => module.LevelZeroWorkspace));
 
 export function SimulationWorkspace({ initialJourney, initialAttempt = null, canTestAllLevels = false, companyContext, seller }: { initialJourney: UserJourney; initialAttempt?: AttemptView | null; canTestAllLevels?: boolean; companyContext: CompanyContextSummary; seller?: LevelOneSeller }) {
-  const { activeRef, attempt, journey, drafts, messageDraft, setAttempt, changeJourney, preserveDraft } = useWorkspaceAuthority(initialJourney, initialAttempt);
+  const { activeRef, attempt, journey, drafts, setAttempt, changeJourney, preserveDraft } = useWorkspaceAuthority(initialJourney, initialAttempt);
   const foundations = useLevelZeroReview();
   const foundationsDrawer = useLevelZeroReview();
   const modules = useManagerModuleNavigation(journey, activeRef, changeJourney);
@@ -48,7 +47,7 @@ export function SimulationWorkspace({ initialJourney, initialAttempt = null, can
     </div>}
     <div hidden={workspaceHidden} className={cn("flex w-full min-w-0 flex-1 flex-col gap-6", workspaceHidden && "hidden")}>
       <PageHeading title={journey.currentLevel === 0 ? "Simulador" : LEVELS[attempt?.levelId ?? journey.currentLevel].title.replace(":", " ·")} />
-      {attempt ? <ActiveWorkspace ref={activeRef} initialInput={LEAD_OPENED_LEVELS.has(attempt.levelId) ? "" : messageDraft} key={attempt.id} journey={journey} attempt={attempt} onJourneyChanged={changeJourney} preserveDraft={preserveDraft} canTestAllLevels={canTestAllLevels} onReviewFoundations={foundationsDrawer.open} onLeaveAttempt={() => setAttempt(null)} backAction={backAction} seller={seller} icpCriteria={companyContext.icpCriteria} />
+      {attempt ? <ActiveWorkspace ref={activeRef} key={attempt.id} journey={journey} attempt={attempt} onJourneyChanged={changeJourney} preserveDraft={preserveDraft} canTestAllLevels={canTestAllLevels} onReviewFoundations={foundationsDrawer.open} onLeaveAttempt={() => setAttempt(null)} backAction={backAction} seller={seller} icpCriteria={companyContext.icpCriteria} />
         : <SimulationPreparation journey={journey} onStarted={setAttempt} onJourneyChanged={changeJourney} canTestAllLevels={canTestAllLevels} companyContext={companyContext} onReviewFoundations={foundationsDrawer.open} backAction={backAction} />}
       <SimulationCrmDraftArchive drafts={drafts} />
     </div>

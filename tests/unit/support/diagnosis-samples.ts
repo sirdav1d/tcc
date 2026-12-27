@@ -20,7 +20,7 @@ export const SAMPLE_CASES: SampleCase[] = [
     leadCase: {
       complaint: "Meu notebook engasga nos jogos.", request: "colocar mais memória", requestFits: false, routine: "",
       clues: [clue("today-1", "Comprei o notebook em 2019.", true), clue("today-2", "Ele já tem 16 GB de memória.", true),
-        clue("obstacle-1", "Engasga só nos lançamentos.", true), clue("goal-1", "Quero jogar os lançamentos com os amigos.", true)],
+        clue("obstacle-1", "Engasga só nos lançamentos.", true)],
       need: "um computador com placa de vídeo dedicada",
       reason: "Os lançamentos exigem uma placa de vídeo que o notebook não tem, e a memória já é suficiente.", closing,
     },
@@ -62,7 +62,7 @@ export const SAMPLE_CASES: SampleCase[] = [
     leadCase: {
       complaint: "Meu time não bate a meta.", request: "uma palestra motivacional para o time", requestFits: false, routine: "",
       clues: [clue("today-1", "Tenho oito vendedores, três entraram este ano.", true), clue("obstacle-1", "Só os novatos ficam abaixo da meta.", true),
-        clue("obstacle-2", "Cada novato aprende com quem estiver livre.", true), clue("goal-1", "Quero que o novato venda bem no segundo mês.", true)],
+        clue("obstacle-2", "Cada novato aprende com quem estiver livre.", true)],
       need: "um treinamento de entrada padronizado para os vendedores novos",
       reason: "O problema é só dos novatos e vem de não haver um jeito único de ensinar; motivação não resolve.", closing,
     },
@@ -105,8 +105,7 @@ export const SAMPLE_CASES: SampleCase[] = [
     leadCase: {
       complaint: "Meu computador não roda os jogos que eu quero.", request: "computador gamer de alta performance", requestFits: true, routine: "",
       clues: [clue("today-1", "Hoje uso um notebook de 8 GB RAM e placa integrada, e só consigo jogar em 720p.", true),
-        clue("obstacle-1", "Quando tento jogar Cyberpunk em 1080p, o jogo trava a cada 10 minutos.", true),
-        clue("goal-1", "Quero jogar Battlefield e Cyberpunk em 4K com 60 FPS, sem lags, nas noites de sexta.", true)],
+        clue("obstacle-1", "Quando tento jogar Cyberpunk em 1080p, o jogo trava a cada 10 minutos.", true)],
       need: "Um desktop gamer que rode jogos em alta resolução sem travamentos",
       reason: "Porque quero aproveitar gráficos em 4K e jogar sem quedas de desempenho", closing,
     },
@@ -126,8 +125,7 @@ export const SAMPLE_CASES: SampleCase[] = [
     leadCase: {
       complaint: "Os projetos ficam lentos porque o computador não aguenta as simulações.", request: "computador de alta performance", requestFits: false, routine: "",
       clues: [clue("today-1", "Hoje eu trabalho com o Dell OptiPlex 7070, que tem i5 de 8 GB RAM.", true),
-        clue("obstacle-1", "Quando abro o Revit, ele fica travando e demora mais de 10 min para carregar arquivos de 200 MB.", true),
-        clue("goal-1", "Quero concluir cada projeto em até 3 dias, sem perder tempo com lentidão.", true)],
+        clue("obstacle-1", "Quando abro o Revit, ele fica travando e demora mais de 10 min para carregar arquivos de 200 MB.", true)],
       need: "estação de trabalho profissional com processador i9, 32 GB de RAM, placa de vídeo RTX 3080 e SSD NVMe de 1 TB",
       reason: "Precisamos de poder de processamento e memória suficientes para rodar simultaneamente softwares de CAD, BIM e análise estrutural sem travamentos.", closing,
     },

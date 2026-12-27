@@ -2,7 +2,7 @@ import { LEVEL_THREE_SITUATION_IDS } from "@/constants/level-three-material";
 import { LEVEL_TWO_SITUATION_IDS } from "@/constants/level-two-material";
 import { NEGOTIATION_CONDITIONS } from "@/constants/pedagogy";
 import { WARMUPS } from "@/constants/warmups";
-import { COMMON_STEMS, normalizeExcerpt, sharedStems, stemsOf } from "@/helpers/game/lead-case";
+import { ASKS_THE_OBVIOUS, COMMON_STEMS, namesIn, normalizeExcerpt, sharedStems, stemsOf } from "@/helpers/game/lead-case";
 import { lowerInitial } from "@/helpers/game/level-one-progress";
 import { normalizePedagogyText } from "@/helpers/game/pedagogy-crm";
 import type { LevelThreeAnswerContent, LevelThreeMaterialContent, LevelTwoMaterialContent, LevelTwoMaterialView, MaterialLevelId } from "@/types/level-two-material";
@@ -46,12 +46,16 @@ function companyQuestions(levelId: MaterialLevelId, ids: Record<string, string>,
   });
 }
 
-const OPEN_QUESTION = /^(como|o que|qual|quais|quando|onde|em que)\b/i;
+type LevelTwoSituations = LevelTwoMaterialContent["situations"];
 
-const isOpenQuestion = (text: string) => OPEN_QUESTION.test(text);
+// What the lead has not told yet: the material once asked about "esses travamentos" to a lead that had only asked for a computer.
+const NAMES_A_PROBLEM = /\b(?:trav|lent|engasg|problem|dificuld|incomod|atrapalh|falh|erro|defeit|quebr|parou de)/;
+const TOLD_A_TRY = /\bja (?:\w+ )?(?:tent|limp|format|troq|troc|lev|instal|atualiz)\w+/;
 
-export function questionOptionsHold({ usage, confirm, shift }: Record<string, string>): boolean {
-  return [usage, confirm, shift].every((option) => option.endsWith("?")) && isOpenQuestion(usage);
+// The first message is only the request, and the right reply asks about the use of it: nobody asks what the lead has just said.
+const SAYS_THE_USE = /\b(?:para|pra|pro)\b(?! (?:vend|entreg|pronta))/;
+function requestHolds({ leadQuote, options }: LevelTwoSituations["request"]): boolean {
+  return options.investigate.endsWith("?") && !SAYS_THE_USE.test(normalizePedagogyText(leadQuote)) && ![leadQuote, options.investigate].some((text) => NAMES_A_PROBLEM.test(normalizePedagogyText(text)));
 }
 
 // The words of a sales manual, which nobody sends on WhatsApp. The model falls back on them even when told not to.
@@ -60,6 +64,18 @@ export const soundsSpoken = (lines: string[]): boolean => !lines.some((line) => 
 
 // The seller reacts before asking, as people do: "Poxa, o que aconteceu?".
 const OPEN_AFTER_REACTION = /(?:^|[.!,]\s+)(?:e\s+|mas\s+)?(?:como|o que|qual|quais|quando|onde|em que)\b[^.!?]*\?$/i;
+
+// Each card is read alone. A program, a game or a brand in a reply has to be in the line of the lead on the same card.
+const standsAlone = ({ leadQuote, options }: LevelTwoSituations["question"]) =>
+  Object.values(options).flatMap(namesIn).every((name) => normalizePedagogyText(leadQuote).includes(name));
+// "É para editar fotos" answers a question that this card does not show.
+const LEANS_ON_QUESTION = /^(?:e|eh) (?:para|pra|pro|so|mais)\b/;
+
+// The lead has told only what it uses, and the right question opens what goes wrong.
+function questionHolds({ leadQuote, options: { usage, confirm, shift } }: LevelTwoSituations["question"]): boolean {
+  // "Então resolve, né? Pode ser?" is two questions, and nobody asks like that.
+  return [confirm, shift, usage].every((option) => option.indexOf("?") === option.length - 1) && OPEN_AFTER_REACTION.test(usage) && ![NAMES_A_PROBLEM, LEANS_ON_QUESTION].some((pattern) => pattern.test(normalizePedagogyText(leadQuote)));
+}
 
 // The three options are questions, or the form alone would give the answer away, and the right one opens the lead's reason.
 export function reasonOptionsHold({ open, features, discount }: Record<string, string>): boolean {
@@ -130,15 +146,29 @@ export function answerOptionsHold({ conditions: [first, second], options }: { co
 const SAME_NEED_SHARE = 0.6;
 const DENIES_THE_FACT = /\b(?:nunca|não|sem)\b.*\b(?:mencion|diss|dit|cont|fala|falou|inform|relat|evid)/i;
 
-// The warmup must not praise a diagnosis the game would refuse: the right one brings the conclusion and two things the lead said.
-// The invented one states its fact as true; admitting that the lead never said it would give the answer away.
-export function diagnosisOptionsHold({ leadQuote, options }: { leadQuote: string; options: Record<string, string> }): boolean {
-  const grounded = new Set(stemsOf(options.grounded));
-  const conclusion = new Set(stemsOf(options.conclusion).filter((stem) => !COMMON_STEMS.has(stem)));
-  return Object.values(options).every((option) => /\bprecisa\b/i.test(option))
-    && !DENIES_THE_FACT.test(options.invented)
-    && sharedStems(options.conclusion, grounded, COMMON_STEMS) >= conclusion.size * SAME_NEED_SHARE
-    && sharedStems(leadQuote, grounded, new Set([...COMMON_STEMS, ...conclusion])) >= 2;
+// "Para editar sem travar, você precisa de um notebook com mais memória." The reasons may come before or after the need.
+const needOf = (reply: string) => /\bvocê precisa\b.*?(?=[:,;.!?]|\s(?:porque|pois|já que)\s|$)/i.exec(reply)?.[0] ?? "";
+
+// A reply to the lead, as in the other two situations. The warmup must not praise a diagnosis the game would refuse: the right one says the
+// need and two things the lead said on this card. The wrong ones say the same need, bring fewer, and never admit that the lead did not say
+// it, or the form would give the answer away.
+function diagnosisHolds({ question, diagnosis: { leadQuote, options } }: LevelTwoSituations): boolean {
+  const { grounded, conclusion, invented } = options;
+  const need = new Set(stemsOf(needOf(grounded)).filter((stem) => !COMMON_STEMS.has(stem)));
+  const known = new Set([...COMMON_STEMS, ...need, ...stemsOf("você precisa entendi")]);
+  const factsIn = (option: string, told = `${question.leadQuote} ${leadQuote}`) => sharedStems(told, new Set(stemsOf(option)), known);
+  return Object.values(options).every((option) => needOf(option) !== "" && sharedStems(needOf(option), need) >= need.size * SAME_NEED_SHARE)
+    && !DENIES_THE_FACT.test(invented)
+    && factsIn(grounded, leadQuote) >= 2 && factsIn(conclusion) < 2 && factsIn(invented) === 0;
+}
+
+// The three situations are one conversation, in the order the lead tells things. Nobody talks about what was tried before.
+export function levelTwoConversationHolds(situations: LevelTwoSituations): boolean {
+  const lines = Object.values(situations).flatMap(({ leadQuote, options }) => [leadQuote, ...Object.values(options)]);
+  const { question, diagnosis } = situations;
+  const repeatsTheUse = namesIn(question.leadQuote).every((name) => normalizePedagogyText(diagnosis.leadQuote).includes(name));
+  return Object.values(situations).every(standsAlone) && repeatsTheUse && requestHolds(situations.request) && questionHolds(question) && diagnosisHolds(situations) && soundsSpoken(lines)
+    && !lines.map(normalizePedagogyText).some((line) => TOLD_A_TRY.test(line) || ASKS_THE_OBVIOUS.test(line));
 }
 
 // Stored material is reused only while the company context keeps the version it was generated from.

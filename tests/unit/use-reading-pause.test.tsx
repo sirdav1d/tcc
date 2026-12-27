@@ -33,8 +33,8 @@ describe("pause to read the last message", () => {
     rerender({ attempt: { ...active, ...after } });
     expect(result.current[0]).toBe(false);
   });
-  it("at level three it waits for the player, however long the reading takes", () => {
-    const negotiation = { ...active, levelId: 3 as const };
+  it.each([3, 4] as const)("at level %i it waits for the player, however long the reading takes", (levelId) => {
+    const negotiation = { ...active, levelId };
     const { result, rerender } = setup(negotiation);
     rerender({ attempt: { ...negotiation, status: "completed" } });
     act(() => { vi.advanceTimersByTime(LEVEL_ONE_READING_PAUSE_MS * 100); });

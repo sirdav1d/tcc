@@ -1,4 +1,4 @@
-import { AI_MODEL_PAUSE_MS, AI_MODEL_RESPONSE_TIMEOUT_MS } from "@/constants/ai";
+import { AI_MODEL_PAUSE_MS, AI_MODEL_RESPONSE_TIMEOUT_MS, WEAK_JUDGE_MODELS } from "@/constants/ai";
 
 // The provider refused what was asked, not the model: another request may work, so the model keeps its place.
 const REQUEST_ERRORS = new Set([400, 413, 422]);
@@ -25,6 +25,12 @@ export function availableFirst<Model extends { name: string }>(models: Model[]):
 export function startingWith<Model extends { name: string }>(models: Model[], reserved: string | undefined): Model[] {
   const first = models.find(({ name }) => name === reserved);
   return first ? [first, ...models.filter((model) => model !== first)] : models;
+}
+
+// The ones that may speak as the lead of a sale: a weak one makes up stories, and the case has written lines. When they are all weak, they stay.
+export function leadVoices<Model extends { name: string }>(models: Model[]): Model[] {
+  const good = models.filter(({ name }) => !WEAK_JUDGE_MODELS.some((weak) => name.includes(weak)));
+  return good.length ? good : models;
 }
 
 // Every provider call of the model goes through here, so all AI features share the same pauses.

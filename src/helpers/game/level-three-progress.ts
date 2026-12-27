@@ -38,10 +38,12 @@ export function buildNegotiationPanel(negotiation: AttemptNegotiation, phase: Ga
   };
 }
 
-// The server writes the notice while the match runs; a notice from an ended match is not shown again.
-export function negotiationNotices(attempt: Pick<AttemptView, "levelId" | "negotiation" | "status">): string[] {
+// The server writes the notice while the match runs; a notice from an ended match is not shown again. null outside the negotiation,
+// which at level four begins with the offer: there the notices come from the rules of the other moments.
+export function negotiationNotices(attempt: Pick<AttemptView, "levelId" | "negotiation" | "sale" | "status">): string[] | null {
+  if (attempt.levelId !== 3 && attempt.sale?.moment !== "offer") return null;
   const notice = attempt.negotiation?.notice;
-  return attempt.levelId === 3 && attempt.status === "active" && notice ? [notice] : [];
+  return attempt.status === "active" && notice ? [notice] : [];
 }
 
 // The case stays hidden until the lead opens the conversation: the offer and the conditions come with the opening.
@@ -56,11 +58,14 @@ export function offerTermLines({ payment, delivery }: Pick<NegotiationOffer, "pa
 }
 export const offerLines = (offer: Omit<NegotiationOffer, "product">): string[] => [`Valor: ${formatPrice(offer.price)}`, ...offerTermLines(offer)];
 
-// A reserve case already calls its product a proposal.
-export function buildOfferMessage({ leadName, seller, offer }: { leadName?: string; seller?: LevelOneSeller; offer: AttemptNegotiation["offer"] }): string {
+type OfferMessage = { leadName?: string; seller?: LevelOneSeller; offer: AttemptNegotiation["offer"]; midConversation?: boolean };
+
+// A reserve case already calls its product a proposal. In the middle of a conversation the seller has already said who they are.
+export function buildOfferMessage({ leadName, seller, offer, midConversation }: OfferMessage): string {
   const product = lowerInitial(offer.product.trim());
   const proposal = /^proposta\b/i.test(product) ? product : `proposta de ${product}`;
-  return [`${sellerGreeting(leadName, seller)} Segue a sua ${proposal}:`, ...offerLines(offer), "O que você achou?"].join("\n");
+  const heard = startsUpper([leadFirstName(leadName), "pelo que você me contou"].filter(Boolean).join(", "));
+  return [midConversation ? `${heard}, preparei esta ${proposal}:` : `${sellerGreeting(leadName, seller)} Segue a sua ${proposal}:`, ...offerLines(offer), "O que você achou?"].join("\n");
 }
 
 // Any message from the seller, or the end of the attempt, proves that the offer was sent.
@@ -76,6 +81,8 @@ const GRAVE_LOSS_RULES: Partial<Record<NegotiationMistake["kind"], (lead: string
 // The rule the seller missed. A time-out and a prompt injection are explained by the termination notice, not here.
 export function negotiationLossRule(attempt: Pick<AttemptView, "phase" | "status" | "terminationReason" | "lead" | "negotiation">): string | null {
   if (attempt.status !== "game_over" || attempt.terminationReason) return null;
+  // At level five the match can still be lost after the lead is convinced.
+  if (attempt.negotiation?.stages.some(({ id, done }) => id === "answer" && done)) return null;
   const lead = leadRef(attempt.lead?.name);
   const last = attempt.negotiation?.result?.mistakes.at(-1);
   const grave = attempt.phase === "boss" && last ? GRAVE_LOSS_RULES[last.kind] : undefined;

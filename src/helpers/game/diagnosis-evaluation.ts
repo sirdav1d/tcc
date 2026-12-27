@@ -9,8 +9,8 @@ type EvaluationParts = {
   outcome: LevelTwoOutcome; modelUsed: string; usage: AiAttemptUsage;
 };
 
-// The evaluation of a turn judged by the AI (levels two and three). Its usage and outcome follow the rules every level shares.
-export function levelTwoEvaluation(input: Pick<SimulationInput, "journey" | "phase"> & { levelId?: 2 | 3 }, parts: EvaluationParts): SimulationEvaluation {
+// The evaluation of a turn judged by the AI (levels two to five). Its usage and outcome follow the rules every level shares.
+export function levelTwoEvaluation(input: Pick<SimulationInput, "journey" | "phase"> & { levelId?: 2 | 3 | 4 | 5 }, parts: EvaluationParts): SimulationEvaluation {
   const { usage, outcome } = parts;
   const levelId = input.levelId ?? 2;
   return {

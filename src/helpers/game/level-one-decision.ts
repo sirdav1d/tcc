@@ -1,11 +1,13 @@
 import { MAX_SELLER_QUESTIONS } from "@/constants/pedagogy";
 import { buildPendingChecklist, CHECKLIST_ID_BY_FACT_ID, criterionView, lowerInitial } from "@/helpers/game/level-one-progress";
 import { redFlagKind } from "@/helpers/game/red-flags";
-import type { IcpCriteria } from "@/types/domain";
+import type { GameLevelId, IcpCriteria } from "@/types/domain";
 import type { AssessmentEvidence, IcpScenarioFacts, LevelOneDecision } from "@/types/pedagogy";
 import type { AttemptChecklistItem, AttemptView, TurnKind } from "@/types/simulation";
 
 const QUALIFY_MESSAGE = "Conseguimos te atender! Posso te apresentar a um especialista?";
+// Level 4 goes on with the same lead: the offer comes only after the problem.
+const SALE_QUALIFY_MESSAGE = "Conseguimos te atender, e antes de te enviar a proposta quero entender o que está acontecendo no seu caso.";
 const NEUTRAL_REFUSAL = "Agradeço por explicar. Pelo que você me contou, hoje não conseguimos te atender.";
 const RED_FLAG_REFUSALS = {
   resale: "Agradeço por explicar. Hoje não atendemos compras para revenda.",
@@ -35,10 +37,10 @@ export function hideVerdicts(checklist: AttemptChecklistItem[]): AttemptChecklis
   return checklist.map((item) => item.state === "pending" ? item : { ...item, state: "answered" });
 }
 
-type MessageContext = { checklist: AttemptChecklistItem[]; icpCriteria: IcpCriteria | null };
+type MessageContext = { checklist: AttemptChecklistItem[]; icpCriteria: IcpCriteria | null; levelId?: GameLevelId };
 
-export function decisionMessage(decision: LevelOneDecision, { checklist, icpCriteria }: MessageContext): string {
-  if (decision === "qualify") return QUALIFY_MESSAGE;
+export function decisionMessage(decision: LevelOneDecision, { checklist, icpCriteria, levelId = 1 }: MessageContext): string {
+  if (decision === "qualify") return levelId === 1 ? QUALIFY_MESSAGE : SALE_QUALIFY_MESSAGE;
   const blocking = checklist.find((item) => item.state === "verified-blocking");
   return (blocking && refusalFor(blocking, icpCriteria)) ?? NEUTRAL_REFUSAL;
 }

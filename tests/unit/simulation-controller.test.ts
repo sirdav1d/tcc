@@ -1,13 +1,14 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useSimulationController } from "@/hooks/use-simulation-controller";
-import { buildAttempt, buildTurnResult } from "./support/attempt";
+import { buildAttempt, buildLevelFiveAttempt, buildSaleAttempt, buildTurnResult } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
+import type { AttemptView } from "@/types/simulation";
 
 const mocks = vi.hoisted(() => ({ sync: vi.fn(), restart: vi.fn(), crm: vi.fn() }));
 vi.mock("@/actions/simulation", () => ({ syncSimulationClockAction: mocks.sync, restartSimulationAttemptAction: mocks.restart }));
 vi.mock("@/actions/crm", () => ({ recordCrmFieldAction: mocks.crm }));
-const journey = buildJourney({ currentLevel: 4, phase: "simulation" });
+const journey = buildJourney({ currentLevel: 5, phase: "simulation" });
 function controller(attempt = buildAttempt()) {
   return renderHook(() => useSimulationController(journey, attempt, () => undefined, () => undefined)).result;
 }
@@ -174,7 +175,7 @@ describe("explicit introduction message", () => {
 });
 
 describe("simulation controller lead opening", () => {
-  const levelOne = (overrides = {}) => buildAttempt({ levelId: 1, ...overrides });
+  const levelOne = (overrides = {}) => buildAttempt({ levelId: 1, messages: [], ...overrides });
   const opened = levelOne({ stateVersion: 1, messages: [{ id: `${levelOne().id}:opening`, role: "assistant", content: "Oi, vocês montam PC?" }] });
   const body = `event: lead\ndata: {"name":"Carla Dias"}\n\nevent: token\ndata: {"text":"Oi, vocês montam PC?"}\n\nevent: opened\ndata: ${JSON.stringify({ attempt: opened })}\n\n`;
 
@@ -230,26 +231,38 @@ describe("level two diagnosis turn", () => {
   it("sends the written diagnosis as a diagnosis turn that leaves the chat alone", async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response("", { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
-    const result = controller(buildAttempt({ levelId: 2 }));
+    const talking = buildAttempt({ levelId: 2 });
+    const result = controller(talking);
     act(() => result.current.session.setInput("Qual é a prioridade?"));
     await act(() => result.current.submitDiagnosis("Ela precisa de mais memória para jogar."));
     const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
     expect(body).toMatchObject({ message: "Ela precisa de mais memória para jogar.", kind: "diagnosis" });
     expect(result.current.session.input).toBe("Qual é a prioridade?");
-    expect(result.current.session.messages).toEqual([]);
+    expect(result.current.session.messages).toEqual(talking.messages);
   });
 });
 
-describe("level one decision turn", () => {
+describe("turn of a button in the place of the field", () => {
+  it("adopts the offer sent from another tab instead of sending it twice", async () => {
+    const sent = buildSaleAttempt("offer", null, { stateVersion: 2 });
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ code: "state-conflict", error: "Conflito", attempt: sent }, { status: 409 })));
+    mocks.sync.mockResolvedValueOnce({ ok: true, attempt: sent, journey: buildJourney({ currentLevel: 4, phase: "simulation", version: 1 }) });
+    const result = controller(buildSaleAttempt("problem", "send-offer"));
+    act(() => result.current.session.setInput("E a garantia?"));
+    await act(() => result.current.submitGate("offer", "Segue a sua proposta."));
+    expect(result.current.session.attempt.sale).toMatchObject({ moment: "offer", gate: null });
+    expect(result.current.session.input).toBe("E a garantia?");
+    expect(result.current.stream.streamState.status).toBe("idle");
+  });
   it("repeats the same request after a lost connection and adopts the first decision when the player changes their mind", async () => {
     const ended = buildAttempt({ levelId: 1, status: "completed", stateVersion: 1 });
     const fetchMock = vi.fn().mockRejectedValueOnce(new Error("offline")).mockRejectedValueOnce(new Error("offline"))
       .mockResolvedValueOnce(Response.json({ code: "state-conflict", error: "Conflito", attempt: ended }, { status: 409 }));
     vi.stubGlobal("fetch", fetchMock);
     const result = controller(buildAttempt({ levelId: 1, messages: [{ id: "o", role: "assistant", content: "Oi" }] }));
-    await act(() => result.current.submitDecision("qualify", "Conseguimos te atender!"));
-    await act(() => result.current.submitDecision("qualify", "Conseguimos te atender!"));
-    await act(() => result.current.submitDecision("disqualify", "Hoje não conseguimos te atender."));
+    await act(() => result.current.submitGate("qualify", "Conseguimos te atender!"));
+    await act(() => result.current.submitGate("qualify", "Conseguimos te atender!"));
+    await act(() => result.current.submitGate("disqualify", "Hoje não conseguimos te atender."));
     const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
     expect(bodies.map((body) => body.kind)).toEqual(["qualify", "qualify", "disqualify"]);
     expect(bodies[1].requestId).toBe(bodies[0].requestId);
@@ -263,10 +276,60 @@ describe("level one decision turn", () => {
     mocks.sync.mockResolvedValue({ ok: true, attempt: ended, journey: next });
     const result = controller(buildAttempt({ levelId: 1, messages: [{ id: "o", role: "assistant", content: "Oi" }] }));
     expect(result.current.session.feedback).not.toBe("");
-    await act(() => result.current.submitDecision("disqualify", "Hoje não conseguimos te atender."));
+    await act(() => result.current.submitGate("disqualify", "Hoje não conseguimos te atender."));
     expect(result.current.session.attempt.status).toBe("completed");
     expect(result.current.session.journey).toEqual(next);
     expect(result.current.session.feedback).toBe("");
     expect(result.current.stream.streamState.status).toBe("idle");
+  });
+});
+
+describe("level five handoff", () => {
+  const final = (request: { requestId: string }, attempt: AttemptView) => new Response(`event: final\ndata: ${JSON.stringify(buildTurnResult(request.requestId, attempt))}\n\n`);
+  const reporting = buildLevelFiveAttempt("handoff", "report");
+
+  it("saves the CRM before the report and locks it until the answer", async () => {
+    let finish!: (value: Response) => void;
+    const fetch = vi.fn(() => new Promise<Response>((resolve) => { finish = resolve; })); vi.stubGlobal("fetch", fetch);
+    const order: string[] = [];
+    mocks.crm.mockImplementationOnce(async ({ patch }) => { order.push("crm"); return { ok: true, attempt: { ...reporting, crmVersion: 1, crm: { ...reporting.crm, ...patch } } }; });
+    const result = controller(reporting);
+    act(() => result.current.crm.updateField("budget", "R$ 1.500"));
+    let pending!: Promise<void>;
+    await act(async () => { pending = result.current.submitReport("Ela precisa de um computador."); });
+    order.push(...fetch.mock.calls.map(() => "report"));
+    expect(order).toEqual(["crm", "report"]);
+    expect(result.current.reporting).toBe(true);
+    const request = JSON.parse(String((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body));
+    expect(request).toMatchObject({ kind: "diagnosis", message: "Ela precisa de um computador." });
+    await act(async () => { finish(final(request, buildLevelFiveAttempt("handoff", "report", { stateVersion: 2, crmVersion: 1 }))); await pending; });
+    expect(result.current.reporting).toBe(false);
+  });
+
+  it("sends nothing while the CRM cannot be saved, says so and keeps the message", async () => {
+    const fetch = vi.fn(); vi.stubGlobal("fetch", fetch);
+    mocks.crm.mockResolvedValueOnce({ ok: false, error: "Falha ao salvar" });
+    const result = controller(reporting);
+    act(() => { result.current.crm.updateField("budget", "R$ 1.500"); result.current.session.setInput("E a garantia?"); });
+    await act(() => result.current.submitMessage());
+    expect(fetch).not.toHaveBeenCalled();
+    expect(result.current.stream.streamState.status).toBe("error");
+    expect(result.current.session.input).toBe("E a garantia?");
+    expect(result.current.session.messages).toEqual(reporting.messages);
+    expect(result.current.pending).toBe(false);
+  });
+
+  it("books the meeting even with an edit the closed CRM never took, and archives it on the way out", async () => {
+    const choosing = buildLevelFiveAttempt("handoff", "schedule");
+    const fetch = vi.fn(async (_url, init) => final(JSON.parse(init.body), { ...choosing, stateVersion: 2, status: "completed" })); vi.stubGlobal("fetch", fetch);
+    mocks.crm.mockClear();
+    const preserve = vi.fn();
+    const { result } = renderHook(() => useSimulationController(journey, choosing, preserve, () => undefined));
+    act(() => result.current.crm.updateField("pain", "Tarde demais"));
+    await act(() => result.current.submitGate("schedule", "Renata, quinta-feira, 08/01, às 10h?"));
+    expect(fetch).toHaveBeenCalledTimes(1);
+    await act(() => result.current.prepareDeparture());
+    expect(mocks.crm).not.toHaveBeenCalled();
+    expect(preserve).toHaveBeenCalledWith(expect.objectContaining({ fields: { pain: "Tarde demais" } }));
   });
 });

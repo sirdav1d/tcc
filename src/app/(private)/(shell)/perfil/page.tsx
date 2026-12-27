@@ -1,3 +1,4 @@
+import { LoadedPage } from "@/components/brand/loaded-page";
 import { PageHeading } from "@/components/layout/page-heading";
 import { ProfileForms } from "@/components/profile/profile-forms";
 import { ProfileAvatarForm } from "@/components/profile/profile-avatar-form";
@@ -19,12 +20,12 @@ export default async function ProfilePage({ searchParams }: {
   const usage = PERSONAL_AI_PROVIDER_ENABLED ? await loadUsageReport(actor, requestedPage) : null;
 
   return (
-    <main className="private-page">
+    <LoadedPage><main className="private-page">
       <PageHeading title="Perfil" />
       <ProfileAvatarForm demoMode={actor.demoMode} avatarId={actor.user.avatarId} />
       <ProfileForms demoMode={actor.demoMode} email={actor.user.email} fullName={actor.user.fullName} />
       {usage && <PersonalAiUsage demoMode={actor.demoMode} report={usage.report} reportError={usage.error} />}
-    </main>
+    </main></LoadedPage>
   );
 }
 

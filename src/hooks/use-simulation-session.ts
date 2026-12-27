@@ -6,7 +6,7 @@ import type { LevelOneDecision } from "@/types/pedagogy";
 import type { AttemptView, TurnKind, TurnRequest, TurnResult } from "@/types/simulation";
 import type { ChatMessage } from "@/types/simulation-ui";
 
-export function useSimulationSession(initialJourney: UserJourney, initialAttempt: AttemptView, initialInput = "") {
+export function useSimulationSession(initialJourney: UserJourney, initialAttempt: AttemptView) {
   const [authority, setAuthority] = useState({ journey: initialJourney, attempt: initialAttempt });
   const confirmed = useRef(authority);
   const { journey, attempt } = authority;
@@ -16,7 +16,7 @@ export function useSimulationSession(initialJourney: UserJourney, initialAttempt
   const [vagueFactId, setVagueFactId] = useState<string | null>(null);
   const [ideas, setIdeas] = useState<string[] | null>(null);
   const [decisionNotice, setDecisionNotice] = useState<LevelOneDecision | null>(null);
-  const [input, setInput] = useState(initialInput);
+  const [input, setInput] = useState("");
   const pendingRequest = useRef<TurnRequest | null>(null);
   const sentInput = useRef<string | null>(null);
   function prepareRequest(message = input, kind: TurnKind = "message"): TurnRequest {
@@ -50,7 +50,7 @@ export function useSimulationSession(initialJourney: UserJourney, initialAttempt
   }
   // Only a turn result brings feedback. An ending adopted any other way must not show what was said about an earlier question.
   function dropStaleFeedback(next: AttemptView) {
-    if (next.levelId === 1 && next.status !== "active" && confirmed.current.attempt.status === "active") setFeedback("");
+    if ((next.levelId === 1 || next.levelId >= 4) && next.status !== "active" && confirmed.current.attempt.status === "active") setFeedback("");
   }
   function hydrate(next: AttemptView, preserveMessages = false) {
     if (!canHydrateAttempt(confirmed.current.attempt, next)) return false;
@@ -93,12 +93,9 @@ export function useSimulationSession(initialJourney: UserJourney, initialAttempt
   return { attempt, journey, messages, feedback, failureCodes, vagueFactId, ideas, decisionNotice, input, setInput, setJourney, prepareRequest, showPending, restoreInput, showOpening, updatePartial, hydrate, acceptAuthority, rejectRequest, applyResult, restart };
 }
 
-function initialFeedback(attempt: AttemptView) {
-  if (attempt.status !== "active") return "";
-  if (attempt.levelId === 1) return "Confirme o perfil do lead e investigue condições que possam impedir o atendimento antes de decidir.";
-  // Levels 2 and 3 never show this text during the conversation, and on the result it would be the only, vague, feedback.
-  if (attempt.levelId === 2 || attempt.levelId === 3) return "";
-  return "Execute o método do nível e conduza a conversa até cumprir os critérios.";
+// The other levels never show this text during the conversation, and on the result it would be the only, vague, feedback.
+function initialFeedback({ status, levelId }: AttemptView) {
+  return status === "active" && levelId === 1 ? "Confirme o perfil do lead e investigue condições que possam impedir o atendimento antes de decidir." : "";
 }
 
 function canHydrateAttempt(current: AttemptView, next: AttemptView) {

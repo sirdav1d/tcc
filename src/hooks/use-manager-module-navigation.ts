@@ -18,6 +18,13 @@ export function useManagerModuleNavigation(journey: UserJourney, activeRef: RefO
     requestAnimationFrame(() => { if (origin.current?.isConnected) origin.current.focus(); });
   }
 
+  // The module takes the place of the catalog on the same page, and on a phone the last levels are far down.
+  function closeCatalog(onOpened?: () => void) {
+    setCatalogOpen(false);
+    window.scrollTo(0, 0);
+    onOpened?.();
+  }
+
   function openModule(levelId: Exclude<GameLevelId, 0>, trigger: HTMLElement, onOpened?: () => void) {
     if (pending) return;
     const active = activeRef.current;
@@ -26,8 +33,7 @@ export function useManagerModuleNavigation(journey: UserJourney, activeRef: RefO
     const current = active?.read();
     const currentLevel = current?.attempt?.levelId ?? (current?.journey ?? journey).currentLevel;
     if (currentLevel === levelId) {
-      setCatalogOpen(false);
-      onOpened?.();
+      closeCatalog(onOpened);
       return;
     }
     if (active?.isBusy()) { setError("Aguarde a conclusão da operação atual para abrir outro módulo."); return; }
@@ -38,10 +44,7 @@ export function useManagerModuleNavigation(journey: UserJourney, activeRef: RefO
         const authority = active?.read().journey ?? journey;
         const result = await setPhaseAction({ action: "set-phase", levelId, phase: "briefing", expectedJourneyVersion: authority.version, adminOverride: true });
         if ("journey" in result) onJourneyChanged(result.journey);
-        if (result.ok) {
-          setCatalogOpen(false);
-          onOpened?.();
-        }
+        if (result.ok) closeCatalog(onOpened);
         else setError(result.error);
       } catch { setError("Não foi possível abrir o módulo. Salve ou resolva as alterações de CRM antes de tentar novamente."); }
       finally { setOpeningLevel(null); }

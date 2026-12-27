@@ -32,6 +32,11 @@ import {
   type LevelThreeCriterion,
 } from "@/helpers/game/level-three-record";
 import { EMPTY_NEGOTIATION_PROGRESS, skippedNegotiationTurn } from "@/helpers/game/negotiation-turn";
+import { handoffAccepts } from "@/helpers/game/handoff";
+import { EMPTY_SALE, saleAccepts } from "@/helpers/game/opportunity";
+import { saleTelemetry, skippedSaleTurn } from "@/helpers/game/opportunity-record";
+import { countedMessages } from "@/helpers/game/opportunity-reserve";
+import { isWrittenSaleTurn, simulateSaleTurn } from "@/lib/ai/opportunity-turn";
 import {
   reserveSimulationTurn,
   getPreviousSimulationLead,
@@ -49,6 +54,7 @@ import { playerVisibleTurn } from "@/helpers/simulation/outcome";
 import type { CurrentActor } from "@/types/auth";
 import type {
   DiSCProfile,
+  GameLevelId,
   SimulationInput,
   SimulationEvaluation,
 } from "@/types/domain";
@@ -58,6 +64,7 @@ import type {
   TurnResult,
   SimulationPersonaContext,
   AiTurnAdmission,
+  SimulationPedagogyState,
   SimulationTerminalOutcome,
 } from "@/types/simulation";
 import type {
@@ -77,6 +84,7 @@ const defaults = {
   simulateLeadResponse,
   simulateLevelTwoTurn,
   simulateLevelThreeTurn,
+  simulateSaleTurn,
   classifyLevelOneIntents,
   admitSimulationFallback,
   admitSimulationReply,
@@ -107,16 +115,21 @@ export async function prepareSimulationTurn(
     (journey.phase !== "simulation" && journey.phase !== "boss")
   )
     throw new SimulationStateConflict(null, journey.version);
-  // Level three judges every message first, so its reservation names the judge's first model.
   const reservation = await dependencies.reserveSimulationTurn(
     turn.actor,
     turn.input,
     dependencies.getPrimaryAiModelName(
-      journey.currentLevel === 3 ? "diagnosis" : turn.input.kind,
+      firstCallOf(journey.currentLevel, turn.input.kind),
     ),
   );
   if (reservation.kind === "replay") return { ...reservation, startedAt };
   return { kind: "ready", ...turn, reservation, startedAt };
+}
+
+// Level three judges every message first, so its reservation names the judge's first model. In a sale the reserved call may be the lead's own line.
+function firstCallOf(level: GameLevelId, kind: TurnRequest["kind"]) {
+  if (level === 3) return "diagnosis";
+  return level > 3 && kind !== "diagnosis" ? "sale" : kind;
 }
 
 export async function runSimulationTurn(
@@ -196,7 +209,7 @@ export async function runSimulationTurn(
     throw error;
   }
 }
-// A button asks nothing; with no intents the turn would be read by phrases instead of the company's criteria.
+// A button asks nothing, but a turn with no intents counts as a message nobody has read.
 const NO_INTENTS: LevelOneIntents = {
   asked: [],
   decision: "none",
@@ -224,12 +237,15 @@ async function gatherTurnInputs(
   const base = buildInput(prepared, personaContext.persona);
   assertLevelFacts(base, turn);
   assertTurnFitsConversation(base, turn);
-  const baseEvaluation = evaluateSdrInput(base);
+  const isSale = Boolean(base.scenario?.sale);
+  // The decision buttons of a sale are the ones of level one, whose text never reaches the AI. The offer does, as the first message of its moment.
+  const baseEvaluation = evaluateSdrInput(isSale ? { ...base, levelId: 1 } : base);
   const willInvoke =
     process.env.AI_LIVE_MODE === "true" &&
     turn.model !== "deterministic-fallback" &&
     !baseEvaluation.promptInjectionDetected &&
-    !levelOneDecision(base.turnKind);
+    !levelOneDecision(base.turnKind) &&
+    !(isSale && isWrittenSaleTurn({ kind: base.turnKind ?? "message", message: base.message, sale: saleOf(turn), history: base.confirmedHistory ?? [] }));
   if (!willInvoke)
     await dependencies.cancelUninvokedAiAttempt(attemptContext(prepared));
   abortSignal?.throwIfAborted();
@@ -248,29 +264,41 @@ async function gatherTurnInputs(
     },
   };
 }
+// The part of the scenario each level cannot be played without.
+const LEVEL_FACTS: Partial<
+  Record<GameLevelId, "icp" | "leadCase" | "negotiation" | "sale">
+> = { 1: "icp", 2: "leadCase", 3: "negotiation", 4: "sale", 5: "sale" };
 function assertLevelFacts(
   input: SimulationInput,
   turn: ReservedSimulationTurn,
 ) {
-  const missingFacts =
-    input.levelId === 1
-      ? !input.scenario?.icp
-      : input.levelId === 2
-        ? !input.scenario?.leadCase
-        : input.levelId === 3 && !input.scenario?.negotiation;
-  if (missingFacts)
+  const required = LEVEL_FACTS[input.levelId];
+  if (required && !input.scenario?.[required])
     throw new SimulationStateConflict(turn.attempt, turn.journey.version);
 }
-// A decision belongs to a level one conversation that has ended; a message, to one that has not.
+// A decision belongs to a level one conversation that has ended; a message, to one that has not. A sale says which turns it takes.
 function assertTurnFitsConversation(
   input: SimulationInput,
   turn: ReservedSimulationTurn,
 ) {
-  if (
-    levelOneConversation(turn.attempt).closed !==
-    (levelOneDecision(input.turnKind) !== null)
-  )
+  const sale = input.scenario?.sale;
+  const kind = input.turnKind ?? "message";
+  const fits = sale
+    ? saleAccepts(saleOf(turn), kind) &&
+      handoffAccepts({
+        kind,
+        message: input.message,
+        phase: turn.attempt.phase,
+        meeting: sale.meeting,
+        handoff: input.handoff,
+      })
+    : levelOneConversation(turn.attempt).closed ===
+      (levelOneDecision(input.turnKind) !== null);
+  if (!fits)
     throw new SimulationStateConflict(turn.attempt, turn.journey.version);
+}
+function saleOf(turn: ReservedSimulationTurn) {
+  return turn.context.pedagogyState.sale ?? EMPTY_SALE;
 }
 function admitFallbackFor(
   prepared: Extract<Prepared, { kind: "ready" }>,
@@ -351,7 +379,6 @@ function buildInput(
         journey: turn.journey,
       }),
       tenantConfig: scenario.tenantConfig,
-      createdAt: turn.attempt.serverNow,
       contact,
     });
   return {
@@ -376,9 +403,9 @@ function buildInput(
     previousEvidence: state.evidence,
     diagnosis: state.diagnosis ?? EMPTY_DIAGNOSIS_PROGRESS,
     negotiation: state.negotiation ?? EMPTY_NEGOTIATION_PROGRESS,
+    handoff: state.handoff,
     turnKind: prepared.input.kind ?? "message",
     ...(levelOneDecision(prepared.input.kind) ? { intents: NO_INTENTS } : {}),
-    revealedSummary: JSON.stringify({ revealedFactIds: state.revealedFactIds }),
   };
 }
 async function resolvePersona(
@@ -417,8 +444,6 @@ function assessTurn(input: SimulationInput, turn: ReservedSimulationTurn) {
     scenario: input.scenario!,
     previousEvidence: turn.context.pedagogyState.evidence,
     sourceTurnId: turn.turnId,
-    message: input.message,
-    crm: input.crmState,
     intents: input.intents,
     decision: levelOneDecision(input.turnKind),
     disclosedFactIds: input.disclosedFactIds,
@@ -438,6 +463,17 @@ function nextPedagogyState(
       scenario: input.scenario,
       ruleVersion: PEDAGOGY_RULE_VERSION,
       ...(input.levelId === 3 ? { negotiation: skippedNegotiationTurn(previous.negotiation) } : {}),
+      ...(input.scenario?.sale
+        ? skippedSaleTurn({ state: previous, scenario: input.scenario, levelId: input.levelId, history: countedMessages(input.confirmedHistory ?? []), message: input.message })
+        : {}),
+    };
+  // A sale writes only what its moment changed; the progress of the other moments stays.
+  if (step?.sale)
+    return {
+      ...previous,
+      scenario: input.scenario,
+      ruleVersion: PEDAGOGY_RULE_VERSION,
+      ...step.sale.state,
     };
   // The conversation levels keep their progress apart: level two's evidence stays as it was.
   if (step?.levelTwo)
@@ -465,7 +501,6 @@ function nextPedagogyState(
     ruleVersion: PEDAGOGY_RULE_VERSION,
     evidence: assessment.evidence,
     revealedFactIds: assessment.revealedFactIds,
-    claims: assessment.claims,
   };
 }
 // Levels two and three are judged by the AI: the turn's progress comes back with the evaluation.
@@ -478,9 +513,14 @@ type LevelThreeStep = {
   observed: LevelThreeCriterion[];
   telemetry: ReturnType<typeof negotiationTelemetry>;
 };
+type SaleTurnStep = {
+  state: Partial<SimulationPedagogyState>;
+  telemetry: ReturnType<typeof saleTelemetry>;
+};
 type ConversationStep = {
   levelTwo?: LevelTwoStep;
   levelThree?: LevelThreeStep;
+  sale?: SaleTurnStep;
 };
 async function respondToTurn(args: {
   prepared: Extract<Prepared, { kind: "ready" }>;
@@ -503,9 +543,10 @@ async function respondToTurn(args: {
     onPartial,
   } = args;
   const { actor, reservation: turn } = prepared;
+  const isSale = Boolean(input.scenario?.sale);
   if (
     deterministic.promptInjectionDetected ||
-    (input.levelId !== 2 && input.levelId !== 3)
+    (input.levelId !== 2 && input.levelId !== 3 && !isSale)
   ) {
     const evaluation = await dependencies.simulateLeadResponse(input, {
       actor,
@@ -514,7 +555,6 @@ async function respondToTurn(args: {
       onPartial,
       deterministicEvaluation: deterministic,
       ...admission,
-      admitFallback: admitFallbackFor(prepared, dependencies),
     });
     return { evaluation };
   }
@@ -537,6 +577,25 @@ async function respondToTurn(args: {
     admitFallback: admitFallbackFor(prepared, dependencies),
     admitIdeas: admitSecondCallFor(prepared, dependencies),
   };
+  if (isSale) {
+    const kind = input.turnKind ?? "message";
+    const { evaluation, ...state } = await dependencies.simulateSaleTurn(
+      { ...conversation, kind, input, sale: saleOf(turn) },
+      options,
+    );
+    const telemetry = saleTelemetry({
+      sale: state.sale,
+      scenario: conversation.scenario,
+      // A report is no message of the chat.
+      conversation: kind === "diagnosis" ? conversation.history : [...conversation.history, { role: "user", content: input.message }],
+      kind,
+      ended: terminalOutcome(evaluation) !== "active",
+      diagnosis: state.diagnosis ?? input.diagnosis,
+      negotiation: state.negotiation ?? input.negotiation,
+      handoff: state.handoff ?? input.handoff,
+    });
+    return { evaluation, step: { sale: { state, telemetry } } };
+  }
   if (input.levelId === 3) {
     const response = await dependencies.simulateLevelThreeTurn(
       {
@@ -584,6 +643,7 @@ function conversationExtensions(
   step: ConversationStep | undefined,
   outcome: SimulationTerminalOutcome,
 ) {
+  if (step?.sale) return { sale: step.sale.telemetry };
   if (step?.levelThree) return { negotiation: step.levelThree.telemetry };
   if (!step?.levelTwo) return {};
   const { progress, completedStages } = step.levelTwo;
@@ -637,7 +697,6 @@ function buildTurnTelemetry(
       evidenceIds: evaluation.evidenceIds,
       terminalOutcome: outcome,
       aiFallbackReason: evaluation.aiFallbackReason,
-      aiFailureModels: evaluation.aiFailureModels,
       ttfbMs: evaluation.ttfbMs ?? null,
       crmVersion: prepared.reservation.crmVersion,
       // The conversation levels: the study reads when each stage was complete and when the diagnosis opened, or the negotiation counters.

@@ -7,7 +7,7 @@ export const LEVEL_TWO_MATERIAL_PROVIDER_TIMEOUT_MS = 30000;
 // Each option id is a fixed role. The server grades by role, so the company's wording can change freely.
 export const LEVEL_TWO_OPTION_IDS: Record<LevelTwoSituationSlot, readonly string[]> = {
   request: ["accept", "investigate", "offer"],
-  question: ["usage", "confirm", "shift"],
+  question: ["confirm", "shift", "usage"],
   diagnosis: ["grounded", "conclusion", "invented"],
 };
 
@@ -19,7 +19,7 @@ export const LEVEL_TWO_SITUATION_IDS: Record<LevelTwoSituationSlot, string> = {
 };
 
 export const LEVEL_TWO_MATERIAL_MAX_CHARACTERS = {
+  story: 400,
   leadQuote: 160,
-  situation: 200,
   option: 160,
 } as const;

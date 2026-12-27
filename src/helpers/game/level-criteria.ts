@@ -1,19 +1,16 @@
 import { PEDAGOGY_CRITERION_GOALS, PEDAGOGY_RUBRICS } from "@/constants/pedagogy";
 import { ICP_SEGMENT_LABELS } from "@/constants/tenant-config";
-import { formatTenantConfigValue } from "@/helpers/tenant-config/brief";
 import type { CompanyContextSummary, GameLevelId, IcpCriteria, LevelCriterionRow, LevelOneFit } from "@/types/domain";
 
-type CompanyData = Pick<CompanyContextSummary, "productPainPoints" | "commonObjections" | "averageTicket" | "decisionCriteria">;
+type CompanyData = Pick<CompanyContextSummary, "productPainPoints" | "commonObjections">;
 
 // Company data that helps each level, in reading order; items the manager left empty are skipped.
 const COMPANY_CONTEXT_ITEMS = {
   "pain-points": { label: "Dores resolvidas", value: (data: CompanyData) => data.productPainPoints },
   objections: { label: "Objeções comuns", value: (data: CompanyData) => data.commonObjections },
-  "average-ticket": { label: "Ticket médio", value: (data: CompanyData) => data.averageTicket > 0 ? formatTenantConfigValue(data.averageTicket) : "" },
-  "decision-criteria": { label: "Critérios de decisão", value: (data: CompanyData) => data.decisionCriteria },
 } as const;
 const LEVEL_COMPANY_CONTEXT: Record<GameLevelId, Array<keyof typeof COMPANY_CONTEXT_ITEMS>> = {
-  0: [], 1: [], 2: ["pain-points"], 3: ["objections"], 4: ["average-ticket", "decision-criteria"], 5: ["decision-criteria", "average-ticket"],
+  0: [], 1: [], 2: ["pain-points"], 3: ["objections"], 4: ["pain-points", "objections"], 5: ["pain-points", "objections"],
 };
 
 export function buildLevelCriteria(levelId: Exclude<GameLevelId, 1>): string[] {

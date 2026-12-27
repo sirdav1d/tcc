@@ -8,7 +8,7 @@ import { buildAttempt } from "./support/attempt";
 import { logisticsExample } from "./support/level-zero-examples";
 import { openSimulationActions, selectSimulationAction } from "./support/simulation-ui";
 
-const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false, productPainPoints: [], commonObjections: [], averageTicket: 0, decisionCriteria: [] };
+const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false, productPainPoints: [], commonObjections: [] };
 
 vi.mock("@/actions/onboarding", () => ({ prepareLevelZeroExamplesAction: vi.fn(async () => ({ ok: true, example: logisticsExample })) }));
 
@@ -21,9 +21,9 @@ vi.mock("canvas-confetti", async () => (await import("./support/level-zero-ui"))
 
 const journey: UserJourney = {
   version: 0,
-  id: "review-journey", userId: "review-user", currentLevel: 4, phase: "simulation",
-  completedLevels: [0, 1, 2, 3], consecutiveSimulationWins: 1, recoveryWinsNeeded: 1,
-  bossFightsUnlocked: { 0: false, 1: true, 2: true, 3: true, 4: false, 5: false },
+  id: "review-journey", userId: "review-user", currentLevel: 5, phase: "simulation",
+  completedLevels: [0, 1, 2, 3, 4], consecutiveSimulationWins: 1, recoveryWinsNeeded: 1,
+  bossFightsUnlocked: { 0: false, 1: true, 2: true, 3: true, 4: true, 5: false },
 };
 
 beforeEach(() => { Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: vi.fn() }); });
@@ -36,9 +36,9 @@ describe("level zero review from the arena", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(<SimulationWorkspace companyContext={companyContext} initialJourney={journey} initialAttempt={buildAttempt()} />);
     const level = screen.getByRole("button", { name: "Ações da conversa" });
-    const input = screen.getByPlaceholderText("Digite a próxima abordagem do SDR");
+    const input = screen.getByLabelText("Mensagem ao lead");
     fireEvent.change(input, { target: { value: "Pergunta em elaboração" } });
-    fireEvent.change(screen.getByLabelText("Dor"), { target: { value: "Dor confirmada" } });
+    fireEvent.change(screen.getByLabelText("Problema"), { target: { value: "Dor confirmada" } });
     level.focus();
     await selectSimulationAction("Revisar fundamentos");
     expect(await screen.findByRole("dialog")).toBeTruthy();
@@ -46,7 +46,7 @@ describe("level zero review from the arena", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await waitFor(() => expect(document.activeElement).toBe(level));
     expect(input).toHaveProperty("value", "Pergunta em elaboração");
-    expect(screen.getByLabelText("Dor")).toHaveProperty("value", "Dor confirmada");
+    expect(screen.getByLabelText("Problema")).toHaveProperty("value", "Dor confirmada");
     expect(fetchMock).not.toHaveBeenCalled();
     expect(phaseMock).not.toHaveBeenCalled();
     expect(completeMock).not.toHaveBeenCalled();
@@ -67,12 +67,12 @@ describe("level zero review from the arena", () => {
 
   it("returns to the existing arena after closing the foundations drawer without completing the level", async () => {
     render(<SimulationWorkspace companyContext={companyContext} initialJourney={journey} initialAttempt={buildAttempt()} />);
-    const input = screen.getByPlaceholderText("Digite a próxima abordagem do SDR");
+    const input = screen.getByLabelText("Mensagem ao lead");
     await selectSimulationAction("Revisar fundamentos");
     await screen.findByRole("dialog", { name: "Fundamentos" });
     fireEvent.click(screen.getByRole("button", { name: "Fechar" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(screen.getByPlaceholderText("Digite a próxima abordagem do SDR")).toBe(input);
+    expect(screen.getByLabelText("Mensagem ao lead")).toBe(input);
     expect(completeMock).not.toHaveBeenCalled();
     expect(phaseMock).not.toHaveBeenCalled();
   });
@@ -90,15 +90,15 @@ describe("level zero review from the arena", () => {
       init.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
     })));
     render(<SimulationWorkspace companyContext={companyContext} initialJourney={journey} initialAttempt={buildAttempt()} />);
-    fireEvent.change(screen.getByPlaceholderText("Digite a próxima abordagem do SDR"), { target: { value: "Qual o impacto?" } });
+    fireEvent.change(screen.getByLabelText("Mensagem ao lead"), { target: { value: "Qual o impacto?" } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
-    fireEvent.change(screen.getByPlaceholderText("Digite a próxima abordagem do SDR"), { target: { value: "E quem decide?" } });
+    fireEvent.change(screen.getByLabelText("Mensagem ao lead"), { target: { value: "E quem decide?" } });
     await openSimulationActions();
     const review = screen.getByRole("menuitem", { name: "Revisar fundamentos" });
     expect(review.getAttribute("aria-disabled")).not.toBe("true");
     fireEvent.click(review);
     const drawer = await screen.findByRole("dialog", { name: "Fundamentos" });
-    expect(screen.getByPlaceholderText("Digite a próxima abordagem do SDR")).toHaveProperty("value", "E quem decide?");
+    expect(screen.getByLabelText("Mensagem ao lead")).toHaveProperty("value", "E quem decide?");
     fireEvent.keyDown(drawer, { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await openSimulationActions();

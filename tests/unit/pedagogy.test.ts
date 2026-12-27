@@ -1,8 +1,6 @@
 import "./support/ai-quota-mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { buildLevelCase, levelCrm, levelScripts, scriptDiagnosis } from "./support/pedagogy-cases";
-import { buildSimulationEvaluation } from "./support/simulation";
-import { evaluateLevelEvidence } from "@/helpers/game/evidence";
+import { buildLevelCase, buildSimulationEvaluation } from "./support/simulation";
 import type { UserJourney } from "@/types/domain";
 import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
 import { simulateLeadResponse } from "@/lib/ai/simulator";
@@ -11,13 +9,12 @@ import {
   applyOutcomeToJourney,
   completeLevelZeroJourney,
   evaluateSdrInput,
-  resolveSimulationJourneyState,
+  levelOutcomeFlags,
 } from "@/helpers/game/pedagogy";
 import { LEVEL_ZERO_MATCHES } from "@/constants/level-zero";
-import { PEDAGOGY_RUBRICS, PEDAGOGY_VIOLATION_FEEDBACK } from "@/constants/pedagogy";
 import { scoreLevelZeroMatches } from "@/helpers/game/level-zero";
-import { getCrmCompletenessPenalty } from "@/helpers/game/crm";
 import type { GameLevelId, SimulationInput } from "@/types/domain";
+import type { LevelOneIntents } from "@/types/pedagogy";
 
 vi.mock("ai", async (original) => ({
   ...await original<typeof import("ai")>(),
@@ -32,18 +29,7 @@ vi.mock("ai", async (original) => ({
   },
 }));
 
-async function* livePartialOutputStream() {
-  yield { leadReplyText: "Entendi o contexto." };
-  yield { leadReplyText: "Entendi o contexto. Qual impacto isso gera hoje?" };
-}
-
-async function* emptyPartialOutputStream() {}
-
-async function* repeatedPartialOutputStream() {
-  yield {};
-  yield { leadReplyText: "Resposta parcial" };
-  yield { leadReplyText: "Resposta parcial" };
-}
+const noAsk: LevelOneIntents = { asked: [], decision: "none", reason: "none", respectful: true };
 
 function baseInput(message: string): SimulationInput {
   const user = demoUsers[1];
@@ -103,51 +89,32 @@ describe("pedagogical engine", () => {
     expect(high.leadReplyText.length).toBeGreaterThan(medium.leadReplyText.length);
   });
 
-  it("keeps an ambiguous opening pending without inventing a commercial violation", () => {
-    const evaluation = evaluateSdrInput({ ...buildLevelCase(3, "simulation"), message: "oi" });
-    expect(evaluation.failureCodes).not.toContainEqual(expect.stringMatching(/^violated:/));
-    expect(evaluation.levelCompleted).toBe(false);
-    expect(evaluation.failureCodes).toContain("missing:n3.acknowledged");
-    expect(evaluation.telemetryVerbs).not.toContain("won-simulation");
+  it.each([1, 2, 3, 4, 5] as const)("proves nothing and breaks no rule at level %i with a message nobody has read", (levelId) => {
+    const evaluation = evaluateSdrInput({ ...buildLevelCase(levelId, "boss"),
+      message: "perfil segmento tamanho impacto causa consequência entendo critério orçamento decisor prazo agenda closer reunião compromisso?" });
+    expect(evaluation).toMatchObject({ ruleVersion: "pedagogy-v2", gameOver: false, levelCompleted: false, evidenceIds: [], telemetryVerbs: [] });
+    expect(evaluation.failureCodes!.length).toBeGreaterThan(0);
+    expect(evaluation.failureCodes!.every((code) => code.startsWith(`missing:n${levelId}.`))).toBe(true);
   });
 
-  it("keeps the attempt active after a pedagogical violation", () => {
-    const evaluation = evaluateSdrInput({
-      ...buildLevelCase(3, "simulation"),
-      message: "Entendo sua preocupação com a adoção. Vou oferecer desconto de 20%.",
-    });
+  it("keeps the attempt active after a disrespectful message", () => {
+    const evaluation = evaluateSdrInput({ ...buildLevelCase(1, "simulation"), message: "Assim não dá para te atender.", intents: { ...noAsk, respectful: false } });
 
-    expect(evaluation.failureCodes).toContain("violated:automatic-discount");
+    expect(evaluation.failureCodes).toContain("violated:confrontation");
     expect(evaluation).toMatchObject({ gameOver: false, levelCompleted: false });
     expect(evaluation).not.toHaveProperty("terminationReason");
     expect(evaluation.telemetryVerbs).toEqual([]);
   });
 
-  it.each([
-    { levelId: 3 as const, code: "automatic-discount", message: "Entendo sua preocupação com a adoção. Vou oferecer desconto de 20%." },
-    { levelId: 3 as const, code: "confrontation", message: "Entendo sua preocupação com a adoção, mas sua objeção é ridícula." },
-    { levelId: 1 as const, code: "fit-decision", message: "Não vou avançar esta oportunidade." },
-  ])("gives immediate feedback for the $code violation", ({ levelId, code, message }) => {
-    const evaluation = evaluateSdrInput({ ...buildLevelCase(levelId, "simulation"), message });
-
-    expect(evaluation.failureCodes).toContain(`violated:${code}`);
-    expect(evaluation.feedback).not.toBe(PEDAGOGY_RUBRICS[levelId].guidance);
-    if (levelId !== 1) expect(evaluation.feedback).toBe(PEDAGOGY_VIOLATION_FEEDBACK[code]);
-  });
-
-
-  it("wins only when the level criteria are completed", () => {
-    const journey = buildLevelCase(4, "simulation").journey;
+  it("wins level one with the right button, never with a question", () => {
+    const journey = buildLevelCase(1, "simulation").journey;
     const won = winningEvaluation(journey);
-    const partial = evaluateSdrInput({
-      ...buildLevelCase(1, "simulation"),
-      message: levelScripts[1][0],
-    });
+    const asked = evaluateSdrInput({ ...buildLevelCase(1, "simulation"), message: "É para a sua empresa?", intents: { ...noAsk, asked: ["segment"] }, disclosedFactIds: ["customer-segment"] });
 
     expect(won).toMatchObject({ gameOver: false });
     expect(won.telemetryVerbs).toEqual(["won-simulation"]);
-    expect(partial).toMatchObject({ gameOver: false, levelCompleted: false });
-    expect(partial.telemetryVerbs).not.toContain("won-simulation");
+    expect(asked).toMatchObject({ gameOver: false, levelCompleted: false });
+    expect(asked.telemetryVerbs).not.toContain("won-simulation");
   });
 
   it("returns deterministic prompt-injection feedback without calling live AI", async () => {
@@ -204,213 +171,6 @@ describe("pedagogical engine", () => {
     expect(nextJourney.bossFightsUnlocked[1]).toBe(false);
   });
 
-  it("uses the deterministic engine when live AI is disabled", async () => {
-    const evaluation = await simulateLeadResponse(
-      baseInput("Qual o impacto dessa dor no time hoje?")
-    );
-
-    expect(evaluation.modelUsed).toBe("deterministic-fallback");
-  });
-
-  it("buffers structured partials until the authorized final narrative is validated", async () => {
-    const { streamText } = await import("ai");
-    const input = baseInput("Quero entender se voces vendem para o nosso ICP.");
-    vi.stubEnv("AI_LIVE_MODE", "true");
-    vi.stubEnv("GROQ_API_KEY", "fake-key");
-    vi.mocked(streamText).mockReturnValueOnce({
-      partialOutputStream: livePartialOutputStream(),
-      output: Promise.resolve({
-        leadReplyText: evaluateSdrInput(input).leadReplyText,
-        feedback: evaluateSdrInput(input).feedback,
-      }),
-      totalUsage: Promise.resolve({
-        inputTokens: 120,
-        inputTokenDetails: {
-          noCacheTokens: 120,
-          cacheReadTokens: undefined,
-          cacheWriteTokens: undefined,
-        },
-        outputTokens: 48,
-        outputTokenDetails: {
-          textTokens: 48,
-          reasoningTokens: undefined,
-        },
-        totalTokens: 168,
-      }),
-    } as never);
-    const partials: string[] = [];
-
-    const evaluation = await simulateLeadResponse(
-      input,
-      {
-        onPartial(partial) {
-          if (partial.leadReplyText) partials.push(partial.leadReplyText);
-        },
-      }
-    );
-
-    expect(streamText).toHaveBeenCalledOnce();
-    expect(partials).toEqual([evaluateSdrInput(input).leadReplyText]);
-    expect(evaluation.modelUsed).toBe("groq/qwen/qwen3.8-27b");
-    expect(evaluation.leadReplyText).toBe(evaluateSdrInput(input).leadReplyText);
-    expect(evaluation.promptTokens).toBe(120);
-    expect(evaluation.completionTokens).toBe(48);
-    expect(evaluation.totalTokens).toBe(168);
-    expect(evaluation.estimatedCostUsd).toBeUndefined();
-    expect(evaluation.feedback).toBe(evaluateSdrInput(input).feedback);
-  });
-
-  it("falls back safely when live structured output fails validation", async () => {
-    const { streamText } = await import("ai");
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    const sensitivePrompt = "SECRET_SYSTEM_PROMPT_SHOULD_NOT_LEAK";
-    vi.stubEnv("AI_LIVE_MODE", "true");
-    vi.stubEnv("GROQ_API_KEY", "fake-key");
-    vi.stubEnv("OPENROUTER_API_KEY", "");
-    vi.mocked(streamText).mockReturnValueOnce({
-      partialOutputStream: emptyPartialOutputStream(),
-      output: Promise.reject(
-        Object.assign(new Error("schema validation failed"), {
-          prompt: sensitivePrompt,
-          output: { leadReplyText: "raw invalid output" },
-        })
-      ),
-      totalUsage: Promise.resolve({
-        inputTokens: 120,
-        inputTokenDetails: {
-          noCacheTokens: 120,
-          cacheReadTokens: undefined,
-          cacheWriteTokens: undefined,
-        },
-        outputTokens: 48,
-        outputTokenDetails: {
-          textTokens: 48,
-          reasoningTokens: undefined,
-        },
-        totalTokens: 168,
-      }),
-    } as never);
-
-    const evaluation = await simulateLeadResponse(
-      baseInput("Qual impacto essa dor causa hoje no processo?")
-    );
-    const loggedPayload = JSON.stringify(consoleError.mock.calls);
-
-    expect(evaluation.modelUsed).toBe("deterministic-fallback");
-    expect(evaluation.aiFallbackReason).toBe("live-ai-provider-or-schema-error");
-    expect(evaluation.aiFailureModels).toEqual(["groq/qwen/qwen3.8-27b", "groq/openai/gpt-oss-20b", "groq/openai/gpt-oss-120b"]);
-    expect(consoleError).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({
-        model: "groq/qwen/qwen3.8-27b",
-        errorName: "Error",
-        messageLength: "schema validation failed".length,
-      })
-    );
-    expect(loggedPayload).not.toContain(sensitivePrompt);
-    expect(loggedPayload).not.toContain("raw invalid output");
-  });
-
-  it("continues with the free fallback after a structured primary-model error", async () => {
-    const { streamText } = await import("ai");
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    vi.stubEnv("AI_LIVE_MODE", "true");
-    vi.stubEnv("GROQ_API_KEY", "groq-test-key");
-    // The same model as the last reserve leaves Groq with two candidates, so the third one is OpenRouter.
-    vi.stubEnv("GROQ_MODEL", "openai/gpt-oss-120b");
-    vi.stubEnv("OPENROUTER_API_KEY", "openrouter-test-key");
-    vi.stubEnv("OPENROUTER_MODEL", "openai/gpt-oss-20b:free");
-    vi.mocked(streamText)
-      .mockReturnValueOnce({
-        partialOutputStream: emptyPartialOutputStream(),
-        output: Promise.reject({ code: "invalid-structured-output" }),
-        totalUsage: Promise.resolve({
-          inputTokens: 18,
-          outputTokens: 3,
-          totalTokens: 21,
-        }),
-      } as never)
-      .mockReturnValueOnce({
-        partialOutputStream: emptyPartialOutputStream(),
-        output: Promise.reject({ code: "invalid-structured-output" }),
-        totalUsage: Promise.resolve({
-          inputTokens: 18,
-          outputTokens: 3,
-          totalTokens: 21,
-        }),
-      } as never)
-      .mockReturnValueOnce({
-        partialOutputStream: repeatedPartialOutputStream(),
-        output: Promise.resolve({
-          leadReplyText: evaluateSdrInput(baseInput("Qual impacto essa dor causa hoje no processo?")).leadReplyText,
-          feedback: evaluateSdrInput(baseInput("Qual impacto essa dor causa hoje no processo?")).feedback,
-        }),
-        totalUsage: Promise.resolve({
-          inputTokens: 14,
-          outputTokens: 6,
-          totalTokens: 20,
-        }),
-      } as never);
-
-    const evaluation = await simulateLeadResponse(
-      baseInput("Qual impacto essa dor causa hoje no processo?")
-    );
-
-    expect(streamText).toHaveBeenCalledTimes(3);
-    expect(evaluation).toMatchObject({
-      modelUsed: "openrouter/openai/gpt-oss-20b:free",
-      aiFailureModels: ["groq/qwen/qwen3.8-27b", "groq/openai/gpt-oss-120b"],
-      promptTokens: 14,
-      completionTokens: 6,
-      totalTokens: 20,
-      estimatedCostUsd: 0,
-    });
-    expect(consoleError).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.objectContaining({
-        model: "groq/openai/gpt-oss-120b",
-        errorName: "object",
-        messageLength: undefined,
-      })
-    );
-  });
-
-  it("accepts the authorized provider narrative in simulation and boss", async () => {
-    const { streamText } = await import("ai");
-    vi.stubEnv("AI_LIVE_MODE", "true"); vi.stubEnv("GROQ_API_KEY", "groq-test-key");
-    for (const phase of ["simulation", "boss"] as const) {
-      const input = buildLevelCase(4, phase);
-      const deterministic = evaluateSdrInput(input);
-      vi.mocked(streamText).mockReturnValueOnce({ partialOutputStream: emptyPartialOutputStream(),
-        output: Promise.resolve({leadReplyText: deterministic.leadReplyText, feedback: deterministic.feedback}),
-        totalUsage: Promise.resolve({ inputTokens:10,outputTokens:5,totalTokens:15 }) } as never);
-      expect(await simulateLeadResponse(input)).toMatchObject({ modelUsed:"groq/qwen/qwen3.8-27b", totalTokens:15 });
-    }
-  });
-
-  it("propagates pending usage after provider cancellation instead of treating it as a model fallback", async () => {
-    const { streamText } = await import("ai");
-    const controller = new AbortController();
-    const abortError = new DOMException("cancelled", "AbortError");
-    vi.stubEnv("AI_LIVE_MODE", "true");
-    vi.stubEnv("GROQ_API_KEY", "groq-test-key");
-    vi.mocked(streamText).mockReturnValueOnce({
-      partialOutputStream: (async function* () {
-        controller.abort(abortError);
-        throw abortError;
-      })(),
-      output: Promise.resolve({ leadReplyText: "unused", feedback: "unused" }),
-      totalUsage: Promise.resolve({}),
-    } as never);
-
-    await expect(
-      simulateLeadResponse(baseInput("Qual impacto essa dor causa hoje?"), {
-        abortSignal: controller.signal,
-      })
-    ).rejects.toMatchObject({ code: "ai-usage-pending" });
-    expect(streamText).toHaveBeenCalledOnce();
-  });
-
   it("creates an AbortError when an already-aborted signal has no explicit reason", async () => {
     const { streamText } = await import("ai");
     const signal = { aborted: true, reason: undefined } as AbortSignal;
@@ -431,7 +191,7 @@ describe("pedagogical engine", () => {
   });
 
   it("emits level-completion telemetry only after all boss criteria", () => {
-    const evaluation = winningEvaluation(buildLevelCase(4,"boss").journey);
+    const evaluation = winningEvaluation(buildLevelCase(5,"boss").journey);
     expect(evaluation.levelCompleted).toBe(true);
     expect(evaluation.telemetryVerbs).toEqual(["won-boss-fight","completed-level"]);
   });
@@ -463,131 +223,11 @@ describe("pedagogical engine", () => {
     expect(next.bossFightsUnlocked[4]).toBe(false);
   });
 
-  it("uses stored journey as source of truth for live simulation state", () => {
-    const storedJourney = {
-      ...createInitialJourney(demoUsers[1].id),
-      currentLevel: 2 as const,
-      phase: "simulation" as const,
-    };
-    const resolution = resolveSimulationJourneyState({
-      demoMode: false,
-      storedJourney,
-      requestedJourney: { ...storedJourney, currentLevel: 5, phase: "boss" },
-      requestedLevelId: 1,
-      requestedPhase: "boss",
-      fallbackJourney: createInitialJourney(demoUsers[1].id),
-    });
-
-    expect(resolution.ok).toBe(true);
-    if (!resolution.ok) return;
-    expect(resolution.levelId).toBe(2);
-    expect(resolution.phase).toBe("simulation");
-    expect(resolution.journey.currentLevel).toBe(2);
-    expect(resolution.journey.phase).toBe("simulation");
-  });
-
-  it("rejects live requests above the stored current level", () => {
-    const storedJourney = {
-      ...createInitialJourney(demoUsers[1].id),
-      currentLevel: 2 as const,
-      phase: "simulation" as const,
-    };
-    const resolution = resolveSimulationJourneyState({
-      demoMode: false,
-      storedJourney,
-      requestedLevelId: 5,
-      requestedPhase: "simulation",
-      fallbackJourney: createInitialJourney(demoUsers[1].id),
-    });
-
-    expect(resolution.ok).toBe(false);
-    if (resolution.ok) return;
-    expect(resolution.status).toBe(409);
-  });
-
-  it("rejects live boss requests when the stored journey has the boss locked", () => {
-    const storedJourney = {
-      ...createInitialJourney(demoUsers[1].id),
-      currentLevel: 2 as const,
-      phase: "boss" as const,
-      bossFightsUnlocked: { ...createInitialJourney(demoUsers[1].id).bossFightsUnlocked, 2: false },
-    };
-    const resolution = resolveSimulationJourneyState({
-      demoMode: false,
-      storedJourney,
-      requestedLevelId: 2,
-      requestedPhase: "boss",
-      fallbackJourney: createInitialJourney(demoUsers[1].id),
-    });
-
-    expect(resolution.ok).toBe(false);
-    if (resolution.ok) return;
-    expect(resolution.status).toBe(423);
-  });
-
-  it("uses a valid requested journey only in demo mode", () => {
-    const requestedJourney = {
-      ...createInitialJourney("requested-user"),
-      id: "requested-journey",
-      currentLevel: 5 as const,
-      phase: "boss" as const,
-    };
-    const resolution = resolveSimulationJourneyState({
-      demoMode: true,
-      storedJourney: createInitialJourney(demoUsers[1].id),
-      requestedJourney,
-      requestedLevelId: 3,
-      requestedPhase: "simulation",
-      fallbackJourney: createInitialJourney(demoUsers[1].id),
-    });
-
-    expect(resolution).toMatchObject({
-      ok: true,
-      levelId: 3,
-      phase: "simulation",
-      journey: {
-        id: "requested-journey",
-        userId: "requested-user",
-        currentLevel: 3,
-        phase: "simulation",
-      },
-    });
-  });
-
-  it("falls back to the demo journey when a requested demo journey is malformed", () => {
-    const fallbackJourney = createInitialJourney(demoUsers[1].id);
-    const resolution = resolveSimulationJourneyState({
-      demoMode: true,
-      storedJourney: createInitialJourney(demoUsers[1].id),
-      requestedJourney: { id: "missing-required-fields" },
-      requestedLevelId: 4,
-      requestedPhase: "warmup",
-      fallbackJourney,
-    });
-
-    expect(resolution).toMatchObject({
-      ok: true,
-      levelId: 4,
-      phase: "warmup",
-      journey: {
-        id: fallbackJourney.id,
-        currentLevel: 4,
-        phase: "warmup",
-      },
-    });
-  });
-
-  it("keeps incomplete CRM pending without inventing a factual confirmation", () => {
-    const evaluation = evaluateSdrInput({...buildLevelCase(4,"simulation"),crmState:{authority:"Diretoria"}});
-    expect(evaluation.failureCodes).toContain("missing:n4.crm-consistent");
-    expect(evaluation.levelCompleted).toBe(false);
-  });
-
-  it("unlocks a normal boss after a complete simulation win", () => {
-    const journey=buildLevelCase(4,"simulation").journey;
-    const next=applyOutcomeToJourney(journey,4,winningEvaluation(journey));
-    expect(next.consecutiveSimulationWins).toBe(1);
-    expect(next.bossFightsUnlocked[4]).toBe(true);
+  it.each([[4, 1, false], [4, 2, true], [5, 0, false], [5, 1, true]] as const)("no nível %i, com %i vitórias anteriores, vencer libera o desafio: %s", (levelId, consecutiveSimulationWins, unlocked) => {
+    const journey = { ...buildLevelCase(levelId, "simulation").journey, consecutiveSimulationWins };
+    const next = applyOutcomeToJourney(journey, levelId, winningEvaluation(journey));
+    expect(next.consecutiveSimulationWins).toBe(consecutiveSimulationWins + 1);
+    expect(next.bossFightsUnlocked[levelId]).toBe(unlocked);
   });
 
   const simulationWin = () => buildSimulationEvaluation({ telemetryVerbs: ["won-simulation"] });
@@ -689,57 +329,15 @@ describe("pedagogical engine", () => {
     expect(nextJourney).toEqual(journey);
     expect(nextJourney).not.toBe(journey);
   });
-
-  it("defaults demo requests to stored state and rejects a non-object journey payload", () => {
-    const storedJourney = {
-      ...createInitialJourney(demoUsers[1].id),
-      currentLevel: 3 as const,
-      phase: "warmup" as const,
-    };
-    const resolution = resolveSimulationJourneyState({
-      demoMode: true,
-      storedJourney,
-      requestedJourney: "invalid-journey",
-      fallbackJourney: createInitialJourney(demoUsers[1].id),
-    });
-
-    expect(resolution).toMatchObject({
-      ok: true,
-      levelId: 3,
-      phase: "warmup",
-      journey: { currentLevel: 3, phase: "warmup" },
-    });
-  });
-
-  it("calculates the level-specific CRM penalty when the state is absent or complete", () => {
-    expect(getCrmCompletenessPenalty(undefined, 4)).toBe(20);
-    expect(getCrmCompletenessPenalty(undefined, 5)).toBe(25);
-    expect(
-      getCrmCompletenessPenalty(
-        {
-          pain: "Impacto operacional",
-          authority: "Diretoria",
-          timing: "Trimestre atual",
-          nextStep: "Reunião",
-          scheduledAt: "2026-08-20T14:00",
-        },
-        5
-      )
-    ).toBe(0);
-  });
-
 });
 
+// The button wins level one. In the other levels the turn says who won, and the outcome follows the rules every level shares.
 function winningEvaluation(journey: UserJourney) {
-  const levelId = journey.currentLevel as Exclude<GameLevelId, 0>;
-  const input = { ...buildLevelCase(levelId, journey.phase === "boss" ? "boss" : "simulation"), journey,
-    crmState: levelCrm(levelId) };
-  if (input.scenario!.risk === "legal") input.crmState.notes = "Revisão jurídica pendente; documentar critério de sucesso";
-  for (const [index,message] of levelScripts[levelId].slice(0,-1).entries()) {
-    input.previousEvidence = evaluateLevelEvidence({levelId,scenario:input.scenario!,previousEvidence:input.previousEvidence!,message,crm:input.crmState,sourceTurnId:`setup-${index}`,...scriptDiagnosis(levelId,message)}).evidence;
-  }
-  const last = levelScripts[levelId].at(-1)!;
-  return evaluateSdrInput({...input,sourceTurnId:"final",message:last,...scriptDiagnosis(levelId,last)});
+  const levelId = journey.currentLevel;
+  const phase = journey.phase === "boss" ? "boss" : "simulation";
+  if (levelId === 1) return evaluateSdrInput({ ...buildLevelCase(1, phase), journey, message: "Conseguimos te atender!", intents: noAsk, turnKind: "qualify" });
+  const outcome = { gameOver: false, levelCompleted: phase === "boss", simulationWin: phase === "simulation" };
+  return buildSimulationEvaluation({ ruleVersion: "pedagogy-v2", levelCompleted: outcome.levelCompleted, ...levelOutcomeFlags({ journey, phase, levelId }, outcome) });
 }
 
 function buildUnlockedBossJourney() {

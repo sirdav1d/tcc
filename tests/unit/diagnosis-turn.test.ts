@@ -25,14 +25,14 @@ describe("conversation progress", () => {
   });
 
   it("opens the diagnosis when every stage has a decisive clue, with the ready closing", () => {
-    const step = advanceConversation({ progress: progress({ questions: 3, toldClues: told("today-1", "today-2", "obstacle-1") }), leadCase, told: told("goal-1"), presentation: false });
+    const step = advanceConversation({ progress: progress({ questions: 3, toldClues: told("today-1", "today-2") }), leadCase, told: told("obstacle-1"), presentation: false });
     expect(step.progress.moment).toBe("ready");
     expect(step.closing).toBe("ready");
-    expect(step.completed).toEqual(["today", "obstacle", "goal"]);
+    expect(step.completed).toEqual(["today", "obstacle"]);
   });
 
   it("does not repeat the closing once the conversation is ready", () => {
-    const step = advanceConversation({ progress: progress({ moment: "ready", questions: 4, toldClues: told("today-1", "today-2", "obstacle-1", "goal-1") }), leadCase, told: [], presentation: false });
+    const step = advanceConversation({ progress: progress({ moment: "ready", questions: 4, toldClues: told("today-1", "today-2", "obstacle-1") }), leadCase, told: [], presentation: false });
     expect(step.closing).toBeNull();
   });
 
@@ -71,7 +71,7 @@ describe("submission verdict", () => {
   it("keeps a second chance in the simulation with a notice", () => {
     const result = recordSubmission(progress(), { text: "texto", review: review({ missedStage: "obstacle" }), comment: "", phase: "simulation", leadName: "Bianca Cardoso" });
     expect(result).toMatchObject({ approved: false, lost: false });
-    expect(result.progress.notice).toContain("o que atrapalha");
+    expect(result.progress.notice).toContain("o que dá errado");
   });
 
   it("loses on the second rejected submission of the simulation", () => {
@@ -95,7 +95,7 @@ describe("submission verdict", () => {
 
 describe("notices", () => {
   it("names the first name only and never the answer", () => {
-    expect(diagnosisNotice(review({ missedStage: "goal" }), "Bianca Cardoso")).toBe("Ainda não é disso que Bianca precisa. Releia o que Bianca contou sobre: o objetivo.");
+    expect(diagnosisNotice(review({ missedStage: "obstacle" }), "Bianca Cardoso")).toBe("Ainda não é disso que Bianca precisa. Releia o que Bianca contou sobre: o que dá errado.");
   });
 
   it("points at the invented sentence", () => {

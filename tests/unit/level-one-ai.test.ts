@@ -25,7 +25,7 @@ const actor = buildAdminActor();
 
 function buildScenario() {
   const base = createPedagogyScenario({ seed: "n1", levelId: 1, phase: "simulation", tenantConfig: { ...demoTenantConfig, icpCriteria: criteria },
-    createdAt: "2026-09-07T12:00:00Z", contact: { name: "Ana", role: "Head" } });
+    contact: { name: "Ana", role: "Head" } });
   return { ...base, icp: { ...base.icp!, size: HIDDEN_SIZE, failing: "redFlag:0" } } as PedagogyScenario & { icp: IcpScenarioFacts };
 }
 
@@ -108,6 +108,14 @@ describe("level one lead reply", () => {
     expect(system("redFlag:0", ["red-flag:0"])).toMatch(/revender/);
     expect(system("redFlag:0", ["customer-segment"])).not.toMatch(/revend|atacado/i);
     expect(system(null, ["red-flag:0"])).not.toMatch(/revender/);
+  });
+
+  it("lets a lead be in no hurry, except in a sale where it has a date to complain about later", () => {
+    const scenario = buildScenario();
+    const system = (sale?: object) => buildLevelOneReplyPrompt({ persona: personaContext,
+      scenario: { ...scenario, ...(sale ? { sale } : {}), icp: { ...scenario.icp, answers: { delivery: "6 dias" } } } as typeof scenario, facts: { redFlags: [] }, history: [], message: "Oi" }).system;
+    expect(system()).toMatch(/ou diga claramente que não há pressa/);
+    expect(system({ facts: { budget: 1700, deadlineDays: 6, decider: "a chefia da área" } })).toMatch(/nunca diga que não há pressa/);
   });
 
   it("leaves the drawn need out of the reply, so the lead keeps the motive of its own opening", () => {

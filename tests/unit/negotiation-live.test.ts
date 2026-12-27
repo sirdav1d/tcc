@@ -38,7 +38,7 @@ async function createRow(company: CompanyId, index: number, recent: string[]): P
   const segment = drawIcpSegment({ seed, mismatch: false, tenantConfig: config }) ?? "B2B";
   const lead = buildLeadIdentity({ seed, levelId: 3, roles: segment === "B2C" ? LEVEL_ONE_CONSUMER_ROLES : LEVEL_ONE_BUYER_ROLES });
   const personaContext = buildSimulationPersonaContext({ seed, levelId: 3, phase: "simulation", lead });
-  const scenario = createPedagogyScenario({ seed, levelId: 3, phase: "simulation", tenantConfig: config, createdAt: "2026-12-26T12:00:00Z", contact: lead, qualifiedLead: { segment } });
+  const scenario = createPedagogyScenario({ seed, levelId: 3, phase: "simulation", tenantConfig: config, contact: lead, qualifiedLead: { segment } });
   const drawn = drawConditions({ seed, journey: { id: "live", consecutiveSimulationWins: index }, registered: company === "clinic" ? CLINIC_CONDITIONS : [], objection: objections[Math.floor(index / 2) % objections.length], literal: index % 2 === 0 });
   const base = { company, index, literalDrawn: index % 2 === 0, preferredId: drawn?.preferredId };
   let started = 0;

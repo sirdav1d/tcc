@@ -12,7 +12,6 @@ export function useWorkspaceAuthority(initialJourney: UserJourney, initialAttemp
   const mounted = useRef(true);
   const { attempt, journey, generation } = authority;
   const [drafts, setDrafts] = useState<ArchivedCrmDraft[]>([]);
-  const [messageDraft, setMessageDraft] = useState("");
   const activeRef = useRef<WorkspaceAuthorityHandle>(null);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   function ownsAuthority() { return mounted.current && generation === confirmed.current.generation; }
@@ -34,8 +33,7 @@ export function useWorkspaceAuthority(initialJourney: UserJourney, initialAttemp
     const current = readAuthority();
     if (!canAdoptWorkspaceAuthority(current, { journey: nextJourney, attempt: nextAttempt })) return;
     if (active && current.attempt?.id !== nextAttempt?.id) {
-      const departing = active.read();
-      archiveDraft(departing.draft); setMessageDraft(departing.message);
+      archiveDraft(active.read().draft);
     } else if (active && nextAttempt) active.hydrate(nextJourney, nextAttempt);
     publish({ journey: nextJourney, attempt: nextAttempt });
   });
@@ -48,7 +46,6 @@ export function useWorkspaceAuthority(initialJourney: UserJourney, initialAttemp
     let nextAttempt = confirmed.current.attempt;
     if (current.attempt && (current.attempt.phase !== next.phase || current.attempt.levelId !== next.currentLevel)) {
       if (departing) archiveDraft(departing.draft);
-      setMessageDraft(departing?.message ?? "");
       nextAttempt = null;
     }
     publish({ journey: next, attempt: nextAttempt });
@@ -56,11 +53,8 @@ export function useWorkspaceAuthority(initialJourney: UserJourney, initialAttemp
   function setAttempt(next: AttemptView | null) {
     if (!ownsAuthority()) return;
     const departing = activeRef.current?.read();
-    if (departing && departing.attempt?.id !== next?.id) {
-      archiveDraft(departing.draft);
-      setMessageDraft(departing.message);
-    }
+    if (departing && departing.attempt?.id !== next?.id) archiveDraft(departing.draft);
     publish({ journey: departing?.journey ?? readAuthority().journey, attempt: next });
   }
-  return { activeRef, attempt, journey, drafts, messageDraft, setAttempt, changeJourney, preserveDraft };
+  return { activeRef, attempt, journey, drafts, setAttempt, changeJourney, preserveDraft };
 }

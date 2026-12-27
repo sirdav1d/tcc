@@ -6,13 +6,14 @@ export type LevelTwoSituationSlot = "request" | "question" | "diagnosis";
 
 export type LevelTwoSituationContent = {
   leadQuote: string;
-  situation: string;
   // Keys are the fixed option ids of the slot, so the wording never changes which option is right.
   options: Record<string, string>;
 };
 
 // Stored per company: only texts, never the right answers, which the server keeps by role.
 export type LevelTwoMaterialContent = {
+  // The three situations are one conversation with this lead. The story is the plan the AI writes first; it is never shown.
+  story: string;
   situations: Record<LevelTwoSituationSlot, LevelTwoSituationContent>;
 };
 
@@ -30,8 +31,8 @@ export type LevelThreeMaterialContent = {
   objection: string;
   story: string;
   situations: {
-    welcome: Omit<LevelTwoSituationContent, "situation">;
-    reason: Omit<LevelTwoSituationContent, "situation">;
+    welcome: LevelTwoSituationContent;
+    reason: LevelTwoSituationContent;
     answer: LevelThreeAnswerContent;
   };
 };

@@ -4,7 +4,7 @@ import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { createGateway, simulateStreamingMiddleware, wrapLanguageModel, type LanguageModelMiddleware } from "ai";
 
 import { AI_MAIN_MODEL_TIMEOUT_MS, AI_GATEWAY_FREE_MODELS, AI_GATEWAY_REASONING_MODELS, AI_GATEWAY_SCHEMA_IN_PROMPT_MODELS, CLOUDFLARE_JUDGE_MODEL, CLOUDFLARE_LEAD_MODEL, DEFAULT_NVIDIA_MODEL, NVIDIA_API_BASE_URL, NVIDIA_FALLBACK_MODELS, DEFAULT_GROQ_MODEL, GROQ_FALLBACK_MODELS, GROQ_FIRST_RESERVE_MODEL, GROQ_FIRST_RESERVE_OUTPUT_TOKENS, GROQ_FIRST_RESERVE_TEMPERATURE, DEFAULT_OPENROUTER_MODEL, OPENROUTER_FALLBACK_MODELS, OPENROUTER_REASONING_MODELS, DEFAULT_MAX_OUTPUT_TOKENS, GOOD_JUDGE_MODELS, STRONGEST_JUDGE_MODEL, WEAK_JUDGE_MODELS, UNSUPPORTED_GROQ_STRUCTURED_OUTPUT_MODELS } from "@/constants/ai";
-import { availableFirst, routedFetch } from "@/lib/ai/model-routing";
+import { availableFirst, leadVoices, routedFetch } from "@/lib/ai/model-routing";
 import type { TurnKind } from "@/types/simulation";
 
 export function getLiveAiModels() {
@@ -123,8 +123,10 @@ export function getJudgeAiModels() {
   return availableFirst(judges.toSorted((left, right) => rank(left) - rank(right)));
 }
 
-export function getPrimaryAiModelName(kind?: TurnKind) {
-  return (kind === "diagnosis" ? getJudgeAiModels() : getLiveAiModels())[0]?.name ?? "deterministic-fallback";
+// "sale" is any message of levels four and five: the model that starts the turn may be the one that speaks as the lead.
+export function getPrimaryAiModelName(kind?: TurnKind | "sale") {
+  const models = kind === "diagnosis" ? getJudgeAiModels() : getLiveAiModels();
+  return (kind === "sale" ? leadVoices(models) : models)[0]?.name ?? "deterministic-fallback";
 }
 
 export function getAiMaxOutputTokens() {

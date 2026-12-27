@@ -1,5 +1,6 @@
-import { DIAGNOSIS_STAGES, DIAGNOSIS_SUBMISSIONS } from "@/constants/pedagogy";
-import { completedStages, conversationMoment } from "./lead-case";
+import { DIAGNOSIS_SUBMISSIONS } from "@/constants/pedagogy";
+import { completedStages, conversationMoment, stagesOf } from "./lead-case";
+import { stageHint } from "./level-two-progress";
 import type { ArenaPhase } from "@/types/simulation";
 import type { SimulationHistoryMessage } from "@/types/domain";
 import type { ConversationMoment, DiagnosisProgress, DiagnosisReview, DiagnosisStage, LeadCase, ToldClue } from "@/types/pedagogy";
@@ -29,7 +30,7 @@ export function advanceConversation(input: { progress: DiagnosisProgress; leadCa
   const toldClues = mergeTold(progress.toldClues, input.told);
   const questions = progress.questions + (input.presentation ? 0 : 1);
   const completed = completedStages(leadCase.clues, new Set(toldClues.map((clue) => clue.clueId)));
-  const moment = conversationMoment({ completed: completed.length, questions });
+  const moment = conversationMoment({ completed: completed.length, stages: stagesOf(leadCase.clues).length, questions });
   const closing = moment !== "conversation" && moment !== progress.moment ? moment : null;
   return { progress: { ...progress, toldClues, questions, moment }, closing, completed };
 }
@@ -45,9 +46,8 @@ export function diagnosisNotice(review: DiagnosisReview, leadName: string): stri
   const name = leadName.trim().split(/\s+/)[0];
   if (review.problem === "invented") return `${name} não disse isto: “${inventedQuote(review)}”. Tire esse trecho do diagnóstico.`;
   if (review.problem === "support") return `Você entendeu do que ${name} precisa. Agora cite pelo menos duas coisas que ${name} contou.`;
-  const stage = DIAGNOSIS_STAGES.find((item) => item.id === review.missedStage);
   const first = `Ainda não é disso que ${name} precisa.`;
-  return stage ? `${first} Releia o que ${name} contou sobre: ${stage.label.toLowerCase()}.` : first;
+  return review.missedStage ? `${first} Releia o que ${name} contou sobre: ${stageHint(review.missedStage)}.` : first;
 }
 
 // The attempt is over, so the text explains the rule that was missing instead of asking for another submission.

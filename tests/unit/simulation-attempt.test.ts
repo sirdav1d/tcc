@@ -11,6 +11,7 @@ it("accepts the minimal persisted turn contract", () => {
 import { vi, beforeEach } from "vitest";
 import { startSimulationAttemptSchema, restartSimulationAttemptSchema, syncSimulationClockSchema, crmPatchSchema, attemptViewSchema } from "@/lib/validation/simulation";
 import { buildSdrActor } from "./support/actors";
+import { buildAttemptDiagnosis } from "./support/diagnosis-view";
 import { buildJourney } from "./support/simulation";
 const rpc = vi.fn();
 vi.mock("server-only", () => ({}));
@@ -76,4 +77,12 @@ it("actions derive identity from authentication and reject client identity field
     p_tenant_id: actor.tenant.id,
     p_user_id: actor.user.id,
   });
+});
+
+it("drops the third stage the database still lists, also when the browser parses the view again", () => {
+  const stages = [{ id: "today", done: true }, { id: "obstacle", done: false }, { id: "goal", done: false }];
+  const listed = { ...view, levelId: 2, diagnosis: { ...buildAttemptDiagnosis(), stages } };
+  const parsed = attemptViewSchema.parse(listed);
+  expect(parsed.diagnosis?.stages).toEqual(stages.slice(0, 2));
+  expect(attemptViewSchema.parse(parsed).diagnosis?.stages).toEqual(stages.slice(0, 2));
 });

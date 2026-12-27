@@ -39,7 +39,12 @@ export function hintIsFair(hint: string, negotiation: Pick<NegotiationCase, "rea
 
 // Haggling over the number does not show what is behind the objection, and "vejo que" is how an attendant talks.
 const WEAK_IDEA = /^(?:vejo|vi|percebi|percebo|entendi|entendo) que\b|\bquanto (?:voce )?(?:quer|queria|gostaria|pode|poderia|estaria|pretend\w+)\b|\bqual (?:e |seria )?(?:o |a |uma )?(?:valor|faixa|preco|prazo|limite)\b/;
-export const ideaIsUseful = (idea: string, negotiation: Parameters<typeof hintIsFair>[1]) => !WEAK_IDEA.test(normalizePedagogyText(idea)) && hintIsFair(idea, negotiation);
+// The seller asks about the purchase, never about the lead's money, plans or home.
+const PRIVATE_IDEA = /\b(?:(?:seu|fluxo de) caixa(?! de)|caixa (?:da empresa|(?:este|neste|deste) mes)|suas contas|despesas?|gastos?|dividas?|salario|agenda|familia)\b/;
+export function ideaIsUseful(idea: string, negotiation: Parameters<typeof hintIsFair>[1]): boolean {
+  const written = normalizePedagogyText(idea);
+  return !WEAK_IDEA.test(written) && !PRIVATE_IDEA.test(written) && hintIsFair(idea, negotiation);
+}
 
 export function objectionTopic(objection: string): ObjectionTopic {
   const subject = normalizeExcerpt(objection);

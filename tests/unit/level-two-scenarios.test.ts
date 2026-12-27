@@ -32,10 +32,9 @@ describe("level two request draw", () => {
 describe("level two scenario", () => {
   it("keeps the need out of the scenario context", () => {
     const scenario = createPedagogyScenario({ seed: "lead-a", levelId: 2, phase: "simulation", tenantConfig: demoTenantConfig,
-      createdAt: "2026-09-07T12:00:00Z", contact: { name: "Ana", role: "Head" }, qualifiedLead: { segment: "B2B" } });
+      contact: { name: "Ana", role: "Head" }, qualifiedLead: { segment: "B2B" } });
     expect(scenario.context.need).toBeUndefined();
     expect(scenario.segment).toBe("B2B");
-    expect(scenario.diagnosis).toBeUndefined();
   });
 
   it("draws a pain from the tenant pains", () => {

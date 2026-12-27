@@ -149,6 +149,61 @@ export const RESERVE_NEGOTIATIONS: readonly ReserveNegotiation[] = [
   },
 ];
 
+// The voice of a sale: the case is already whole, so only the words are written here. "{}" is the problem the company registered.
+export const RESERVE_SALE_OPENINGS: readonly Voices[] = [
+  {
+    D: "Meu problema: {}. Vocês resolvem?",
+    I: "Oii! Preciso de uma luz aqui: {} 😩 Vocês me salvam?",
+    S: "Oi, tudo bem? Estou com um problema: {}. Vocês poderiam me ajudar, por favor?",
+    C: "Olá. Estou com o seguinte problema: {}. É um caso que vocês atendem?",
+  },
+  {
+    D: "Preciso resolver isto: {}. Vocês atendem?",
+    I: "Oiê, gente! Olha a minha situação: {} 😅 Conseguem me ajudar?",
+    S: "Olá! Achei o contato de vocês e queria uma ajuda com isto: {}. Vocês conseguem me atender?",
+    C: "Olá. Encontrei o contato de vocês e busco orientação sobre este ponto: {}. Como funciona o atendimento?",
+  },
+];
+
+// A manager writes the problem about the customer ("Não consegue rodar jogos"), and here the customer says it.
+export const FIRST_PERSON_VERBS: ReadonlyMap<string, string> = new Map([
+  ["consegue", "consigo"], ["tem", "tenho"], ["sabe", "sei"], ["precisa", "preciso"], ["perde", "perco"], ["sente", "sinto"], ["sofre", "sofro"], ["gasta", "gasto"], ["está", "estou"],
+]);
+
+// {valor}, {prazo} and {objecao} come from the offer and from the case. They follow the lines approved by the product owner.
+export const RESERVE_SALE_OBJECTIONS: Readonly<Record<ObjectionTopic, Voices>> = {
+  price: {
+    D: "Caro. Não contava com {valor}.",
+    I: "Nossa, adorei! Mas {valor} me assustou 😅",
+    S: "Gostei da proposta, só que {valor} fica pesado para mim.",
+    C: "O valor de {valor} está acima do que eu havia previsto.",
+  },
+  delivery: {
+    D: "{prazo} para entregar é muito.",
+    I: "Amei! Só que {prazo} pra chegar é uma eternidade, hein 😬",
+    S: "Achei tudo muito bom... só me preocupa esperar {prazo} pela entrega.",
+    C: "O prazo de {prazo} para a entrega é maior do que eu havia planejado.",
+  },
+  trust: {
+    D: "{valor} sem saber se é bom. Arriscado.",
+    I: "Adorei! Mas pagar {valor} sem saber se é bom me dá um medinho 😅",
+    S: "Gostei da proposta, só me preocupa pagar {valor} sem saber se é bom mesmo.",
+    C: "A proposta é de {valor}, e não tenho como avaliar a qualidade antes.",
+  },
+  opinion: {
+    D: "Por {valor}, não decido na hora.",
+    I: "Gostei demais! Mas {valor} não dá pra decidir assim, na empolgação 😊",
+    S: "Gostei, sim. Só que, por {valor}, prefiro pensar bem antes.",
+    C: "O valor de {valor} exige análise. Não vou decidir neste momento.",
+  },
+  general: {
+    D: "{objecao}. Por {valor}, não fecho.",
+    I: "{objecao}! Curti a proposta, mas {valor} me assustou 😅",
+    S: "{objecao}... gostei da proposta, mas {valor} me deixou em dúvida.",
+    C: "{objecao}. A proposta de {valor} não considera esse ponto.",
+  },
+};
+
 type ReserveLeadCase = Omit<LeadCase, "complaint" | "request" | "requestFits" | "closing" | "clues"> & {
   openings: Voices; complaint: string;
   // Two facts for each stage, in order: the first one is decisive.
@@ -172,20 +227,20 @@ export const RESERVE_LEAD_CASES: readonly ReserveLeadCase[] = [
     routine: "Minha semana é corrida e resolvo quase tudo pelo celular, entre um compromisso e outro.",
     clues: {
       today: [
-        { fact: "Convivo com isso faz uns dois anos.", topic: "Há quanto tempo acontece", question: "Faz quanto tempo que isso acontece com você?" },
-        { fact: "No começo era raro, agora é toda semana.", topic: "Com que frequência acontece", question: "Isso acontece sempre ou só de vez em quando?" },
+        { fact: "Hoje eu dou um jeito por conta própria, sem ninguém da área.", topic: "Como faz hoje", question: "Como você faz isso hoje?" },
+        { fact: "Preciso disso quase todo dia.", topic: "Quanto usa", question: "Com que frequência você precisa disso?" },
       ],
       obstacle: [
-        { fact: "Já tentei resolver por conta própria e o problema voltou.", topic: "O que já tentou", question: "O que você já tentou fazer para resolver?" },
-        { fact: "Da última vez perdi um dia inteiro.", topic: "O que isso custou", question: "O que aconteceu da última vez?" },
+        { fact: "O problema sempre volta, agora é toda semana.", topic: "Com que frequência acontece", question: "Isso acontece sempre ou só de vez em quando?" },
+        { fact: "Às vezes passa sozinho, mas nunca por muito tempo.", topic: "Como acontece", question: "O que está dando errado hoje?" },
       ],
-      goal: [
-        { fact: "Quero que pare de voltar, para eu não pensar mais nisso.", topic: "O que espera", question: "Como você gostaria que ficasse depois de resolvido?" },
-        { fact: "Tenho um compromisso importante no mês que vem.", topic: "Se tem prazo", question: "Tem alguma data importante chegando?" },
+      impact: [
+        { fact: "Semana passada perdi um dia inteiro por causa disso.", topic: "O que isso custou", question: "Isso tem atrapalhado muito a sua rotina?" },
+        { fact: "Já deixei gente esperando por minha causa.", topic: "Quem mais sentiu", question: "Isso já te deixou na mão em alguma hora importante?" },
       ],
     },
     need: "uma solução definitiva, feita por quem é da área, em vez de remendos por conta própria",
-    reason: "O problema dura há dois anos e voltou depois da tentativa por conta própria, então um remendo não basta.",
+    reason: "O problema volta toda semana porque é sempre um jeitinho por conta própria, então um remendo não basta.",
   },
   {
     openings: {
@@ -198,16 +253,16 @@ export const RESERVE_LEAD_CASES: readonly ReserveLeadCase[] = [
     routine: "Trabalho o dia todo e costumo ver essas coisas à noite, com calma.",
     clues: {
       today: [
-        { fact: "Fui deixando para depois, já faz mais de um ano.", topic: "Como está hoje", question: "Como você tem lidado com isso até agora?" },
-        { fact: "Só lembro quando me atrapalha.", topic: "Quando pesa", question: "Em que momento isso mais pesa?" },
+        { fact: "O que eu tenho hoje foi o mais barato que achei.", topic: "O que tem hoje", question: "O que você usa para isso hoje?" },
+        { fact: "Uso todo dia, de manhã até a noite.", topic: "Quanto usa", question: "Com que frequência você usa?" },
       ],
       obstacle: [
-        { fact: "Da outra vez escolhi o mais barato e não durou.", topic: "A última escolha", question: "Você já comprou algo para isso antes? Como foi?" },
-        { fact: "Fiquei sem ninguém para tirar dúvida.", topic: "O apoio que teve", question: "Você teve com quem tirar dúvidas?" },
+        { fact: "Vive dando problema e nunca dura muito.", topic: "O que dá errado", question: "O que mais te atrapalha hoje?" },
+        { fact: "Quando dá errado, não tenho com quem tirar dúvida.", topic: "O que acontece", question: "O que acontece quando dá problema?" },
       ],
-      goal: [
-        { fact: "Quero acertar agora e não mexer nisso de novo tão cedo.", topic: "O que espera", question: "O que faria você sentir que acertou na escolha?" },
-        { fact: "Queria deixar pronto antes das férias.", topic: "Se tem prazo", question: "Até quando você quer deixar isso pronto?" },
+      impact: [
+        { fact: "Mês passado fiquei três dias sem poder usar.", topic: "O que isso custou", question: "Isso já te deixou na mão em alguma hora importante?" },
+        { fact: "Já gastei duas vezes com a mesma coisa.", topic: "Quanto custou", question: "Isso tem atrapalhado muito a sua rotina?" },
       ],
     },
     need: "uma opção feita para durar, escolhida com orientação, e não a mais barata",

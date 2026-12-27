@@ -2,7 +2,7 @@
 import "./support/ai-quota-mocks";
 import { describe, expect, it } from "vitest";
 import { LEVEL_ONE_BUYER_ROLES, LEVEL_ONE_CONSUMER_ROLES } from "@/constants/personas";
-import { MAX_SELLER_QUESTIONS } from "@/constants/pedagogy";
+import { DIAGNOSIS_STAGES, MAX_SELLER_QUESTIONS } from "@/constants/pedagogy";
 import { reviewDiagnosis } from "@/helpers/game/diagnosis-review";
 import { completedStages, conversationMoment, includesText } from "@/helpers/game/lead-case";
 import { buildLeadIdentity, buildSimulationPersonaContext } from "@/helpers/game/personas";
@@ -29,7 +29,7 @@ async function createRow(company: CompanyId, index: number, recent: string[]): P
   const pain = config.productPainPoints[index % config.productPainPoints.length];
   const lead = buildLeadIdentity({ seed, levelId: 2, roles: segment === "B2C" ? LEVEL_ONE_CONSUMER_ROLES : LEVEL_ONE_BUYER_ROLES });
   const persona = buildSimulationPersonaContext({ seed, levelId: 2, phase: "simulation", lead });
-  const scenario = createPedagogyScenario({ seed, levelId: 2, phase: "simulation", tenantConfig: config, createdAt: "2026-12-24T12:00:00Z", contact: lead, qualifiedLead: { segment } });
+  const scenario = createPedagogyScenario({ seed, levelId: 2, phase: "simulation", tenantConfig: config, contact: lead, qualifiedLead: { segment } });
   const requestFits = index % 2 === 0;
   let started = 0;
   try {
@@ -101,14 +101,14 @@ describe.skipIf(!LIVE)("medição da etapa 1", () => {
       const told = new Map<string, string>();
       let questions = 0;
       try {
-        while (conversationMoment({ completed: completedStages(item.leadCase.clues, new Set(told.keys())).length, questions }) === "conversation" && questions < MAX_SELLER_QUESTIONS) {
+        while (conversationMoment({ completed: completedStages(item.leadCase.clues, new Set(told.keys())).length, stages: DIAGNOSIS_STAGES.length, questions }) === "conversation" && questions < MAX_SELLER_QUESTIONS) {
           const message = await sellerSays(SELLER, history);
           const result = await reply(item, history, message);
           for (const clue of result.toldClues) if (!told.has(clue.clueId)) told.set(clue.clueId, clue.quote);
           history.push({ role: "user", content: message }, { role: "assistant", content: result.leadReplyText });
           questions += 1;
         }
-        const released = completedStages(item.leadCase.clues, new Set(told.keys())).length === 3;
+        const released = completedStages(item.leadCase.clues, new Set(told.keys())).length === DIAGNOSIS_STAGES.length;
         const diagnosis = await sellerSays(WRITER, history);
         const { judgement } = await paced(() => judgeDiagnosis({ leadCase: item.leadCase, history, diagnosis, sessionId: crypto.randomUUID() }, options));
         const review = reviewDiagnosis({ judgement, diagnosis, need: item.leadCase.need, opening: item.opening, leadReplies: history.slice(1).filter((m) => m.role === "assistant").map((m) => m.content),

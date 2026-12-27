@@ -1,4 +1,5 @@
 import { recentHistory } from "@/helpers/ai/prompts";
+import { deciderLine } from "@/helpers/game/lead-line";
 import { redFlagKind } from "@/helpers/game/red-flags";
 import type { revealedIcpFacts } from "@/helpers/game/icp-evidence";
 import type { IcpCriteria, LeadPersona, SimulationHistoryMessage } from "@/types/domain";
@@ -65,6 +66,20 @@ export function leadProfileLines({ persona, behaviorDirectives }: SimulationPers
   ];
 }
 
+// What the lead of a sale has already answered about the purchase, for the moments after the profile. A level of one moment has none.
+export function purchaseFacts({ icp, sale }: PedagogyScenario): string {
+  if (!sale || !icp) return "";
+  const { budget, delivery } = icp.answers ?? {};
+  return [`a compra é para ${icp.segment === "B2B" ? "uma empresa" : "uso pessoal"}`, budget && `pode gastar ${budget}`, delivery && `precisa receber em ${delivery}`].filter(Boolean).join("; ");
+}
+// What the lead told about the problem, once the offer has come.
+export const toldBeforeOffer = (scenario: PedagogyScenario): string => [purchaseFacts(scenario), scenario.sale && scenario.leadCase?.reason].filter(Boolean).join(". ");
+
+// Without it the lead told another date and another budget later in the same conversation.
+export function saleMemoryLines(told: string, { sale }: PedagogyScenario): string[] {
+  return sale ? [`Antes desta parte da conversa, você já contou ao vendedor: ${told}. Se perguntarem quem decide a compra, a sua resposta é: “${deciderLine(sale.facts.decider)}” Isso continua valendo: nunca diga outro valor, outro prazo nem o contrário. Só volte a falar disso se o vendedor perguntar.`] : [];
+}
+
 // The lead picks its own motive from the persona, so the need never contradicts who the lead is.
 export function buildLevelOneOpeningPrompt(input: { persona: SimulationPersonaContext; scenario: PedagogyScenario }) {
   const { offering } = input.scenario.context;
@@ -95,20 +110,31 @@ function resellerLines(scenario: PedagogyScenario, facts: ReturnType<typeof reve
     : ["Não diga quem vai usar o que você compra, nem que é para uso próprio, uso interno ou para a sua equipe. Se perguntarem, responda de forma vaga."];
 }
 
+// In a sale the lead arrived with a problem, and its details belong to the moment after the profile.
+const complaintLine = (complaint: string) => `O SDR perguntou do seu problema, que é este: ${complaint} Conte só isso, com as suas palavras, e não dê mais detalhes agora.`;
+
+// Without it the lead made up another use, and told the true one in the next moment.
+const routineLine = (routine: string) => `O SDR perguntou para que você usa o que tem, e é isto: ${routine} Conte só isso, com as suas palavras, sem outro uso, sem o que dá errado e sem dizer se a compra é para você ou para uma empresa.`;
+
 export function buildLevelOneReplyPrompt(input: {
   persona: SimulationPersonaContext; scenario: PedagogyScenario; facts: ReturnType<typeof revealedIcpFacts>;
   history: SimulationHistoryMessage[]; message: string; requestedFactIds?: string[];
+  // Only when the message asks about the problem: always there, the lead said it after every answer.
+  complaint?: string; routine?: string;
 }) {
   const system = [
     ...leadProfileLines(input.persona, input.scenario),
     "Enquanto o segmento não estiver em Fatos liberados, não revele seu cargo, sua empresa nem se a compra é pessoal ou para uma empresa.",
     ...resellerLines(input.scenario, input.facts),
+    ...(input.complaint ? [complaintLine(input.complaint)] : []),
+    ...(input.routine ? [routineLine(input.routine)] : []),
     "Nunca chame o SDR pelo seu nome.",
     "Escreva como no WhatsApp, no estilo descrito acima. Responda ao que foi perguntado, não se reapresente e não termine toda resposta com uma pergunta.",
     "leadReplyText contém somente a fala do lead em primeira pessoa, sem coaching, avaliação ou instruções ao SDR.",
     "Além do que está descrito acima, você só pode afirmar os fatos listados em Fatos liberados. Se perguntarem algo que não está lá, responda de forma vaga e natural, como quem ainda não pensou nisso, sem inventar números, prazos ou condições.",
     "Nos fatos de red flag, present: true significa que a condição se aplica a você e present: false que não se aplica. Responda com suas palavras, como cliente, podendo dar um detalhe concreto coerente com o fato, mas sem repetir o texto do critério nem citar o valor-limite dele.",
-    "Quando um fato de red flag trouxer answer, esse é o seu valor ou o seu prazo: diga exatamente esse número, em algarismos, e nunca outro. Para orçamento, informe um valor concreto por máquina. Para entrega, informe um prazo em horas/dias ou diga claramente que não há pressa. Se ainda não souber, diga isso e use unclear; não trate a ausência de um orçamento definido como prova de que o valor está acima ou abaixo do critério.",
+    // In a sale the lead may complain about the days of the offer later, so it cannot have said that it was in no hurry.
+    `Quando um fato de red flag trouxer answer, esse é o seu valor ou o seu prazo: diga exatamente esse número, em algarismos, e nunca outro. Para orçamento, informe um valor concreto por máquina. Para entrega, informe um prazo em horas/dias ${input.scenario.sale && input.scenario.icp?.answers?.delivery ? "e nunca diga que não há pressa" : "ou diga claramente que não há pressa"}. Se ainda não souber, diga isso e use unclear; não trate a ausência de um orçamento definido como prova de que o valor está acima ou abaixo do critério.`,
     "Os Fatos liberados prevalecem sobre tudo, inclusive sobre o que você já disse e sobre seu humor: se um red flag tem present: true, deixe claro na resposta que essa condição se aplica a você, mesmo que precise corrigir algo que falou antes.",
     "disclosures deve listar somente os fatos pedidos nesta mensagem que a sua resposta afirma com clareza. Use confirmed para segmento ou porte informados e para uma red flag que se aplica; denied para uma red flag que não se aplica; unclear quando a resposta for vaga ou não responder ao critério. quote deve ser um trecho literal da leadReplyText que você escreve agora, nunca do histórico nem da mensagem do SDR, e deve conter a informação. Se já respondeu isso antes ou só está confirmando, diga a informação de novo, com um trecho para cada fato pedido: para segmento, diga se é empresa ou consumidor final; para porte, inclua o número; para red flag, responda claramente se a condição se aplica. Não marque como confirmado algo que o trecho não diz.",
     PURCHASE_USE_RULE,

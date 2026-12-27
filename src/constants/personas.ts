@@ -4,13 +4,14 @@ type Mood = LeadPersona["mood"];
 
 type PersonaBlueprint = {
   defaultMood: Mood;
-  regularConstraints: string[];
-  bossConstraints: string[];
+  // Levels 4 and 5 have none: their whole case is written before the conversation.
+  regularConstraints?: string[];
+  bossConstraints?: string[];
 };
 
 export const MOODS: Mood[] = ["curioso", "evasivo", "hostil", "analitico", "apressado"];
 
-export const PERSONAS = {
+export const PERSONAS: Readonly<Record<GameLevelId, PersonaBlueprint>> = {
   0: {
     defaultMood: "curioso",
     regularConstraints: [
@@ -50,33 +51,9 @@ export const PERSONAS = {
       "Tenta transformar toda objeção em discussão de preço.",
     ],
   },
-  4: {
-    defaultMood: "evasivo",
-    regularConstraints: [
-      "Mistura fatos com suposições sobre autoridade.",
-      "Espera que o SDR preencha CRM enquanto conduz a conversa.",
-    ],
-    bossConstraints: [
-      "Diz que decide, mas o CFO é aprovador final.",
-      "O decisor real só entra se risco, budget e timing forem claros.",
-      "Esconde que já existe fornecedor atual com contrato vigente.",
-      "Aceita próximo passo vago para evitar revelar falta de autoridade.",
-    ],
-  },
-  5: {
-    defaultMood: "apressado",
-    regularConstraints: [
-      "Tem pouco tempo e quer um próximo passo concreto.",
-      "Penaliza fechamento sem resumo de valor, decisor e agenda.",
-    ],
-    bossConstraints: [
-      "Tem apenas uma janela de agenda nas próximas 48 horas.",
-      "Está comparando três fornecedores e exige passagem de bastão precisa.",
-      "A área jurídica bloqueia avanço sem critério de sucesso documentado.",
-      "O decisor aceita reunião somente se houver urgência bem fundamentada.",
-    ],
-  },
-} as const satisfies Record<GameLevelId, PersonaBlueprint>;
+  4: { defaultMood: "evasivo" },
+  5: { defaultMood: "evasivo" },
+};
 
 type LeadGender = "female" | "male";
 
@@ -114,8 +91,6 @@ export const LEVEL_ONE_BUYER_ROLES: ReadonlyArray<LeadRole> = [
   { title: "Gerente administrativa", gender: "female", canApprove: false },
   { title: "Coordenadora de compras", gender: "female", canApprove: false },
 ];
-
-export const LEAD_INBOUND_CHANNEL_LABEL = "WhatsApp";
 
 export const LEAD_FIRST_NAMES: Record<LeadGender, readonly string[]> = {
   female: [

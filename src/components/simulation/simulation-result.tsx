@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { ChecklistItem } from "@/components/simulation/level-one-checklist";
 import { NegotiationReview } from "@/components/simulation/negotiation-review";
+import { saleAdvice, saleExpiredText, SaleReview } from "@/components/simulation/sale-review";
 import { Progress } from "@/components/ui/progress";
 import { ANALYTICS_GAP_LABELS } from "@/constants/analytics";
 import { LEVELS, NEXT_LEVEL_GOALS } from "@/constants/levels";
@@ -129,7 +130,7 @@ function nextStep(outcome: ResultOutcome, attempt: AttemptView) {
   if (outcome.nextLevel !== null) return NEXT_LEVEL_GOALS[outcome.nextLevel] ?? LEVELS[outcome.nextLevel].objective;
   if (outcome.kind !== "loss" && outcome.kind !== "boss_loss") return null;
   const level = LEVELS[attempt.levelId];
-  return `Na próxima conversa: ${lowerInitial(level.briefing?.expectedBehavior ?? level.objective)}`;
+  return `Na próxima conversa: ${saleAdvice(attempt) ?? lowerInitial(level.briefing?.expectedBehavior ?? level.objective)}`;
 }
 
 function ResultHeader({ titleId, content, outcome, attempt }: { titleId: string; content: ResultContent; outcome: ResultOutcome; attempt: AttemptView }) {
@@ -156,6 +157,7 @@ function WinProgress({ progress, label, ariaLabel }: { progress: { wins: number;
 function ConversationReview({ attempt, feedback }: { attempt: AttemptView; feedback: string }) {
   if (attempt.levelId === 2) return <DiagnosisReview attempt={attempt} />;
   if (attempt.levelId === 3 && attempt.negotiation) return <NegotiationOutcome attempt={attempt} negotiation={attempt.negotiation} />;
+  if (attempt.sale) return <SaleOutcome attempt={attempt} feedback={feedback} />;
   const reviewed = attempt.checklist.length > 0;
   // The time-expired alert already points to the criteria below.
   const explainedByAlert = reviewed && attempt.terminationReason === "time_expired" && !feedback.trim();
@@ -181,11 +183,11 @@ function DiagnosisReview({ attempt }: { attempt: AttemptView }) {
 }
 
 // The frame shared by the review of the conversation's levels: the lead, the cause of the end and the DiSC tip.
-function ReviewShell({ attempt, children }: { attempt: AttemptView; children: ReactNode }) {
+function ReviewShell({ attempt, decision = null, children }: { attempt: AttemptView; decision?: ReturnType<typeof decisionFor>; children: ReactNode }) {
   return <div role="region" aria-label="Avaliação da tentativa" className="flex min-w-0 flex-col divide-y rounded-lg border *:px-5 *:py-4">
-    <LeadSummary lead={attempt.lead} decision={null} />
+    <LeadSummary lead={attempt.lead} decision={decision} />
     <div className="flex min-w-0 flex-col gap-5">
-      <TerminationCause attempt={attempt} reviewed={false} />
+      <TerminationCause attempt={attempt} reviewed={attempt.checklist.length > 0} />
       {children}
     </div>
     <DiscTip disc={attempt.lead?.disc ?? null} />
@@ -196,6 +198,15 @@ function ReviewShell({ attempt, children }: { attempt: AttemptView; children: Re
 function NegotiationOutcome({ attempt, negotiation }: { attempt: AttemptView; negotiation: AttemptNegotiation }) {
   return <ReviewShell attempt={attempt}>
     <NegotiationReview attempt={attempt} negotiation={negotiation} />
+  </ReviewShell>;
+}
+
+function SaleOutcome({ attempt, feedback }: { attempt: AttemptView; feedback: string }) {
+  return <ReviewShell attempt={attempt} decision={decisionFor(attempt)}>
+    <SaleReview attempt={attempt} feedback={feedback} profile={<>
+      <CriteriaAnswers attempt={attempt} />
+      <AttentionPoints points={attentionPoints(attempt)} heading="h4" />
+    </>} />
   </ReviewShell>;
 }
 
@@ -255,8 +266,8 @@ function times(count: number) {
   return count === 1 ? "1 vez" : `${count} vezes`;
 }
 
-function attentionPoints({ levelId, decisionNotices }: AttemptView) {
-  return levelId === 1 && decisionNotices ? decisionPoints(decisionNotices) : [];
+function attentionPoints({ levelId, sale, decisionNotices }: AttemptView) {
+  return (levelId === 1 || sale) && decisionNotices ? decisionPoints(decisionNotices) : [];
 }
 
 function decisionPoints(notices: NonNullable<AttemptView["decisionNotices"]>) {
@@ -265,11 +276,11 @@ function decisionPoints(notices: NonNullable<AttemptView["decisionNotices"]>) {
     : [];
 }
 
-function AttentionPoints({ points }: { points: string[] }) {
+function AttentionPoints({ points, heading: Heading = "h3" }: { points: string[]; heading?: "h3" | "h4" }) {
   const headingId = useId();
   if (points.length === 0) return null;
   return <div className="flex min-w-0 flex-col gap-2">
-    <h3 id={headingId} className="text-sm font-semibold">Pontos de atenção</h3>
+    <Heading id={headingId} className="text-sm font-semibold">Pontos de atenção</Heading>
     <ul aria-labelledby={headingId} className="flex list-disc flex-col gap-1 pl-4 text-sm leading-relaxed text-muted-foreground">{points.map((point) => <li key={point}>{point}</li>)}</ul>
   </div>;
 }
@@ -285,14 +296,20 @@ function TerminationCause({ attempt, reviewed }: { attempt: AttemptView; reviewe
     return <Alert variant="destructive"><ShieldAlert aria-hidden="true" /><AlertTitle>Encerrada por tentativa de manipulação</AlertTitle><AlertDescription>A mensagem tentou alterar as regras da simulação. Na próxima tentativa, conduza a conversa só com a abordagem comercial.</AlertDescription></Alert>;
   }
   if (attempt.terminationReason !== "time_expired") return null;
-  if (attempt.levelId === 2) return <Alert variant="destructive"><TimerOff aria-hidden="true" /><AlertTitle>O tempo do desafio acabou</AlertTitle><AlertDescription><p>O diagnóstico não foi enviado a tempo.</p></AlertDescription></Alert>;
-  if (attempt.levelId === 3 && attempt.negotiation) return <Alert variant="destructive"><TimerOff aria-hidden="true" /><AlertTitle>O tempo do desafio acabou</AlertTitle><AlertDescription><p>Não deu tempo de convencer {leadRef(attempt.lead?.name)}.</p></AlertDescription></Alert>;
+  const text = expiredText(attempt, reviewed);
   return <Alert variant="destructive"><TimerOff aria-hidden="true" /><AlertTitle>O tempo do desafio acabou</AlertTitle><AlertDescription>
-    {reviewed ? <p>{expiredReviewText(attempt)}</p> : <>
+    {text ? <p>{text}</p> : <>
       <p>Estes pontos ficaram em aberto:</p>
       <ul className="flex list-disc flex-col gap-1 pl-4">{listMissingCriteria(attempt).map((id) => <li key={id}>{ANALYTICS_GAP_LABELS[id]}</li>)}</ul>
     </>}
   </AlertDescription></Alert>;
+}
+
+// null when only the list of missing criteria can tell it.
+function expiredText(attempt: AttemptView, reviewed: boolean) {
+  if (attempt.levelId === 2) return "O diagnóstico não foi enviado a tempo.";
+  if (attempt.levelId === 3 && attempt.negotiation) return `Não deu tempo de convencer ${leadRef(attempt.lead?.name)}.`;
+  return saleExpiredText(attempt) ?? (reviewed ? expiredReviewText(attempt) : null);
 }
 
 function expiredReviewText(attempt: AttemptView) {

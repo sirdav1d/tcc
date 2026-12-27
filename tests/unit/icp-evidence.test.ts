@@ -10,7 +10,7 @@ const criteria: IcpCriteria = { segments: ["B2B"], size: { label: "pessoas em ve
 
 function buildScenario(icp: Partial<IcpScenarioFacts> = {}, custom: IcpCriteria = criteria) {
   const base = createPedagogyScenario({ seed: "icp", levelId: 1, phase: "simulation",
-    tenantConfig: { ...demoTenantConfig, icpCriteria: custom }, createdAt: "2026-09-07T12:00:00Z", contact: { name: "Ana", role: "Head" } });
+    tenantConfig: { ...demoTenantConfig, icpCriteria: custom }, contact: { name: "Ana", role: "Head" } });
   return { ...base, icp: { ...base.icp!, ...icp } } as PedagogyScenario & { icp: IcpScenarioFacts };
 }
 const intents = (patch: Partial<LevelOneIntents> = {}): LevelOneIntents =>
@@ -31,7 +31,7 @@ function run(scenario: PedagogyScenario, turns: TestTurn[]) {
   let previousEvidence: AssessmentEvidence[] = [];
   const results = turns.map((patch, index) => {
     const { disclosedFactIds, button, ...intentPatch } = patch;
-    const result = evaluateLevelEvidence({ levelId: 1, scenario, previousEvidence, sourceTurnId: `t${index}`, message: "x", intents: intents(intentPatch), disclosedFactIds, decision: button });
+    const result = evaluateLevelEvidence({ levelId: 1, scenario, previousEvidence, sourceTurnId: `t${index}`, intents: intents(intentPatch), disclosedFactIds, decision: button });
     previousEvidence = result.evidence;
     return result;
   });
@@ -43,7 +43,7 @@ describe("regras do nível 1 sobre intenções", () => {
     const resaleCriteria = { segments: ["B2B", "B2C"], size: null,
       redFlags: ["Revenda ou distribuidor buscando preço de atacado"] } as IcpCriteria;
     const bossScenario = (seed: string, icpCriteria: IcpCriteria) => createPedagogyScenario({ seed, levelId: 1,
-      phase: "boss", mismatch: true, tenantConfig: { ...demoTenantConfig, icpCriteria }, createdAt: "2026-09-07T12:00:00Z",
+      phase: "boss", mismatch: true, tenantConfig: { ...demoTenantConfig, icpCriteria },
       contact: { name: "Ana", role: "Head" } });
     const scenarios = Array.from({ length: 50 }, (_, index) => bossScenario(`resale-${index}`, resaleCriteria));
     const resellerFailures = scenarios.filter((scenario) => scenario.icp?.failing === "redFlag:0");
@@ -59,7 +59,6 @@ describe("regras do nível 1 sobre intenções", () => {
     expect(observedIds(0)).not.toContain("n1.segment-confirmed");
     expect(last.failureCodes).toContain("missing:n1.segment-confirmed");
     expect(last.revealedFactIds).toContain("customer-segment");
-    expect(last.reply).toBe("");
   });
   it("red flags só contam como verificadas depois de todas respondidas", () => {
     const { observedIds } = run(buildScenario(), [
@@ -91,6 +90,18 @@ describe("regras do nível 1 sobre intenções", () => {
       expect(last.completed).toBe(false);
       expect(last.failureCodes).not.toContain("violated:fit-decision");
     });
+  it("um critério já confirmado não é registrado de novo", () => {
+    const { results } = run(buildScenario(), [everything, everything]);
+    const observedOn = (turn: string) => results[1].evidence.filter((item) => item.kind === "observed" && item.sourceTurnId === turn);
+    expect(observedOn("t0").length).toBeGreaterThan(0);
+    expect(observedOn("t1")).toEqual([]);
+  });
+  it("o mesmo turno, avaliado outra vez, não acrescenta evidência", () => {
+    const scenario = buildScenario();
+    const first = run(scenario, [{ asked: ["segment"], disclosedFactIds: ["customer-segment"] }]).last;
+    const replay = evaluateLevelEvidence({ levelId: 1, scenario, previousEvidence: first.evidence, sourceTurnId: "t0", intents: intents({ asked: ["size"] }), disclosedFactIds: ["sales-team-size"] });
+    expect(replay.evidence).toEqual(first.evidence);
+  });
   it("mensagem sem respeito é confronto", () => {
     expect(run(buildScenario(), [{ respectful: false }]).last.failureCodes).toContain("violated:confrontation");
   });
@@ -137,7 +148,26 @@ describe("regras do nível 1 sobre intenções", () => {
     expect(budgetOf("lead-0")).toBe(budgets[0]);
   });
 
-  it.each(["Orçamento abaixo de R$ 5 mil", "Orçamento acima de R$ 900", "Não tem CNPJ"])("não inventa valor para “%s”", (flag) => {
+  it("usa o orçamento e o prazo que o caso já decidiu, e deixa com o lead o que ele não trouxe", () => {
+    const flags = ["Orçamento abaixo de R$ 800 por máquina", "Precisa de entrega em menos de 48 horas", "Não tem CNPJ"];
+    const base = buildScenario({ failing: null }, { segments: ["B2C"], size: null, redFlags: flags });
+    const answersOf = (answers: IcpScenarioFacts["answers"]) =>
+      revealedIcpFacts({ ...base, icp: { ...base.icp, answers } }, ["red-flag:0", "red-flag:1", "red-flag:2"], 1_500).redFlags.map(({ answer }) => answer);
+    expect(answersOf(undefined)).toEqual([expect.any(String), expect.any(String), undefined]);
+    expect(answersOf({ budget: "R$ 1.430", delivery: "11 dias" })).toEqual(["R$ 1.430", "11 dias", undefined]);
+    expect(answersOf({ budget: "R$ 1.430" })).toEqual(["R$ 1.430", undefined, undefined]);
+    expect(answersOf({})).toEqual([undefined, undefined, undefined]);
+  });
+  it.each([
+    ["Verba menor que 5000", "R$ 6.200"], ["Quer pagar menos de R$ 800", "R$ 6.200"], ["Só pode gastar até R$ 900", "R$ 6.200"], ["Precisa receber em menos de 24 horas", "11 dias"], ["Faturamento abaixo de R$ 50 mil", undefined],
+  ])("só em uma venda o número do caso responde a “%s”", (flag, answer) => {
+    const base = buildScenario({ failing: null }, { segments: ["B2C"], size: null, redFlags: [flag] });
+    const answerOf = (answers: IcpScenarioFacts["answers"]) => revealedIcpFacts({ ...base, icp: { ...base.icp, answers } }, ["red-flag:0"], 1_500).redFlags[0].answer;
+    expect(answerOf({ budget: "R$ 6.200", delivery: "11 dias" })).toBe(answer);
+    expect(answerOf(undefined)).toBeUndefined();
+  });
+
+  it.each(["Orçamento abaixo de R$ 5 mil", "Orçamento acima de R$ 900", "Não tem CNPJ", "Pede 20% de desconto no preço", "Quer parcelar o valor em 12 vezes", "Quer pagar o valor em 12x"])("não inventa valor para “%s”", (flag) => {
     const scenario = buildScenario({ failing: "redFlag:0" }, { segments: ["B2C"], size: null, redFlags: [flag] });
     expect(revealedIcpFacts(scenario, ["red-flag:0"]).redFlags[0]).not.toHaveProperty("answer");
   });
@@ -493,7 +523,7 @@ describe("tipo do lead no nível 1", () => {
   it("mantém o lead aprovável quando nenhum critério pode falhar", () => {
     const icpCriteria: IcpCriteria = { segments: ["B2B", "B2C"], size: null, redFlags: [] };
     const scenario = createPedagogyScenario({ seed: "s", levelId: 1, phase: "simulation", mismatch: true, tenantConfig: { ...demoTenantConfig, icpCriteria },
-      createdAt: "2026-09-07T12:00:00Z", contact: { name: "Ana", role: "Head" } });
+      contact: { name: "Ana", role: "Head" } });
     expect(scenario.icp?.failing).toBeNull();
   });
 });

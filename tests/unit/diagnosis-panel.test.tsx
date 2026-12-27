@@ -10,10 +10,10 @@ const hints = [
 
 describe("level two diagnosis panel", () => {
   it("shows which stages the lead has already covered, without counting the questions", () => {
-    render(<DiagnosisPanel leadName="Bianca Souza" phase="simulation" diagnosis={buildAttemptDiagnosis({ questions: 3, stages: [{ id: "today", done: true }, { id: "obstacle", done: false }, { id: "goal", done: false }] })} />);
+    render(<DiagnosisPanel leadName="Bianca Souza" phase="simulation" diagnosis={buildAttemptDiagnosis({ questions: 3, stages: [{ id: "today", done: true }, { id: "obstacle", done: false }] })} />);
     expect(screen.queryByText(/pergunta/i)).toBeNull();
     const stages = within(screen.getByRole("list", { name: "Etapas do diagnóstico" })).getAllByRole("listitem");
-    expect(stages.map((stage) => stage.getAttribute("data-done"))).toEqual(["true", "false", "false"]);
+    expect(stages.map((stage) => stage.getAttribute("data-done"))).toEqual(["true", "false"]);
   });
 
   it("offers one idea at a time and moves to the next one on request", () => {
@@ -31,8 +31,8 @@ describe("level two diagnosis panel", () => {
     expect(screen.queryByText("Usa todo dia?", { exact: false })).toBeNull();
   });
 
-  it("drops the ideas once the three stages are complete", () => {
-    const stages = [{ id: "today" as const, done: true }, { id: "obstacle" as const, done: true }, { id: "goal" as const, done: true }];
+  it("drops the ideas once the two stages are complete", () => {
+    const stages = [{ id: "today" as const, done: true }, { id: "obstacle" as const, done: true }];
     render(<DiagnosisPanel leadName="Bianca" phase="simulation" diagnosis={buildAttemptDiagnosis({ hints, stages, moment: "ready" })} />);
     expect(screen.queryByRole("button", { name: "Outra ideia" })).toBeNull();
   });

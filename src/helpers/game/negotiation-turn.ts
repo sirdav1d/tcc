@@ -180,9 +180,38 @@ export const answersTrueObjection = ({ offer, offeredIds }: Pick<NegotiationDeci
 
 const CONFIRMS = /\b(?:garant\w+|com certeza|claro que sim|sim|pode (?:ficar|contar|confiar)|consigo|conseguimos|combinado|fechado|a tempo)\b/;
 
-// The lead heard the answer before telling the reason and asked for a guarantee: a plain yes is the answer.
-function confirmsOffer(message: string, { answerId }: NegotiationCase, { told, offeredIds }: NegotiationProgress): boolean {
-  return Boolean(told.reason) && new Set(offeredIds).has(answerId) && CONFIRMS.test(normalizePedagogyText(message));
+// "Eu garanto" says yes, whatever the condition is about. Only the noun names the warranty.
+const GUARANTEES = /\bgarant(?!ias?\b)\w*|\bgarantias? de que\b/g;
+
+// "Essa garantia eu não consigo dar" has the words of who confirms.
+const REFUSES_TO_CONFIRM = /\bnao (?:\w+ )?(?:consig\w+|garant\w+|prometo|posso|podemos|te(?:nho|mos) como|da (?:para|pra))\b/;
+
+// The subject or the number of a condition that is not the answer. What the two have in common tells nothing.
+function presentsAnother(message: string, { conditions, answerId, offer }: NegotiationCase): boolean {
+  const answer = conditions.find(({ id }) => id === answerId)?.text ?? "";
+  const subjects = subjectsOf(normalizePedagogyText(message).replace(GUARANTEES, " "));
+  const figures = figuresOf(message);
+  const known = { subjects: subjectsOf(answer), figures: [answer, ...offerLines(offer)].flatMap(figuresOf) };
+  return conditions.some(({ id, text }) => id !== answerId && (
+    [...subjectsOf(text)].some((stem) => subjects.has(stem) && !known.subjects.has(stem))
+    || figuresOf(text).some((own) => figures.some((said) => sameUnit(said, own)) && !known.figures.some((other) => sameUnit(other, own)))));
+}
+
+// The lead heard the answer before telling the reason and asked for a guarantee: a plain yes is the answer. It says yes to that condition
+// alone: one lost in a list was not chosen, and a message about another condition is not a yes.
+function confirmsOffer(message: string, negotiation: NegotiationCase, { told, offeredIds, listedIds }: NegotiationProgress): boolean {
+  const { answerId } = negotiation;
+  const wasChosen = new Set(offeredIds).has(answerId) && !new Set(listedIds).has(answerId);
+  const text = normalizePedagogyText(message);
+  return Boolean(told.reason) && wasChosen && CONFIRMS.test(text) && !REFUSES_TO_CONFIRM.test(text) && !presentsAnother(message, negotiation);
+}
+
+// A condition leaves the list once it is offered with at most one other.
+function onlyListed({ offeredIds, listedIds = [] }: NegotiationProgress, offered: string[]): string[] {
+  if (!offered.length) return listedIds;
+  if (offered.length <= MAX_OFFERS_AT_ONCE) { const chosen = new Set(offered); return listedIds.filter((id) => !chosen.has(id)); }
+  const before = new Set(offeredIds);
+  return [...listedIds, ...offered.filter((id) => !before.has(id))];
 }
 
 // The AI only reads the message; every step, mistake and outcome is decided here. A grave mistake cancels the rest of the message.
@@ -300,11 +329,13 @@ export function settleTurn(input: { negotiation?: NegotiationCase; progress: Neg
   const helps = input.phase === "simulation" && decision.outcome === "active";
   const at = progress.messages + 1;
   const { mistake, release } = decision;
+  const listedIds = onlyListed(progress, decision.offeredIds);
   return {
     messages: at,
     acknowledged: progress.acknowledged ?? (decision.acknowledged ? { quote: decision.acknowledged, at } : null),
     told: release && toldQuote ? { ...progress.told, [release]: { quote: toldQuote, at } } : progress.told,
     offeredIds: [...new Set([...progress.offeredIds, ...decision.offeredIds])],
+    ...(listedIds.length ? { listedIds } : {}),
     mistakes: mistake ? [...progress.mistakes, { ...mistake, at }] : progress.mistakes,
     notice: mistake ? negotiationNotice(mistake, name, input.negotiation ? unlistedFigure(mistake.quote, input.negotiation) : null) : helps ? helpingNotice({ progress, decision, name, negotiation: input.negotiation }) : null,
     convinced: decision.outcome === "won" && decision.answerQuote ? { quote: decision.answerQuote, at } : progress.convinced,

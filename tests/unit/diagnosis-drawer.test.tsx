@@ -86,4 +86,30 @@ describe("diagnosis drawer", () => {
     expect(field().disabled).toBe(true);
     expect((screen.getByRole("button", { name: "Enviar diagnóstico" }) as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it("gives the focus back to the drawer when the refused text can be sent again", () => {
+    const { rerender } = render(<DiagnosisDrawer {...drawer()} />);
+    rerender(<DiagnosisDrawer {...drawer({ pending: true })} />);
+    (document.activeElement as HTMLElement).blur();
+    rerender(<DiagnosisDrawer {...drawer({ diagnosis: buildAttemptDiagnosis({ notice: "Ainda não é disso que ela precisa." }) })} />);
+    expect(document.activeElement).toBe(screen.getByRole("region"));
+  });
+
+  it("names everything after the text being written, and says what is missing before it can be sent", () => {
+    const onSubmit = vi.fn();
+    const report = { noun: "relatório", title: "O que o closer precisa saber?", hint: "Cite a condição combinada.", onSubmit, onClose: vi.fn() };
+    const { rerender } = render(<DiagnosisDrawer {...drawer({ ...report, blocked: "Preencha no CRM: Orçamento." })} />);
+    expect(screen.getByRole("region", { name: report.title })).toBeTruthy();
+    const text = screen.getByRole("textbox", { name: "Seu relatório" });
+    expect(text.getAttribute("aria-describedby")!.split(" ").map((id) => document.getElementById(id)!.textContent)).toEqual([report.hint, "Preencha no CRM: Orçamento."]);
+    fireEvent.change(text, { target: { value: "Ela precisa de um computador." } });
+    const submit = screen.getByRole("button", { name: "Enviar relatório" }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
+    fireEvent.submit(submit.form!);
+    expect(onSubmit).not.toHaveBeenCalled();
+    rerender(<DiagnosisDrawer {...drawer({ ...report, blocked: null })} />);
+    fireEvent.click(submit);
+    expect(onSubmit).toHaveBeenCalledWith("Ela precisa de um computador.");
+    expect(screen.getByRole("button", { name: "Fechar o relatório" })).toBeTruthy();
+  });
 });

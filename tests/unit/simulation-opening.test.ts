@@ -2,9 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openSimulationConversation, type SimulationOpeningDependencies } from "@/actions/simulation-opening";
 import { AI_BUSY_RETRY_MS, AI_BUSY_WAIT_LIMIT_MS } from "@/constants/ai";
 import { demoTenantConfig } from "@/constants/demo";
-import { LEVEL_ONE_CONSUMER_ROLES } from "@/constants/personas";
+import { LEVEL_ONE_CONSUMER_ROLES, PERSONAS } from "@/constants/personas";
+import { meetingSlots } from "@/helpers/game/handoff";
 import { buildLeadIdentity } from "@/helpers/game/personas";
+import { buildSaleSkeleton, withVoice } from "@/helpers/game/opportunity-case";
 import { reserveNegotiation } from "@/helpers/game/reserve-cases";
+import { reserveSaleVoice } from "@/helpers/ai/opportunity-prompts";
 import { buildLevelOneOpeningFallback } from "@/helpers/ai/level-one-prompts";
 import { AiUsageError } from "@/lib/ai/usage-error";
 import { SimulationStateConflict } from "@/lib/supabase/simulation-store";
@@ -13,7 +16,10 @@ import { buildAttempt } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
 import { leadCase, caseOpening } from "./support/lead-case";
 import { negotiation, negotiationOpening } from "./support/negotiation";
-import type { TenantConfig } from "@/types/domain";
+import type { IcpSegment, TenantConfig } from "@/types/domain";
+import type { SaleSkeleton, SaleVoice } from "@/types/pedagogy";
+
+vi.mock("@/helpers/game/opportunity-case", () => ({ buildSaleSkeleton: vi.fn(), withVoice: vi.fn((skeleton: SaleSkeleton, voice: SaleVoice) => ({ icp: skeleton.icp, sale: { facts: skeleton.facts, objectionLine: voice.objection } })) }));
 
 const actor = buildSdrActor();
 const sessionId = "11111111-1111-4111-8111-111111111111";
@@ -278,6 +284,97 @@ describe("level three opening orchestration", () => {
     const { objection, offer } = scenario.negotiation;
     const expected = reserveNegotiation({ seed: sessionId, disc: persona.persona.disc, objection, market: demoTenantConfig.market, price: offer.price, recentOpenings: ["Oi, abertura antiga"] });
     expect(opening.text).toBe(expected.openingText);
+  });
+});
+
+const saleSkeleton = (segment: IcpSegment): SaleSkeleton => ({
+  icp: { criteria: { segments: ["B2B"], size: null, redFlags: [] }, segment, size: null, failing: segment === "B2B" ? null : "segment" },
+  leadCase, negotiation: { ...negotiation, offer: { product: "", price: 1600, payment: "à vista", delivery: "em até 7 dias úteis" } },
+  facts: { budget: 1480, decider: "Quem decide sou eu", deadlineDays: 14 }, pain: "Não consegue rodar jogos em alta resolução",
+});
+const saleVoice: SaleVoice = { opening: "Meus jogos travam. Vocês resolvem?", objection: "R$ 1.600 é caro.", product: "computador", routine: "Jogo todo dia.", closing: { won: "Fechado.", lost: "Fica para depois." } };
+
+function buildLevelFour(segment: IcpSegment = "B2B") {
+  const tenantConfig = { ...demoTenantConfig, offerConditions: undefined, version: "v" };
+  const preparation = { kind: "pending" as const, attempt: buildAttempt({ levelId: 4 }), context: { scenarioSnapshot: { seed: "opening-seed", levelId: 4 as const, phase: "simulation" as const, tenantConfig, persona: null } } };
+  vi.mocked(buildSaleSkeleton).mockReturnValue(saleSkeleton(segment));
+  return { prepareSimulationOpening: vi.fn().mockResolvedValue(preparation), commitSimulationOpening: vi.fn().mockResolvedValue(buildAttempt({ levelId: 4, stateVersion: 1 })),
+    getPreviousSimulationLead: vi.fn().mockResolvedValue(null), getRecentLeadOpenings: vi.fn().mockResolvedValue(["Oi, abertura antiga"]),
+    readJourneyV2: vi.fn().mockResolvedValue(buildJourney({ currentLevel: 4, phase: "simulation" })),
+    generateLevelOneOpening: vi.fn(), generateLeadCase: vi.fn(), generateNegotiationCase: vi.fn(), generateSaleVoice: vi.fn().mockResolvedValue({ voice: saleVoice, usage, model: "primary" }) };
+}
+
+describe("level four opening orchestration", () => {
+  let levelFour: ReturnType<typeof buildLevelFour>;
+  const runLevelFour = (events = {}) => openSimulationConversation({ actor, sessionId }, events, levelFour as unknown as SimulationOpeningDependencies);
+  const committed = () => levelFour.commitSimulationOpening.mock.calls[0][1];
+  beforeEach(() => { levelFour = buildLevelFour(); vi.spyOn(console, "error").mockImplementation(() => undefined); });
+  afterEach(() => { vi.restoreAllMocks(); vi.mocked(withVoice).mockClear(); });
+
+  it("builds the case on the server and commits it with the voice of the AI", async () => {
+    const result = await runLevelFour();
+    const journey = await levelFour.readJourneyV2.mock.results[0].value;
+    expect(buildSaleSkeleton).toHaveBeenCalledWith({ seed: "opening-seed", levelId: 4, phase: "simulation", journey, tenantConfig: { ...demoTenantConfig, version: "v", offerConditions: undefined } });
+    expect(withVoice).toHaveBeenCalledWith(saleSkeleton("B2B"), saleVoice);
+    expect(committed().scenario).toMatchObject({ levelId: 4, icp: saleSkeleton("B2B").icp, sale: { objectionLine: saleVoice.objection } });
+    expect(committed().scenario.sale).not.toHaveProperty("meeting");
+    expect(committed().opening).toEqual({ text: saleVoice.opening, model: "primary" });
+    expect(result.openingText).toBe(saleVoice.opening);
+  });
+  it("keeps the objection out of what the browser receives", async () => {
+    expect(JSON.stringify(await runLevelFour())).not.toContain(saleVoice.objection);
+  });
+  it("asks the AI only for the voice, with the case, the market and the recent openings", async () => {
+    await runLevelFour();
+    expect(levelFour.generateSaleVoice).toHaveBeenCalledWith(expect.objectContaining({ skeleton: saleSkeleton("B2B"), market: demoTenantConfig.market, recentOpenings: ["Oi, abertura antiga"], sessionId }), { actor });
+    for (const other of [levelFour.generateLevelOneOpening, levelFour.generateLeadCase, levelFour.generateNegotiationCase]) expect(other).not.toHaveBeenCalled();
+  });
+  it.each(["B2B", "B2C"] as const)("draws the lead from the segment of the case: %s", async (segment) => {
+    levelFour = buildLevelFour(segment);
+    await runLevelFour();
+    const { scenario, persona } = committed();
+    expect(scenario.segment).toBe(segment);
+    expect(LEVEL_ONE_CONSUMER_ROLES.map((role) => role.title).includes(persona.persona.role)).toBe(segment === "B2C");
+  });
+  it("opens the same case in the written voice of the lead when every model fails", async () => {
+    levelFour.generateSaleVoice.mockRejectedValue(new Error("Lead AI unavailable"));
+    await runLevelFour();
+    const { persona, opening } = committed();
+    const expected = reserveSaleVoice(saleSkeleton("B2B"), persona.persona.disc, demoTenantConfig.market, ["Oi, abertura antiga"]);
+    expect(withVoice).toHaveBeenCalledWith(saleSkeleton("B2B"), expected);
+    expect(opening).toEqual({ text: expected.opening, model: "template" });
+  });
+  it("tells the seller about the monthly limit instead of opening a conversation that cannot go on", async () => {
+    levelFour.generateSaleVoice.mockRejectedValue(new AiUsageError("ai-limit-reached"));
+    await expect(runLevelFour()).rejects.toMatchObject({ code: "ai-limit-reached" });
+    expect(levelFour.commitSimulationOpening).not.toHaveBeenCalled();
+  });
+});
+
+describe("level five opening orchestration", () => {
+  const startedAt = "2026-12-31T15:00:00Z";
+  async function open(generateSaleVoice = vi.fn().mockResolvedValue({ voice: saleVoice, usage, model: "primary" })) {
+    const levelFive = { ...buildLevelFour(), generateSaleVoice };
+    const { context } = await levelFive.prepareSimulationOpening();
+    levelFive.prepareSimulationOpening.mockResolvedValue({ kind: "pending", attempt: buildAttempt({ levelId: 5, serverNow: startedAt }), context: { scenarioSnapshot: { ...context.scenarioSnapshot, levelId: 5 } } });
+    const result = await openSimulationConversation({ actor, sessionId }, {}, levelFive as unknown as SimulationOpeningDependencies);
+    return { result, ...levelFive.commitSimulationOpening.mock.calls[0][1] };
+  }
+  beforeEach(() => { vi.spyOn(console, "error").mockImplementation(() => undefined); vi.mocked(buildSaleSkeleton).mockClear(); });
+  afterEach(() => { vi.restoreAllMocks(); vi.mocked(withVoice).mockClear(); });
+
+  it("opens the case of a sale, with the times of the closer from the day the attempt starts, in the voice of the lead", async () => {
+    const { result, scenario, persona, opening } = await open();
+    expect(buildSaleSkeleton).toHaveBeenCalledWith(expect.objectContaining({ seed: "opening-seed", levelId: 5 }));
+    expect(scenario).toMatchObject({ levelId: 5, icp: saleSkeleton("B2B").icp, sale: { objectionLine: saleVoice.objection, meeting: meetingSlots("opening-seed", startedAt, persona.persona.disc) } });
+    expect(opening).toEqual({ text: saleVoice.opening, model: "primary" });
+    expect(persona.persona.mood).toBe(PERSONAS[4].defaultMood);
+    expect(JSON.stringify(result)).not.toContain(scenario.sale.meeting.availability);
+  });
+  it("has the same times when every model fails", async () => {
+    const { scenario, opening } = await open(vi.fn().mockRejectedValue(new Error("Lead AI unavailable")));
+    expect(opening.model).toBe("template");
+    expect(scenario.sale.meeting.slots).toHaveLength(4);
   });
 });
 

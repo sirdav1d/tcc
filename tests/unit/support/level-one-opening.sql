@@ -99,13 +99,13 @@ begin
     'Finished level 1 attempt hides the lead role');
 end $$;
 
--- Attempts created before the opening keep their running clock; only level 1 and 2 inserts are paused.
+-- Attempts created before the opening keep their running clock; only the levels the lead opens are paused.
 do $$
 declare
   v_tenant uuid := '00000000-0000-4000-8000-000000000001';
   v_seller uuid := '00000000-0000-4000-8000-000000000003';
   v_legacy uuid := '00000000-0000-4000-8000-000000000101';
-  v_level_two uuid := '00000000-0000-4000-8000-000000000102';
+  v_level_zero uuid := '00000000-0000-4000-8000-000000000102';
 begin
   insert into public.simulation_sessions(id, tenant_id, user_id, level_id, phase, status, schema_version, clock_started_at, clock_paused)
     values (v_legacy, v_tenant, v_seller, 1, 'simulation', 'active', 2, now(), false);
@@ -138,10 +138,10 @@ begin
   perform pg_temp.check((select jsonb_array_length(private.simulation_attempt_view(v_legacy, v_seller, v_tenant) -> 'messages')) = 2,
     'The interrupted message reached the conversation');
 
-  -- The admin holds this attempt because the seller already has an active one.
+  -- Level 0 has no conversation to wait for. The admin holds this attempt because the seller already has an active one.
   insert into public.simulation_sessions(id, tenant_id, user_id, level_id, phase, status, schema_version, clock_started_at, clock_paused)
-    values (v_level_two, v_tenant, '00000000-0000-4000-8000-000000000002', 4, 'simulation', 'active', 2, now(), false);
-  perform pg_temp.check(not (select clock_paused from public.simulation_sessions where id = v_level_two), 'Level 4 attempt started paused');
+    values (v_level_zero, v_tenant, '00000000-0000-4000-8000-000000000002', 0, 'simulation', 'active', 2, now(), false);
+  perform pg_temp.check(not (select clock_paused from public.simulation_sessions where id = v_level_zero), 'Level 0 attempt started paused');
 
   perform pg_temp.check(has_function_privilege('service_role', 'public.prepare_simulation_opening(uuid,uuid,uuid)', 'execute')
     and has_function_privilege('service_role', 'public.commit_simulation_opening(uuid,uuid,uuid,jsonb,jsonb,jsonb)', 'execute')

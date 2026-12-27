@@ -56,7 +56,7 @@ describe.skipIf(process.env.RUN_LEVEL_ONE_INTENTS_LIVE !== "true").each(Object.k
     useOnlyProvider(provider);
     const user = demoUsers[1];
     const tenantConfig = { ...demoTenantConfig, icpCriteria: criteria };
-    const scenario = createPedagogyScenario({ seed: "live", levelId: 1, phase: "simulation", tenantConfig, createdAt: "2026-12-23T12:00:00Z", contact: { name: "Ana", role: "Head" } });
+    const scenario = createPedagogyScenario({ seed: "live", levelId: 1, phase: "simulation", tenantConfig, contact: { name: "Ana", role: "Head" } });
     for (let call = 0; call < CALLS_PER_CASE; call += 1) {
       const result = await classifyLevelOneIntents({ tenant: demoTenant, tenantConfig, user, sessionId: crypto.randomUUID(), levelId: 1, phase: "simulation",
         message, scenario, journey: { ...createInitialJourney(user.id), currentLevel: 1, phase: "simulation" } },
@@ -72,7 +72,7 @@ describe.skipIf(process.env.RUN_LEVEL_ONE_INTENTS_LIVE !== "true").each(Object.k
     useOnlyProvider(provider);
     const user = demoUsers[1];
     const tenantConfig = { ...demoTenantConfig, icpCriteria: criteria };
-    const base = createPedagogyScenario({ seed: "live", levelId: 1, phase: "simulation", tenantConfig, createdAt: "2026-12-23T12:00:00Z", contact: { name: "Ana", role: "Head" } });
+    const base = createPedagogyScenario({ seed: "live", levelId: 1, phase: "simulation", tenantConfig, contact: { name: "Ana", role: "Head" } });
     const scenario = { ...base, icp: { ...base.icp!, criteria, segment, size: null, failing: null } };
     const persona = buildSimulationPersonaContext({ seed: "live", levelId: 1, phase: "simulation", lead: buildLeadIdentity({ seed: "live", levelId: 1 }) });
     let read = 0;

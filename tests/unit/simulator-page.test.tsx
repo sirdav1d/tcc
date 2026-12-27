@@ -86,8 +86,9 @@ describe("SDR page level zero shell", () => {
     mocks.getOrCreateUserJourney.mockResolvedValueOnce({ ...createInitialJourney(demoUsers[1].id), currentLevel: 1, phase: "briefing", completedLevels: [0] });
     const element = await SimulatorPage();
     expect(mocks.getTenantConfig).toHaveBeenCalled();
-    const workspace = (element.props.children as { props: { companyContext: unknown } });
-    expect(workspace.props.companyContext).toEqual({ market: demoTenantConfig.market, icpCriteria: demoTenantConfig.icpCriteria, canConfigure, productPainPoints: demoTenantConfig.productPainPoints, commonObjections: demoTenantConfig.commonObjections, averageTicket: demoTenantConfig.averageTicket, decisionCriteria: demoTenantConfig.decisionCriteria });
+    const main = element.props.children as { props: { children: { props: { companyContext: unknown } } } };
+    const workspace = main.props.children;
+    expect(workspace.props.companyContext).toEqual({ market: demoTenantConfig.market, icpCriteria: demoTenantConfig.icpCriteria, canConfigure, productPainPoints: demoTenantConfig.productPainPoints, commonObjections: demoTenantConfig.commonObjections });
   });
   it("renders the arena shell from level one onward", async () => {
     await renderSimulatorPage({
@@ -115,14 +116,14 @@ describe("SDR page level zero shell", () => {
   });
   it("hydrates persisted CRM and transcript without creating a session",async()=>{
     mocks.getActiveAttempt.mockResolvedValue(buildAttempt({messages:[{id:"saved",role:"user",content:"Mensagem persistida"}]}));
-    await renderSimulatorPage({...createInitialJourney(demoUsers[1].id),currentLevel:4,phase:"simulation"});
+    await renderSimulatorPage({...createInitialJourney(demoUsers[1].id),currentLevel:5,phase:"simulation"});
     expect(screen.getByText("Mensagem persistida")).toBeTruthy();
-    expect(screen.getByLabelText("Autoridade")).toHaveProperty("value",buildAttempt().crm.authority);
+    expect(screen.getByLabelText("Quem decide")).toHaveProperty("value",buildAttempt().crm.authority);
     expect(screen.queryByRole("button",{name:"Iniciar simulação"})).toBeNull();
   });
   it("synchronizes an active attempt before reading its possibly changed journey",async()=>{
     mocks.getActiveAttempt.mockResolvedValue(buildAttempt());
-    await renderSimulatorPage({...createInitialJourney(demoUsers[1].id),currentLevel:4,phase:"simulation"});
+    await renderSimulatorPage({...createInitialJourney(demoUsers[1].id),currentLevel:5,phase:"simulation"});
     expect(mocks.getActiveAttempt.mock.invocationCallOrder[0]).toBeLessThan(
       mocks.getOrCreateUserJourney.mock.invocationCallOrder[0]
     );

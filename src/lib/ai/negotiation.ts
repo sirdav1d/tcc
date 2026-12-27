@@ -5,14 +5,19 @@ import { CONVINCED_MAX_WORDS, LEAD_ASKS_BACK, LEAD_IS_CONVINCED, NEGOTIATION_CON
 import {
   buildMistakeCheckPrompt, buildNegotiationCaseCheckPrompt, buildNegotiationCasePrompt, buildNegotiationIdeasPrompt, buildNegotiationReadingPrompt, buildNegotiationReplyPrompt, type NegotiationCaseRequest,
 } from "@/helpers/ai/negotiation-prompts";
-import { COMMON_STEMS, MISSING_ACCENT, sharedStems, spokenText, stemsOf, usefulIdeas } from "@/helpers/game/lead-case";
+import { MISSING_ACCENT, spokenText, usefulIdeas } from "@/helpers/game/lead-case";
 import { caseIdeas, ideaIsUseful, negotiationIsPlayable, offerTerm, openingExample, unreadConditions } from "@/helpers/game/negotiation-case";
+import { claimsNoHurry, copiesSeller, isNoAnswer, linesOfLead, repeatsLead, saysTheSame, wordsOf } from "@/helpers/game/lead-line";
 import { ideaLines } from "@/helpers/game/level-three-progress";
+import { deniesPurchase } from "@/helpers/game/opportunity-record";
+import { NO_AI_MODEL, NO_AI_USAGE, reserveOfferReading, reserveOfferReply } from "@/helpers/game/opportunity-reserve";
+import { toldBeforeOffer } from "@/helpers/ai/level-one-prompts";
 import { normalizePedagogyText } from "@/helpers/game/pedagogy-crm";
 import { decideTurn, repeatsOffer, settleTurn, toldFact, unlistedFigure, withoutMistake, withoutWrongOffer } from "@/helpers/game/negotiation-turn";
 import { finishedReplyText, ideasSchema, leadReplySchema } from "@/lib/ai/diagnosis";
 import { caseDeadline, classifyMessage, classifyQuickly, firstModelThatSucceeds, streamFirstLeadReply, streamLeadText, type ClassifyOptions, type ReplyOptions } from "@/lib/ai/lead-conversation";
 import { getJudgeAiModels, getLiveAiModels } from "@/lib/ai/model";
+import { AiUsageError } from "@/lib/ai/usage-error";
 import { negotiationCaseSchema } from "@/lib/validation/simulation";
 import type { AiAttemptUsage } from "@/types/ai-usage";
 import type { CurrentActor } from "@/types/auth";
@@ -115,6 +120,8 @@ export async function generateNegotiationCase(
 type NegotiateInput = {
   negotiation: NegotiationCase; scenario: PedagogyScenario; progress: NegotiationProgress; history: SimulationHistoryMessage[];
   message: string; phase: ArenaPhase; leadName: string; sessionId: string;
+  // In a sale, everything said since the lead arrived; `history` is only what came after the offer.
+  conversation?: SimulationHistoryMessage[];
 };
 type NegotiateResult = {
   leadReplyText: string; closingText?: string; decision: NegotiationDecision; progress: NegotiationProgress;
@@ -122,10 +129,11 @@ type NegotiateResult = {
 };
 
 const mistakeCheckSchema = z.object({ why: z.string(), confirmed: z.boolean() }).strict();
-type JudgeInput = Pick<NegotiateInput, "negotiation" | "progress" | "history" | "message" | "phase" | "sessionId">;
+type JudgeInput = Pick<NegotiateInput, "negotiation" | "progress" | "history" | "message" | "phase" | "sessionId" | "conversation"> & Partial<Pick<NegotiateInput, "scenario">>;
 type JudgeOptions = ClassifyOptions & Pick<ReplyOptions, "admitReply">;
 
-async function readAgain(mistake: NegotiationMistake, input: JudgeInput, options: JudgeOptions): Promise<"confirmed" | "refuted" | "unread"> {
+type SecondReading = "confirmed" | "refuted" | "unread";
+async function readAgain(mistake: NegotiationMistake, input: JudgeInput, options: JudgeOptions): Promise<SecondReading> {
   try {
     const request = buildMistakeCheckPrompt({ mistake, negotiation: input.negotiation, message: input.message });
     const verdict = await classifyQuickly({ schema: mistakeCheckSchema, sessionId: input.sessionId, timeoutMs: AI_MISTAKE_CHECK_TIMEOUT_MS, temperature: 0, ...request },
@@ -140,14 +148,15 @@ async function readAgain(mistake: NegotiationMistake, input: JudgeInput, options
 
 // Each mistake is read again on its own before it counts. When the second reading refutes a promise, the offer quoted there is a citation
 // of its condition: the numbers were read wrong. Every pass removes an excerpt or cites one, and there are finitely many of both.
-async function confirmedDecision(input: JudgeInput, first: NegotiationReading, options: JudgeOptions): Promise<NegotiationDecision> {
+async function confirmedDecision(input: JudgeInput, first: NegotiationReading, confirm: (mistake: NegotiationMistake) => Promise<SecondReading>): Promise<NegotiationDecision> {
   let reading = first;
   const cited = new Set<string>();
-  const heard = input.history.filter(({ role }) => role === "assistant").map(({ content }) => content).join("\n");
+  // In a sale, the lead told its budget, its date and the problem before the messages of this moment.
+  const heard = [...(input.conversation ?? input.history).filter(({ role }) => role === "assistant").map(({ content }) => content), input.scenario ? toldBeforeOffer(input.scenario) : ""].join("\n");
   for (;;) {
     const decision = decideTurn({ negotiation: input.negotiation, progress: input.progress, reading, message: input.message, phase: input.phase, cited, heard });
     const { mistake } = decision;
-    const verdict = mistake && await readAgain(mistake, input, options);
+    const verdict = mistake && await confirm(mistake);
     if (!mistake || verdict === "confirmed") return decision;
     reading = withoutMistake(reading, mistake);
     if (mistake.kind !== "promise") continue;
@@ -160,39 +169,54 @@ async function confirmedDecision(input: JudgeInput, first: NegotiationReading, o
 
 export async function judgeMessage(input: JudgeInput, options: JudgeOptions) {
   const { sessionId } = input;
-  const { intents, model } = await classifyMessage({ schema: readingSchema, sessionId, ...buildNegotiationReadingPrompt(input) }, { ...options, models: getJudgeAiModels() });
-  return { decision: await confirmedDecision(input, toReading(intents), options), reading: intents, judgeModel: model };
+  const { intents, model, usage } = await classifyMessage({ schema: readingSchema, sessionId, ...buildNegotiationReadingPrompt(input) }, { ...options, models: getJudgeAiModels(), inSale: Boolean(input.scenario?.sale) });
+  return { decision: await confirmedDecision(input, toReading(intents), (mistake) => readAgain(mistake, input, options)), reading: intents, judgeModel: model, usage };
+}
+
+// Every model failed. A refused quota and a message the player cancelled are not that: both go on to the player.
+export function modelsFailed(error: unknown, signal: AbortSignal | undefined): boolean {
+  return !(error instanceof AiUsageError) && !signal?.aborted;
+}
+
+// Only a whole sale has a reserve; a negotiation alone still tells the player that the AI is out.
+async function orReserve<T>(attempt: Promise<T>, { scenario }: NegotiateInput, { abortSignal }: JudgeOptions, reserve: () => T | Promise<T>): Promise<T> {
+  try {
+    return await attempt;
+  } catch (error) {
+    if (!scenario.sale || !modelsFailed(error, abortSignal)) throw error;
+    console.error("Offer reserve used.", { errorName: error instanceof Error ? error.name : typeof error });
+    return reserve();
+  }
 }
 
 // A third model would only make the player wait longer.
 const MAX_REFUSED_REPLIES = 2;
-const wordsOf = (text: string) => normalizePedagogyText(text).replace(/[^a-z0-9]+/g, " ").trim();
-// "Preciso da garantia, ou trava a operação" after "Preciso de garantia, senão trava a operação" is the same line to whoever reads it.
-const SAME_LINE_SHARE = 0.75;
-function saysTheSame(reply: string, line: string): boolean {
-  const [own, other] = [reply, line].map((text) => new Set(stemsOf(text).filter((stem) => !COMMON_STEMS.has(stem))));
-  const shorter = Math.min(own.size, other.size);
-  return shorter > 2 && sharedStems(reply, other) >= shorter * SAME_LINE_SHARE;
-}
 type LeadReply = { leadReplyText: string; toldQuote: string | null; usage: AiAttemptUsage; model: string };
 
 // A good question always gets its fact: when the AI tells another story, the lead says the line of the case, which is written in its own words.
 // A line the lead already said, which the AI copies from the history, is refused, and the next model answers. When the next one does it too,
 // or fails, the first refused reply stays, because the player must never be left without one.
-async function streamFairReply(input: NegotiateInput, release: NegotiationDecision["release"], options: ReplyOptions, request: { system: string; prompt: string }, disc: DiSCProfile) {
+async function streamFairReply(input: NegotiateInput, { release, outcome }: NegotiationDecision, options: ReplyOptions, request: { system: string; prompt: string }, disc: DiSCProfile) {
   const { negotiation } = input;
-  const said = input.history.filter(({ role }) => role === "assistant").map(({ content }) => content);
+  const inSale = Boolean(input.scenario.sale);
+  const said = linesOfLead(input.conversation ?? input.history);
   const spoken = new Set(said.map(wordsOf));
   const refused: LeadReply[] = [];
   const asksBack = LEAD_ASKS_BACK[disc];
   const lastResort = (reply: LeadReply): LeadReply => (input.progress.told.reason && !spoken.has(wordsOf(asksBack)) ? { ...reply, leadReplyText: asksBack } : reply);
   try {
-    return await streamFirstLeadReply(leadReplySchema, input.sessionId, options, request, (written) => {
+    return await streamFirstLeadReply(leadReplySchema, input.sessionId, { ...options, inSale }, request, (written) => {
       const leadReplyText = finishedReplyText(written.leadReplyText);
       const toldQuote = toldFact({ negotiation, release, reported: written.toldClues, reply: leadReplyText });
       if (release && !toldQuote) return { ...written, leadReplyText: negotiation[release], toldQuote: negotiation[release] };
       const reply = { ...written, leadReplyText, toldQuote };
-      if (!spoken.has(wordsOf(leadReplyText)) && (toldQuote || !said.some((line) => saysTheSame(leadReplyText, line)))) return reply;
+      if (inSale && (isNoAnswer(leadReplyText, input) || claimsNoHurry(leadReplyText, input.scenario))) throw new Error("Lead reply strays from the case");
+      // The line of a lead who was convinced is written, so a copy there needs no other model. Alone, the negotiation has no written lines, and
+      // a copy is kept like a repeated line, for when no model says anything else.
+      const isCopy = !inSale && outcome !== "won" && copiesSeller(leadReplyText, input);
+      const isOld = inSale ? !toldQuote && repeatsLead(leadReplyText, said) : spoken.has(wordsOf(leadReplyText)) || (!toldQuote && said.some((line) => saysTheSame(leadReplyText, line)));
+      if (deniesPurchase(leadReplyText, input.scenario, [input.message, ...input.history.map(({ content }) => content)])) throw new Error("Lead reply denies the case");
+      if (!isCopy && !isOld) return reply;
       refused.push(reply);
       if (refused.length === MAX_REFUSED_REPLIES) return lastResort(refused[0]);
       throw new Error("Lead reply was already said");
@@ -203,16 +227,32 @@ async function streamFairReply(input: NegotiateInput, release: NegotiationDecisi
   }
 }
 
-const soundsConvinced = (text: string) => text.trim().split(/\s+/).length <= CONVINCED_MAX_WORDS && !/\?|\b(?:mas|porem|so que|nao adianta)\b/.test(normalizePedagogyText(text));
+// Who is convinced neither doubts nor leaves it for later: the next line accepts the offer.
+const DOUBTS = /\?|\b(?:mas|porem|so que|nao)\b/;
+const PUTS_OFF = /\bvou (?:pensar|avaliar|analisar)\b|\bvou ver(?: (?:aqui|com calma|direitinho|e|se)\b|[.,!]|$)|\bpreciso (?:pensar|ver)\b|\bte (?:falo|aviso|chamo|ligo|retorno|respondo)\b/;
+function soundsConvinced(text: string): boolean {
+  const said = normalizePedagogyText(text);
+  return text.trim().split(/\s+/).length <= CONVINCED_MAX_WORDS && !DOUBTS.test(said) && !PUTS_OFF.test(said);
+}
 
 // The message is judged before the lead answers: what the lead may tell depends on the verdict.
 export async function negotiate(input: NegotiateInput, options: ClassifyOptions & Omit<ReplyOptions, "revealedFactIds">): Promise<NegotiateResult> {
   const { negotiation, progress } = input;
-  const { decision, judgeModel } = await judgeMessage(input, options);
+  const { disc } = options.personaContext.persona;
+  const { decision, judgeModel, usage } = await orReserve<Pick<NegotiateResult, "decision" | "judgeModel" | "usage">>(judgeMessage(input, options), input, options, async () => (
+    { decision: await confirmedDecision(input, reserveOfferReading(input.message, negotiation), async () => "unread"), judgeModel: NO_AI_MODEL, usage: NO_AI_USAGE }));
+  const reserveReply = (spent: Pick<LeadReply, "usage" | "model"> = { usage: NO_AI_USAGE, model: NO_AI_MODEL }): LeadReply => {
+    const said = input.history.filter(({ role }) => role === "assistant").map(({ content }) => content);
+    return { ...reserveOfferReply({ decision, progress, negotiation, disc, said, attempt: input.scenario.id }), ...spent };
+  };
   const onPartial: ReplyOptions["onPartial"] = ({ leadReplyText = "" }) => options.onPartial?.({ leadReplyText: spokenText(leadReplyText) });
   const request = buildNegotiationReplyPrompt({ ...input, decision, persona: options.personaContext });
-  const answered = await streamFairReply(input, decision.release, { ...options, onPartial, revealedFactIds: [], temperature: NEGOTIATION_LEAD_TEMPERATURE }, request, options.personaContext.persona.disc);
-  const reply = decision.outcome === "won" && !soundsConvinced(answered.leadReplyText) ? { ...answered, leadReplyText: LEAD_IS_CONVINCED[options.personaContext.persona.disc] } : answered;
+  // The judge asks every model the lead asks, so when none of them answered it, the player does not wait for the same line again. Whoever was
+  // convinced in a sale says a written line, and what the turn spent is the reading.
+  const isWritten = judgeModel === NO_AI_MODEL || (input.scenario.sale && decision.outcome === "won");
+  const answered = isWritten ? reserveReply({ usage, model: judgeModel })
+    : await orReserve<LeadReply>(streamFairReply(input, decision, { ...options, onPartial, revealedFactIds: [], temperature: NEGOTIATION_LEAD_TEMPERATURE }, request, disc), input, options, () => reserveReply());
+  const reply = decision.outcome === "won" && (!soundsConvinced(answered.leadReplyText) || copiesSeller(answered.leadReplyText, input)) ? { ...answered, leadReplyText: LEAD_IS_CONVINCED[disc] } : answered;
   return {
     leadReplyText: reply.leadReplyText, decision, usage: reply.usage, model: reply.model, judgeModel,
     closingText: decision.outcome === "active" ? undefined : negotiation.closing[decision.outcome],
@@ -222,18 +262,22 @@ export async function negotiate(input: NegotiateInput, options: ClassifyOptions 
 
 const ABOUT_DISCOUNT = /\bdescontos?\b/;
 
-// Choosing the condition is what the level assesses, so there are no ideas once the reason is known.
-export async function suggestNegotiationLines(
-  input: { negotiation: NegotiationCase; progress: NegotiationProgress; market: string; history: SimulationHistoryMessage[]; sessionId: string },
-  options: { actor?: CurrentActor; admit: (model: string) => Promise<AiTurnAdmission> },
-): Promise<string[]> {
-  const { negotiation, progress, market, history, sessionId } = input;
+// Choosing the condition is what the level assesses, so there are no ideas once the reason is known. The case's own ideas complete the ones
+// about the last reply, or the seller would have none to swap for, and stand alone when no AI answers.
+export function usefulNegotiationLines({ negotiation, progress, history }: { negotiation: NegotiationCase; progress: NegotiationProgress; history: SimulationHistoryMessage[] }, written: string[] = []): string[] {
   if (progress.told.reason) return [];
   const asked = history.filter((item) => item.role === "user").map((item) => item.content);
-  // The case's own ideas complete the ones about the last reply, or the seller would have none to swap for.
-  const useful = (written: string[]) => usefulIdeas([...written.filter((message) => ideaIsUseful(message, negotiation)), ...ideaLines(negotiation.hints[progress.acknowledged ? "reason" : "acknowledge"])],
+  return usefulIdeas([...written.filter((message) => ideaIsUseful(message, negotiation)), ...ideaLines(negotiation.hints[progress.acknowledged ? "reason" : "acknowledge"])],
     { need: negotiation.reason, asked, refused: ABOUT_DISCOUNT });
-  const request = buildNegotiationIdeasPrompt({ market, offer: negotiation.offer, acknowledged: progress.acknowledged !== null, history });
+}
+
+export async function suggestNegotiationLines(
+  input: { negotiation: NegotiationCase; progress: NegotiationProgress; market: string; history: SimulationHistoryMessage[]; sessionId: string; told?: string },
+  options: { actor?: CurrentActor; admit: (model: string) => Promise<AiTurnAdmission> },
+): Promise<string[]> {
+  const { negotiation, progress, market, history, sessionId, told } = input;
+  if (progress.told.reason) return [];
+  const request = buildNegotiationIdeasPrompt({ market, offer: negotiation.offer, acknowledged: progress.acknowledged !== null, history, told });
   const written = await classifyQuickly({ schema: ideasSchema, sessionId, timeoutMs: AI_IDEAS_TIMEOUT_MS, temperature: AI_IDEAS_TEMPERATURE, ...request }, options);
-  return useful(written.options.map((option) => option.message));
+  return usefulNegotiationLines(input, written.options.map((option) => option.message));
 }

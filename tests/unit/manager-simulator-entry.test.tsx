@@ -8,7 +8,7 @@ import { logisticsExample } from "./support/level-zero-examples";
 import { buildAttempt } from "./support/attempt";
 import type { GameLevelId, UserJourney } from "@/types/domain";
 
-const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false, productPainPoints: [], commonObjections: [], averageTicket: 0, decisionCriteria: [] };
+const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false, productPainPoints: [], commonObjections: [] };
 
 const { phase, crm } = vi.hoisted(() => ({ phase: vi.fn(), crm: vi.fn() }));
 vi.mock("@/actions/game", () => ({ setPhaseAction: phase, completeLevelZeroAction: vi.fn() }));
@@ -117,16 +117,16 @@ describe("manager module catalog", () => {
   });
 
   it("resumes the current attempt and preserves conversation and CRM drafts through the catalog", () => {
-    render(<SimulationWorkspace companyContext={companyContext} initialJourney={{ ...journey, currentLevel: 4, phase: "simulation" }} initialAttempt={buildAttempt()} canTestAllLevels />);
-    fireEvent.click(moduleCard(4));
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={{ ...journey, currentLevel: 5, phase: "simulation" }} initialAttempt={buildAttempt()} canTestAllLevels />);
+    fireEvent.click(moduleCard(5));
     const message = screen.getByLabelText("Mensagem ao lead");
     fireEvent.change(message, { target: { value: "Pergunta em elaboração" } });
-    fireEvent.change(screen.getByLabelText("Dor"), { target: { value: "Dor confirmada" } });
+    fireEvent.change(screen.getByLabelText("Problema"), { target: { value: "Dor confirmada" } });
     fireEvent.click(screen.getByRole("button", { name: "Voltar aos módulos" }));
-    fireEvent.click(moduleCard(4));
+    fireEvent.click(moduleCard(5));
     expect(screen.getByLabelText("Mensagem ao lead")).toBe(message);
     expect(message).toHaveProperty("value", "Pergunta em elaboração");
-    expect(screen.getByLabelText("Dor")).toHaveProperty("value", "Dor confirmada");
+    expect(screen.getByLabelText("Problema")).toHaveProperty("value", "Dor confirmada");
     expect(phase).not.toHaveBeenCalled();
   });
 
@@ -150,14 +150,14 @@ describe("manager module catalog", () => {
 
   it("keeps the catalog and unsaved CRM when saving fails before another module", async () => {
     crm.mockResolvedValue({ ok: false, error: "Falha ao salvar" });
-    render(<SimulationWorkspace companyContext={companyContext} initialJourney={{ ...journey, currentLevel: 4, phase: "simulation" }} initialAttempt={buildAttempt()} canTestAllLevels />);
-    fireEvent.click(moduleCard(4));
-    fireEvent.change(screen.getByLabelText("Dor"), { target: { value: "Informação a preservar" } });
-    fireEvent.click(screen.getByRole("button", { name: "Voltar aos módulos" }));
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={{ ...journey, currentLevel: 5, phase: "simulation" }} initialAttempt={buildAttempt()} canTestAllLevels />);
     fireEvent.click(moduleCard(5));
+    fireEvent.change(screen.getByLabelText("Problema"), { target: { value: "Informação a preservar" } });
+    fireEvent.click(screen.getByRole("button", { name: "Voltar aos módulos" }));
+    fireEvent.click(moduleCard(4));
     await screen.findByRole("alert");
     expect(phase).not.toHaveBeenCalled();
-    fireEvent.click(moduleCard(4));
-    expect(screen.getByLabelText("Dor")).toHaveProperty("value", "Informação a preservar");
+    fireEvent.click(moduleCard(5));
+    expect(screen.getByLabelText("Problema")).toHaveProperty("value", "Informação a preservar");
   });
 });

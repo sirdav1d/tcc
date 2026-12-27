@@ -11,7 +11,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 function createController(input = "Qual é a prioridade?") {
   const hook = renderHook(() => useSimulationController(
-    buildJourney({ currentLevel: 4, phase: "simulation" }), buildAttempt(), () => undefined, () => undefined,
+    buildJourney({ currentLevel: 5, phase: "simulation" }), buildAttempt(), () => undefined, () => undefined,
   ));
   act(() => hook.result.current.session.setInput(input));
   return hook;
@@ -54,13 +54,13 @@ it("retains the request identity and version after a lost response so a retry ca
 
 it("does not restore an older journey when a delayed matching final follows newer authority", () => {
   const { result } = renderHook(() => useSimulationSession(
-    buildJourney({ currentLevel: 4, phase: "simulation", version: 0 }), buildAttempt(),
+    buildJourney({ currentLevel: 5, phase: "simulation", version: 0 }), buildAttempt(),
   ));
   act(() => result.current.setInput("Qual é a prioridade?"));
   const pending = result.current.prepareRequest();
   act(() => {
     result.current.hydrate(buildAttempt({ stateVersion: 2 }));
-    result.current.setJourney(buildJourney({ currentLevel: 4, phase: "simulation", version: 2 }));
+    result.current.setJourney(buildJourney({ currentLevel: 5, phase: "simulation", version: 2 }));
     result.current.setInput("Rascunho escrito enquanto aguardava");
   });
   act(() => result.current.applyResult(buildTurnResult(pending.requestId, buildAttempt({ stateVersion: 1 }))));

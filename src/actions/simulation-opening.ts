@@ -4,7 +4,9 @@ import {
   LEVEL_ONE_BUYER_ROLES,
   LEVEL_ONE_CONSUMER_ROLES,
 } from "@/constants/personas";
+import { RESERVE_CASE_MODEL } from "@/constants/reserve-cases";
 import { buildLevelOneOpeningFallback } from "@/helpers/ai/level-one-prompts";
+import { reserveSaleVoice } from "@/helpers/ai/opportunity-prompts";
 import {
   buildLeadIdentity,
   buildSimulationPersonaContext,
@@ -19,8 +21,11 @@ import {
 import { generateLeadCase } from "@/lib/ai/diagnosis";
 import { generateLevelOneOpening } from "@/lib/ai/level-one";
 import { generateNegotiationCase } from "@/lib/ai/negotiation";
+import { generateSaleVoice } from "@/lib/ai/opportunity-voice";
 import { AiUsageError } from "@/lib/ai/usage-error";
 import { drawConditions, drawOfferPrice } from "@/helpers/game/negotiation-case";
+import { meetingSlots } from "@/helpers/game/handoff";
+import { buildSaleSkeleton, withVoice } from "@/helpers/game/opportunity-case";
 import { reserveLeadCase, reserveNegotiation } from "@/helpers/game/reserve-cases";
 import { readJourneyV2 } from "@/lib/supabase/journey-store";
 import {
@@ -32,7 +37,7 @@ import {
 import type { CurrentActor } from "@/types/auth";
 import type { Company } from "@/helpers/ai/diagnosis-prompts";
 import type { TenantConfig, UserJourney } from "@/types/domain";
-import type { PedagogyScenario } from "@/types/pedagogy";
+import type { PedagogyScenario, SaleSkeleton } from "@/types/pedagogy";
 import type { ArenaPhase, AttemptView, SimulationPersonaContext } from "@/types/simulation";
 
 const defaults = {
@@ -44,6 +49,7 @@ const defaults = {
   generateLevelOneOpening,
   generateLeadCase,
   generateNegotiationCase,
+  generateSaleVoice,
 };
 export type SimulationOpeningDependencies = typeof defaults;
 type OpeningEvents = {
@@ -69,14 +75,20 @@ export async function openSimulationConversation(
   const [previous, journey, recentOpenings] = await Promise.all([
     dependencies.getPreviousSimulationLead(actor, { levelId, sessionId }),
     dependencies.readJourneyV2(actor),
-    qualifiedLevel
-      ? dependencies.getRecentLeadOpenings(actor, sessionId)
-      : Promise.resolve([]),
+    levelId === 1
+      ? Promise.resolve([])
+      : dependencies.getRecentLeadOpenings(actor, sessionId),
   ]);
+  // Levels four and five have their whole case before anyone speaks, and the lead is who the case says.
+  const sale =
+    levelId === 4 || levelId === 5
+      ? buildSaleSkeleton({ seed, levelId, phase, journey, tenantConfig })
+      : null;
   const mismatch = levelId === 1 && drawLeadMismatch({ seed, phase, journey });
-  const drawnSegment = drawIcpSegment({ seed, mismatch, tenantConfig });
+  const drawnSegment =
+    sale?.icp.segment ?? drawIcpSegment({ seed, mismatch, tenantConfig });
   const qualifiedLead =
-    qualifiedLevel ? { segment: drawnSegment ?? "B2B" } : undefined;
+    qualifiedLevel || sale ? { segment: drawnSegment ?? "B2B" } : undefined;
   const segment = qualifiedLead?.segment ?? drawnSegment;
   const lead = buildLeadIdentity({
     seed,
@@ -91,49 +103,27 @@ export async function openSimulationConversation(
     phase,
     mismatch,
     tenantConfig,
-    createdAt: prepared.attempt.serverNow,
     contact: lead,
     qualifiedLead,
   });
   events.onLead?.({ name: lead.name });
-  const drawn =
-    levelId === 2
-      ? await generateLevelTwoOpeningDraw(
-          actor,
-          sessionId,
-          scenario,
-          persona,
-          {
-            company: tenantConfig,
-            pain: drawPainPoint({
-              journey,
-              painPoints: tenantConfig.productPainPoints,
-            }),
-            requestFits: drawRequestFits({ seed, phase, journey }),
-            recentOpenings,
-          },
-          dependencies,
-        )
-      : levelId === 3
-        ? await generateLevelThreeOpeningDraw(
-            actor,
-            sessionId,
-            scenario,
-            persona,
-            levelThreeDraw({ seed, phase, journey, tenantConfig, recentOpenings }),
-            dependencies,
-          )
-        : {
-          scenario,
-          opening: await generateOpening(
-            actor,
-            sessionId,
-            scenario,
-            persona,
-            events,
-            dependencies,
-          ),
-        };
+  const drawn = await drawOpening(
+    {
+      actor,
+      sessionId,
+      scenario,
+      persona,
+      seed,
+      phase,
+      journey,
+      tenantConfig,
+      recentOpenings,
+      sale,
+      startedAt: prepared.attempt.serverNow,
+    },
+    events,
+    dependencies,
+  );
   const attempt = await dependencies.commitSimulationOpening(actor, {
     sessionId,
     persona,
@@ -177,6 +167,74 @@ function attachCase(scenario: PedagogyScenario, written: { openingText: string; 
   return {
     scenario: { ...scenario, ...attached },
     opening: { text: written.openingText, model: written.model },
+  };
+}
+
+// Each level opens in its own way: a whole case, an objection, a request or only the first message.
+async function drawOpening(
+  input: {
+    actor: CurrentActor;
+    sessionId: string;
+    scenario: PedagogyScenario;
+    persona: SimulationPersonaContext;
+    seed: string;
+    phase: ArenaPhase;
+    journey: UserJourney;
+    tenantConfig: Parameters<typeof levelThreeDraw>[0]["tenantConfig"];
+    recentOpenings: string[];
+    sale: SaleSkeleton | null;
+    startedAt: string;
+  },
+  events: OpeningEvents,
+  dependencies: SimulationOpeningDependencies,
+): Promise<CaseDraw> {
+  const { actor, sessionId, scenario, persona, sale, startedAt, ...material } = input;
+  const { seed, phase, journey, tenantConfig, recentOpenings } = material;
+  if (sale)
+    return generateSaleOpeningDraw(
+      actor,
+      sessionId,
+      scenario,
+      persona,
+      { skeleton: sale, market: tenantConfig.market, recentOpenings, seed, startedAt },
+      dependencies,
+    );
+  if (scenario.levelId === 2)
+    return generateLevelTwoOpeningDraw(
+      actor,
+      sessionId,
+      scenario,
+      persona,
+      {
+        company: tenantConfig,
+        pain: drawPainPoint({
+          journey,
+          painPoints: tenantConfig.productPainPoints,
+        }),
+        requestFits: drawRequestFits({ seed, phase, journey }),
+        recentOpenings,
+      },
+      dependencies,
+    );
+  if (scenario.levelId === 3)
+    return generateLevelThreeOpeningDraw(
+      actor,
+      sessionId,
+      scenario,
+      persona,
+      levelThreeDraw(material),
+      dependencies,
+    );
+  return {
+    scenario,
+    opening: await generateOpening(
+      actor,
+      sessionId,
+      scenario,
+      persona,
+      events,
+      dependencies,
+    ),
   };
 }
 
@@ -231,6 +289,26 @@ async function generateLevelThreeOpeningDraw(
     () => reserveNegotiation({ seed: sessionId, disc: personaContext.persona.disc, objection: draw.objection, market: draw.company.market, price: draw.price, recentOpenings: draw.recentOpenings }),
   );
   return attachCase(scenario, written, { negotiation: written.negotiation });
+}
+
+// The facts are the same with or without the AI: it only gives them a voice. The objection waits on the scenario for the offer.
+async function generateSaleOpeningDraw(
+  actor: CurrentActor,
+  sessionId: string,
+  scenario: PedagogyScenario,
+  personaContext: SimulationPersonaContext,
+  { seed, startedAt, ...draw }: { skeleton: SaleSkeleton; market: string; recentOpenings: string[]; seed: string; startedAt: string },
+  dependencies: SimulationOpeningDependencies,
+): Promise<CaseDraw> {
+  const { skeleton, market, recentOpenings } = draw;
+  const { voice, model } = await writtenOrReserve<Pick<Awaited<ReturnType<typeof generateSaleVoice>>, "voice" | "model">>(
+    () => dependencies.generateSaleVoice({ ...draw, scenario, personaContext, sessionId }, { actor }),
+    () => ({ voice: reserveSaleVoice(skeleton, personaContext.persona.disc, market, recentOpenings), model: RESERVE_CASE_MODEL }),
+  );
+  const { sale, ...attached } = withVoice(skeleton, voice);
+  // Only level five books the closer, from the day the attempt starts.
+  const meeting = scenario.levelId === 5 ? { meeting: meetingSlots(seed, startedAt, personaContext.persona.disc) } : {};
+  return attachCase(scenario, { openingText: voice.opening, model }, { ...attached, sale: sale && { ...sale, ...meeting } });
 }
 
 async function generateOpening(

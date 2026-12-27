@@ -3,9 +3,8 @@ import { generateText } from "ai";
 import { z } from "zod";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AI_MAIN_MODEL_TIMEOUT_MS, AI_MODEL_PAUSE_MS } from "@/constants/ai";
-import { demoTenantConfig } from "@/constants/demo";
 import { buildAdminActor } from "./support/actors";
-import { buildJourney, buildPersonaContext } from "./support/simulation";
+import { buildPersonaContext } from "./support/simulation";
 
 const SUPER = "nvidia/nemotron-3.5-super-vl-120b-a12b";
 const QWEN = "nvidia/qwen/qwen4-35b-a3b";
@@ -44,8 +43,8 @@ async function load() {
   const call = (name: string) => generateText({ model: getLiveAiModels().find((model) => model.name === name)!.model, prompt: "Oi", maxRetries: 0 });
   const classify = (preadmitted: string) => classifyMessage({ schema: z.object({ ok: z.boolean() }), system: "Classifique.", prompt: "Oi", sessionId: crypto.randomUUID() },
     { actor: buildAdminActor(), preadmitted: admission(preadmitted), admitFallback: async (model) => admission(model) });
-  const reply = () => streamFirstLeadReply(z.object({ leadReplyText: z.string() }), crypto.randomUUID(),
-    { actor: buildAdminActor(), personaContext: buildPersonaContext("routing"), revealedFactIds: [], admitReply: async (model) => admission(model) }, { system: "Responda.", prompt: "Oi" }, (result) => result);
+  const reply = (overrides: { inSale?: boolean; reservedModel?: string } = {}) => streamFirstLeadReply(z.object({ leadReplyText: z.string() }), crypto.randomUUID(),
+    { actor: buildAdminActor(), personaContext: buildPersonaContext("routing"), revealedFactIds: [], admitReply: async (model) => admission(model), ...overrides }, { system: "Responda.", prompt: "Oi" }, (result) => result);
   return { order, call, classify, reply, primary: getPrimaryAiModelName };
 }
 const admission = (model: string) => ({ turnId: "turn", attemptId: crypto.randomUUID(), model });
@@ -82,6 +81,9 @@ describe("automatic model routing", () => {
     await expect(call(SUPER)).rejects.toThrow();
     expect(order()).toEqual([GROQ_QWEN, GROQ_SMALL, GROQ_LARGE, QWEN, SUPER]);
     expect(primary()).toBe(GROQ_QWEN);
+    await expect(call(GROQ_QWEN)).rejects.toThrow();
+    // The next one is weak: it reads the messages, but a sale has written lines better than its own.
+    expect([primary(), primary("sale")]).toEqual([GROQ_SMALL, GROQ_LARGE]);
     vi.setSystemTime(Date.now() + AI_MODEL_PAUSE_MS);
     expect(order()[0]).toBe(SUPER);
   });
@@ -168,17 +170,12 @@ describe("automatic model routing", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it("does the same in the levels that answer in a single call", async () => {
-    vi.stubEnv("AI_LIVE_MODE", "true");
-    const { call } = await load();
+  it("does the same when the call reserved for the turn is the reply of the lead", async () => {
+    const { call, reply } = await load();
     stubFetch(async () => refusal(429));
     await expect(call(SUPER)).rejects.toThrow();
-    const fetch = stubFetch(async () => refusal(400));
-    const { simulateLeadResponse } = await import("@/lib/ai/simulator");
-    const actor = buildAdminActor();
-    const journey = buildJourney({ currentLevel: 3, phase: "simulation" });
-    await simulateLeadResponse({ tenant: actor.tenant, user: actor.user, tenantConfig: demoTenantConfig, journey, sessionId: crypto.randomUUID(), levelId: 3, phase: "simulation", message: "Qual impacto isso causa?" },
-      { actor, preadmitted: admission(SUPER), admitFallback: async (model) => admission(model) });
-    expect(fetch.mock.calls.map(([, init]) => modelOf(init))[0]).toBe(SUPER);
+    const fetch = stubFetch(async () => streamedEvents([chunk(JSON.stringify(spoken), "stop"), { usage: { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 } }]));
+    await expect(reply({ inSale: true, reservedModel: SUPER })).resolves.toMatchObject({ ...spoken, model: SUPER });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

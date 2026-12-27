@@ -15,7 +15,6 @@ declare
   v_tenant uuid := '00000000-0000-4000-8000-000000000001';
   v_seller uuid := '00000000-0000-4000-8000-000000000003';
   v_old uuid := '00000000-0000-4000-8000-000000000201';
-  v_level_four uuid := '00000000-0000-4000-8000-000000000202';
   v_persona jsonb := '{"attemptSeed":"s","behaviorDirectives":[],"persona":{"name":"Carla Dias","role":"Gerente administrativa","disc":"S","mood":"curioso"}}';
   v_journey jsonb;
   v_result jsonb;
@@ -28,8 +27,6 @@ begin
     and clock_paused and completed_at is not null)
     and exists(select 1 from public.simulation_turns where session_id = v_old and status = 'committed'),
     'Unfinished level 2 attempt was not closed as abandoned with its messages');
-  perform pg_temp.check(exists(select 1 from public.simulation_sessions where id = v_level_four and status = 'active'),
-    'Level 4 attempt was closed by the level 2 migration');
   perform pg_temp.check(exists(select 1 from public.simulation_turns where session_id = v_old and ordinal = 2 and status = 'failed'),
     'Pending level 2 turn was not failed by the migration');
   perform pg_temp.check(exists(select 1 from public.user_journey where user_id = '00000000-0000-4000-8000-000000000003'

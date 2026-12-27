@@ -8,7 +8,7 @@ const binaries = ["/usr/lib/postgresql/17/bin", "/usr/lib/postgresql/18/bin", "/
 const available = !!binaries && process.getuid?.() !== 0;
 const migrationsFolder = path.resolve("supabase/migrations");
 const migrations = readdirSync(migrationsFolder).filter((file) => file.endsWith(".sql")).sort();
-const lastMigrationBeforeTimeLimit = "20261023053003";
+const timeLimitMigration = "20261025120000_remove_patience_and_time_limit.sql";
 const authBootstrap = `
 create schema auth;
 create table auth.users(id uuid primary key, email text, raw_user_meta_data jsonb default '{}', raw_app_meta_data jsonb default '{}',
@@ -16,13 +16,13 @@ create table auth.users(id uuid primary key, email text, raw_user_meta_data json
 create table auth.sessions(id uuid primary key default gen_random_uuid(), user_id uuid references auth.users(id));
 create table auth.refresh_tokens(user_id text);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;`;
-// A level-4 final challenge already running for 10 minutes when the time limit is introduced.
+// A level-5 final challenge already running for 10 minutes when the time limit is introduced.
 const inProgressChallenge = `
 insert into auth.users(id, email) values ('00000000-0000-4000-8000-000000000301', 'progress@example.test');
 insert into public.user_journey(tenant_id, user_id, current_level, phase)
-  select tenant_id, id, 4, 'boss' from public.users where id = '00000000-0000-4000-8000-000000000301';
+  select tenant_id, id, 5, 'boss' from public.users where id = '00000000-0000-4000-8000-000000000301';
 insert into public.simulation_sessions(id, tenant_id, user_id, level_id, phase, status, schema_version, active_elapsed_ms, clock_started_at, clock_paused)
-  select '00000000-0000-4000-8000-000000000302', tenant_id, id, 4, 'boss', 'active', 2, 600000, now(), false
+  select '00000000-0000-4000-8000-000000000302', tenant_id, id, 5, 'boss', 'active', 2, 600000, now(), false
   from public.users where id = '00000000-0000-4000-8000-000000000301';
 insert into public.simulation_turns(session_id, tenant_id, user_id, request_id, ordinal, payload_hash, status, message, response, evaluation, result, committed_at)
   select '00000000-0000-4000-8000-000000000302', tenant_id, id, gen_random_uuid(), 1, 'fixture', 'committed', 'Pergunta', 'Resposta',
@@ -78,9 +78,9 @@ describe.skipIf(!available)("simulation database without lead patience", () => {
     expect(output).toContain("simulation-without-patience-verified");
   }, 60000);
   it("keeps final challenges already in progress active when the time limit is introduced", () => {
-    const before = migrations.filter((file) => file.slice(0, lastMigrationBeforeTimeLimit.length) <= lastMigrationBeforeTimeLimit);
-    const after = migrations.filter((file) => !before.includes(file));
-    const output = runScript("in_progress", "in-progress.sql", [authBootstrap, ...before.map(include), inProgressChallenge, ...after.map(include), inProgressChecks]);
+    // Later migrations close the unfinished attempts of their level, so only the one that brings the limit runs over the challenge.
+    const before = migrations.filter((file) => file < timeLimitMigration);
+    const output = runScript("in_progress", "in-progress.sql", [authBootstrap, ...before.map(include), inProgressChallenge, include(timeLimitMigration), inProgressChecks]);
     expect(output).toContain("in-progress-challenge-preserved");
   }, 60000);
 });

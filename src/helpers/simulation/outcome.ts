@@ -27,19 +27,26 @@ export function getUnlockProgress(journey: UserJourney, levelId: GameLevelId) {
   return { wins, required, remaining: required - wins };
 }
 
-// While a Level 1 challenge is active, the browser must not learn the lead type from the evaluation.
+// Levels where the seller decides whether the lead fits.
+const PROFILE_LEVELS: ReadonlySet<GameLevelId> = new Set<GameLevelId>([1, 4]);
+
+// Level 5 gives no help in any phase.
+const isUnaided = ({ levelId, phase }: AttemptView) => levelId === 5 || (phase === "boss" && PROFILE_LEVELS.has(levelId));
+
+// While an attempt with no help is active, the browser must not learn the lead type from the evaluation.
 // While a Level 2 attempt is active, the judge's comment stays out of the browser unless it was already said in the conversation.
 export function playerVisibleTurn(result: TurnResult): TurnResult {
   const { attempt, evaluation } = result;
   if (attempt.levelId === 2 && attempt.status === "active" && !attempt.messages.some((message) => message.role === "assistant" && message.content === evaluation.leadReplyText)) {
     return { ...result, evaluation: { ...evaluation, leadReplyText: "" } };
   }
-  if (attempt.levelId !== 1 || attempt.phase !== "boss" || attempt.status !== "active") return result;
+  if (attempt.status !== "active" || !isUnaided(attempt)) return result;
   const visible: SimulationEvaluation = { ...evaluation, feedback: "", evidenceIds: [],
     failureCodes: evaluation.failureCodes?.filter((code) => code === "violated:confrontation") };
   delete visible.intents;
   delete visible.disclosedFactIds;
   delete visible.disclosures;
+  delete visible.levelTwo;
   return { ...result, evaluation: visible };
 }
 

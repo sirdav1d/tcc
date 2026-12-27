@@ -6,14 +6,11 @@ import {
 import { buildAttempt } from "./support/attempt";
 import { levelZeroEvidence } from "./support/level-zero";
 import { buildSimulationEvaluation } from "./support/simulation";
-import { diagnosisCase, classifiedIntents } from "./support/diagnosis";
 import {
   attemptViewSchema,
   completeLevelZeroPayloadSchema,
   crmStateSchema,
-  diagnosisCaseSchema,
   gameLevelIdSchema,
-  levelTwoIntentsSchema,
   setPhasePayloadSchema,
   simulationEvaluationSchema,
   simulationMessagePayloadSchema,
@@ -50,7 +47,7 @@ describe("simulation validation", () => {
     ).toBe(false);
   });
 
-  it.each([["qualify", true], ["disqualify", true], ["advance", false]] as const)("accepts the turn kind %s: %s", (kind, accepted) => {
+  it.each([["qualify", true], ["disqualify", true], ["offer", true], ["schedule", true], ["advance", false]] as const)("accepts the turn kind %s: %s", (kind, accepted) => {
     expect(simulationMessagePayloadSchema.safeParse({ sessionId, requestId: sessionId, expectedStateVersion: 0, message: "Texto", kind }).success).toBe(accepted);
   });
 
@@ -117,20 +114,11 @@ describe("simulation validation", () => {
     expect(simulationEvaluationSchema.safeParse(evaluation).success).toBe(true);
   });
 
-  it("accepts a valid diagnosis case and rejects impact values outside the range", () => {
-    expect(diagnosisCaseSchema.safeParse(diagnosisCase).success).toBe(true);
-    for (const value of [1, 10_000, 2.5]) {
-      expect(
-        diagnosisCaseSchema.safeParse({ ...diagnosisCase, impact: { ...diagnosisCase.impact, value } }).success
-      ).toBe(false);
-    }
-  });
-
-  it("accepts Level 2 intents with a non-negative summary value and rejects negative values", () => {
-    expect(levelTwoIntentsSchema.safeParse(classifiedIntents()).success).toBe(true);
-    expect(
-      levelTwoIntentsSchema.safeParse(classifiedIntents({ summary: { present: false, cause: "absent", consequence: "absent", value: -1, period: "not-said" } })).success
-    ).toBe(false);
+  it("requires the assessment metadata of the current rules and rejects an unknown rule version", () => {
+    const evaluation = buildSimulationEvaluation({ ruleVersion: "pedagogy-v2", failureCodes: [], evidenceIds: [] });
+    expect(simulationEvaluationSchema.safeParse(evaluation).success).toBe(true);
+    expect(simulationEvaluationSchema.safeParse({ ...evaluation, evidenceIds: undefined }).success).toBe(false);
+    expect(simulationEvaluationSchema.safeParse({ ...evaluation, ruleVersion: "LLM-certified" }).success).toBe(false);
   });
 
   it("accepts the prompt-injection termination reason and rejects any other", () => {

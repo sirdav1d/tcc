@@ -12,7 +12,7 @@ import { selectSimulationAction } from "./support/simulation-ui";
 import type { ReactNode } from "react";
 import type { GameLevelId } from "@/types/domain";
 
-const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false, productPainPoints: [], commonObjections: [], averageTicket: 0, decisionCriteria: [] };
+const companyContext: CompanyContextSummary = { market: "SaaS B2B", icpCriteria: { segments: ["B2B"], size: null, redFlags: [] }, canConfigure: false, productPainPoints: [], commonObjections: [] };
 
 const { phase } = vi.hoisted(() => ({ phase: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/simulador", useRouter: () => ({ refresh: vi.fn() }) }));
@@ -51,31 +51,31 @@ it.each([
 });
 
 it("preserves active conversation and CRM drafts when returning through the breadcrumb", async () => {
-  renderSimulator(4, true);
-  fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: A Oportunidade" }));
+  renderSimulator(5, true);
+  fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: O Fechamento" }));
   const message = screen.getByLabelText("Mensagem ao lead");
   fireEvent.change(message, { target: { value: "Pergunta em elaboração" } });
-  fireEvent.change(screen.getByLabelText("Dor"), { target: { value: "Informação confirmada" } });
+  fireEvent.change(screen.getByLabelText("Problema"), { target: { value: "Informação confirmada" } });
   const breadcrumb = within(screen.getByRole("navigation", { name: "breadcrumb" }));
   fireEvent.click(breadcrumb.getByRole("link", { name: "Simulador" }));
-  fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: A Oportunidade" }));
+  fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: O Fechamento" }));
   expect(screen.getByLabelText("Mensagem ao lead")).toBe(message);
   expect(message).toHaveProperty("value", "Pergunta em elaboração");
-  expect(screen.getByLabelText("Dor")).toHaveProperty("value", "Informação confirmada");
+  expect(screen.getByLabelText("Problema")).toHaveProperty("value", "Informação confirmada");
   expect(phase).not.toHaveBeenCalled();
 });
 
 it("keeps the active level in the breadcrumb while foundations overlay the conversation", async () => {
-  renderSimulator(4, true);
-  fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: A Oportunidade" }));
+  renderSimulator(5, true);
+  fireEvent.click(screen.getByRole("button", { name: "Abrir módulo: O Fechamento" }));
   const breadcrumbElement = screen.getByRole("navigation", { name: "breadcrumb" });
   await selectSimulationAction("Revisar fundamentos");
   await screen.findByRole("dialog", { name: "Fundamentos" });
-  expect(breadcrumbElement.textContent).toContain("Nível 4");
+  expect(breadcrumbElement.textContent).toContain("Nível 5");
   fireEvent.keyDown(screen.getByRole("dialog", { name: "Fundamentos" }), { key: "Escape" });
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Fundamentos" })).toBeNull());
   const breadcrumb = within(screen.getByRole("navigation", { name: "breadcrumb" }));
-  await waitFor(() => expect(breadcrumb.getByRole("link", { current: "page" }).textContent).toBe("Nível 4"));
+  await waitFor(() => expect(breadcrumb.getByRole("link", { current: "page" }).textContent).toBe("Nível 5"));
   expect(screen.getByLabelText("Mensagem ao lead")).toBeTruthy();
 });
 

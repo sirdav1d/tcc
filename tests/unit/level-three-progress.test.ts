@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildNegotiationPanel, buildOfferMessage, negotiationLossRule, negotiationNotices, offerPending, visibleNegotiation } from "@/helpers/game/level-three-progress";
-import { buildAttempt } from "./support/attempt";
+import { buildAttempt, buildSaleAttempt } from "./support/attempt";
 import { buildAttemptNegotiation, finishedNegotiation } from "./support/attempt-negotiation";
 
 const active = buildAttemptNegotiation();
@@ -48,8 +48,15 @@ describe("level three notices", () => {
     expect(negotiationNotices(attempt)).toEqual([]);
   });
 
+  it("no Nível 4, só o momento da proposta tem os avisos da negociação", () => {
+    const negotiation = buildAttemptNegotiation({ notice: "Aviso." });
+    expect(negotiationNotices(buildSaleAttempt("offer", null, { negotiation }))).toEqual(["Aviso."]);
+    expect(negotiationNotices(buildSaleAttempt("offer", null, { negotiation, status: "game_over" }))).toEqual([]);
+    expect(negotiationNotices(buildSaleAttempt("problem"))).toBeNull();
+  });
+
   it("não mostra aviso de outro nível", () => {
-    expect(negotiationNotices(buildAttempt({ levelId: 2, negotiation: buildAttemptNegotiation({ notice: "Aviso." }) }))).toEqual([]);
+    expect(negotiationNotices(buildAttempt({ levelId: 2, negotiation: buildAttemptNegotiation({ notice: "Aviso." }) }))).toBeNull();
   });
 });
 
@@ -83,6 +90,12 @@ describe("level three loss rule", () => {
     expect(rule).not.toBe(negotiationLossRule(lost("boss", [{ kind: "confrontation", quote: "Isso não faz sentido." }])));
   });
 
+  it("não culpa a negociação quando o lead já estava convencido", () => {
+    const attempt = lost("simulation", []);
+    const stages = (["acknowledge", "reason", "answer"] as const).map((id) => ({ id, done: true }));
+    expect(negotiationLossRule({ ...attempt, negotiation: { ...attempt.negotiation!, stages } })).toBeNull();
+  });
+
   it("não repete a regra quando o tempo acabou ou a partida nem terminou", () => {
     expect(negotiationLossRule(lost("boss", [], "time_expired"))).toBeNull();
     expect(negotiationLossRule(buildAttempt({ levelId: 3, status: "active", negotiation: active }))).toBeNull();
@@ -114,6 +127,14 @@ describe("level three offer message", () => {
     expect(count({ delivery: "em até 15 dias úteis" })).toBe(bare + 1);
     expect(count({ payment: "em até 3 vezes no cartão", delivery: "em até 15 dias úteis" })).toBe(bare + 2);
     expect(buildOfferMessage({ leadName: "Bianca", seller, offer })).not.toMatch(/undefined|null/);
+  });
+
+  it("no meio da conversa, chama o lead pelo nome e não se apresenta de novo", () => {
+    const offer = { product: "notebook para edição", price: 1500 };
+    const message = buildOfferMessage({ leadName: "Bianca Souza", seller, offer, midConversation: true });
+    for (const part of ["Bianca", "proposta de notebook para edição", "1.500,00"]) expect(message).toContain(part);
+    expect(message).not.toMatch(/David|Cernify|Souza/);
+    expect(buildOfferMessage({ offer, midConversation: true })).not.toMatch(/undefined|null|^,/);
   });
 
   it("não repete a palavra quando o produto do caso já é uma proposta", () => {

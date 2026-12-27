@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { recordCrmFieldAction } from "@/actions/crm";
-import { conflictingCrmFields, getCrmPatch, mergeCrmDraft } from "@/helpers/game/crm-events";
+import { conflictingCrmFields, getCrmPatch, isCrmClosed, mergeCrmDraft } from "@/helpers/game/crm-events";
 import type { CrmState } from "@/types/domain";
 import type { AttemptView, CrmPatchRequest } from "@/types/simulation";
 import type { CrmSaveResult } from "@/types/simulation-ui";
@@ -55,7 +55,7 @@ export function useCrmSync(initial: AttemptView, save: Save = recordCrmFieldActi
     state.draft = mergeCrmDraft(state.baseline, state.draft, incoming.crm);
     state.confirmed = incoming; state.request = null;
     if (state.conflicts.length) throw new Error("Este campo mudou em outra aba. Escolha qual valor manter.");
-    if (incoming.status !== "active") throw new Error("A tentativa foi encerrada. Seu rascunho foi preservado.");
+    if (isCrmClosed(incoming)) throw new Error("O CRM foi fechado antes desta edição. Seu rascunho foi preservado.");
   }
   async function drain() {
     const state = queue.current;
@@ -66,7 +66,7 @@ export function useCrmSync(initial: AttemptView, save: Save = recordCrmFieldActi
         if (state.conflicts.length) throw new Error("Resolva os campos em conflito antes de salvar.");
         state.request = nextRequest(state);
         if (!state.request) break;
-        if (state.confirmed.status !== "active") throw new Error("Tentativa encerrada. Preserve o rascunho ao continuar.");
+        if (isCrmClosed(state.confirmed)) throw new Error("O CRM foi fechado antes desta edição. Seu rascunho foi preservado.");
         publish();
         const result = await save(state.request);
         if (result.ok) accept(state, result.attempt); else reject(state, result);

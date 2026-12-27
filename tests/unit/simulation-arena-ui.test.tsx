@@ -21,7 +21,7 @@ const lead = { name: "Carolina Ribeiro", role: "Diretora financeira", disc: null
 
 function chatModel() {
   return { bossLocked: false, feedback: "Investigue a prioridade", failureCodes: [], input: "Qual é o impacto?", isBusy: false, isStreaming: false,
-    level: LEVELS[4], phase: "simulation" as const, remainingMs: null as number | null, lead: null as typeof lead | null | { name: string; role: string | null; disc: null }, awaitingLead: false,
+    level: LEVELS[5], phase: "simulation" as const, remainingMs: null as number | null, lead: null as typeof lead | null | { name: string; role: string | null; disc: null }, awaitingLead: false,
     messages: [{ id: "lead", role: "assistant" as const, content: "Precisamos de continuidade" }, { id: "sdr", role: "user" as const, content: "Quem aprova?" }],
     decisionNotice: null as LevelOneDecision | null, streamState: { status: "idle" as const }, introduction: null, onIntroduce: vi.fn(), onInputChange: vi.fn(), onSubmit: vi.fn(), onSynchronize: vi.fn(), onRestart: vi.fn(), onReview: vi.fn() };
 }
@@ -46,6 +46,11 @@ describe("simulator conversation surfaces", () => {
     expect(transcript.textContent).not.toContain(model.feedback);
     fireEvent.keyDown(screen.getByLabelText("Mensagem ao lead"), { key: "Enter", ctrlKey: true });
     expect(model.onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not ask for an answer to a lead who has not written yet", () => {
+    const placeholder = (model: ReturnType<typeof chatModel>) => { const { unmount } = render(<SimulationChat model={model} />); const text = screen.getByLabelText("Mensagem ao lead").getAttribute("placeholder"); unmount(); return text; };
+    expect(placeholder({ ...chatModel(), messages: [], awaitingLead: true })).not.toBe(placeholder(chatModel()));
   });
 
   it("shows a countdown timer only during the boss phase", () => {
@@ -115,16 +120,16 @@ describe("simulator conversation surfaces", () => {
   });
 
   it("links a conflicting CRM field to its resolution without disabling other fields during a reply", () => {
-    const model = { crm: buildCrmState(), level: LEVELS[4], levelId: 4 as const, phase: "simulation" as const,
-      pending: true, saving: false, error: "Outra versão", conflicts: ["authority" as const], disabled: false, restartDisabled: true,
+    const model = { crm: buildCrmState(), level: LEVELS[5], levelId: 5 as const, phase: "simulation" as const,
+      pending: true, saving: false, error: "Outra versão", conflicts: ["authority" as const], locked: null, restartDisabled: true,
       onResolveConflict: vi.fn(), onRetry: vi.fn(), onFieldBlur: vi.fn(), onFieldChange: vi.fn(), onRestart: vi.fn() };
     render(<SimulationCrm model={model} />);
-    const authority = screen.getByLabelText("Autoridade");
+    const authority = screen.getByLabelText("Quem decide");
     expect(authority.getAttribute("aria-invalid")).toBe("true");
     expect(authority.getAttribute("aria-describedby")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Manter meu valor de Autoridade" }));
+    fireEvent.click(screen.getByRole("button", { name: "Manter meu valor de Quem decide" }));
     expect(model.onResolveConflict).toHaveBeenCalledWith("authority", "local");
-    const pain = screen.getByLabelText("Dor");
+    const pain = screen.getByLabelText("Problema");
     expect(pain).toHaveProperty("disabled", false);
     fireEvent.change(pain, { target: { value: "Impacto confirmado" } });
     fireEvent.blur(pain);
@@ -154,9 +159,9 @@ describe("level one criteria map", () => {
     expect(new Set(screen.getAllByRole("listitem").map((item) => item.textContent)).size).toBe(states.length);
   });
 
-  it("preserves the warmup list for other levels and keeps the boss alert below the map", () => {
-    const { rerender } = render(<ConversationSupport level={LEVELS[4]} phase="simulation" support="guided" checklist={[]} vagueFactId={null} onReview={vi.fn()} />);
-    expect(screen.getByText(LEVELS[4].warmup[0])).toBeTruthy();
+  it("shows the warmup list while there is no criterion to show and keeps the boss alert below the map", () => {
+    const { rerender } = render(<ConversationSupport level={LEVELS[1]} phase="simulation" support="guided" checklist={[]} vagueFactId={null} onReview={vi.fn()} />);
+    expect(screen.getByText(LEVELS[1].warmup[0])).toBeTruthy();
     expect(screen.queryByText("Critérios do ICP")).toBeNull();
     rerender(<ConversationSupport level={LEVELS[1]} phase="boss" support="independent" checklist={checklist} vagueFactId={null} onReview={vi.fn()} />);
     const map = screen.getByRole("list", { name: "Critérios do ICP" });
@@ -275,8 +280,6 @@ describe("level 1 inbound conversation", () => {
   it("replaces N1 training feedback with one compact violation alert and keeps stream errors", () => {
     const model = { ...levelOne(), feedback: "detalhe contextual do servidor", failureCodes: ["violated:fit-decision"] };
     const { rerender } = render(<SimulationChat model={model} />);
-    expect(screen.queryByText("Feedback do treino")).toBeNull();
-    expect(screen.queryByRole("region", { name: "Feedback do treino" })).toBeNull();
     expect(screen.queryByText(model.feedback)).toBeNull();
     rerender(<SimulationChat model={{ ...model, decisionNotice: "disqualify" }} />);
     expect(screen.getAllByRole("alert")).toHaveLength(1);
@@ -294,7 +297,7 @@ describe("level 1 inbound conversation", () => {
   });
 
   it("keeps the decisions on screen, disabled while busy, next to a stream error", () => {
-    const model = { ...levelOne(), conversationClosed: true, decision: { prompt: "A empresa pode atender?", onDecide: vi.fn() } };
+    const model = { ...levelOne(), conversationClosed: true, decision: { prompt: "A empresa pode atender?", explained: false, onDecide: vi.fn() } };
     const { rerender } = render(<SimulationChat model={{ ...model, isBusy: true }} />);
     expect(screen.getByRole("button", { name: "Qualificar lead" })).toHaveProperty("disabled", true);
     rerender(<SimulationChat model={{ ...model, streamState: { status: "interrupted" as const, message: "Falha" } }} />);

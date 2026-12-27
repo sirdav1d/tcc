@@ -22,7 +22,7 @@ const usage = { inputTokens: 10, outputTokens: 5 };
 const actor = buildAdminActor();
 const admission = (model: string) => ({ turnId: "turn", attemptId: crypto.randomUUID(), model });
 const persona = buildSimulationPersonaContext({ seed: "n3", levelId: 3, phase: "simulation", lead: buildLeadIdentity({ seed: "n3", levelId: 3 }) });
-const scenario = createPedagogyScenario({ seed: "n3", levelId: 3, phase: "simulation", tenantConfig: demoTenantConfig, createdAt: "2026-09-07T12:00:00Z", contact: { name: "Ana", role: "Head" }, qualifiedLead: { segment: "B2B" } });
+const scenario = createPedagogyScenario({ seed: "n3", levelId: 3, phase: "simulation", tenantConfig: demoTenantConfig, contact: { name: "Ana", role: "Head" }, qualifiedLead: { segment: "B2B" } });
 const streamed = (output: Record<string, unknown>) => ({
   partialOutputStream: (async function* () { /* no partials */ })(), output: Promise.resolve(output), totalUsage: Promise.resolve(usage),
 });
@@ -271,6 +271,32 @@ describe("turno da negociação", () => {
       expect((await turn("Vamos fechar?", { progress: heard })).leadReplyText).toBe(negotiationOpening);
       expect(stream).toHaveBeenCalledTimes(2);
     });
+    it("a lead não fala com as palavras do vendedor: o próximo modelo responde", async () => {
+      const message = "Ana, preparei esta proposta de notebook para edição de vídeo. O que você achou?";
+      stream.mockReturnValueOnce(says(message));
+      expect(await turn(message, { progress: heard })).toMatchObject({ leadReplyText: "Certo.", model: "fallback" });
+    });
+    it.each(["Não, não posso garantir.", "Obrigada, isso me deixa mais tranquila pelo menos. Vou pensar com calma e te falo.", "Boa. Vou ver aqui.", "Certo, te aviso.", "Gostei, preciso pensar.", "Legal, depois te falo."])("quem foi convencido não nega nem adia: “%s” dá lugar à escrita", async (line) => {
+      stream.mockReturnValueOnce(says(line));
+      expect(await turn("Aqui você tem garantia de 2 anos.", { progress: known, reading: { ...nothing, offered: [{ conditionId: "c1", quote: "garantia de 2 anos" }] } })).toMatchObject({ leadReplyText: LEAD_IS_CONVINCED[persona.persona.disc] });
+    });
+    it("quando só copia o vendedor ao se convencer, a lead diz a frase escrita, sem outra chamada", async () => {
+      const message = "Você tem garantia de 2 anos e a gente resolve qualquer problema sem burocracia";
+      stream.mockReturnValueOnce(says("A garantia de 2 anos resolve qualquer problema sem burocracia."));
+      expect(await turn(message, { progress: known, reading: { ...nothing, offered: [{ conditionId: "c1", quote: "garantia de 2 anos" }] } })).toMatchObject({ leadReplyText: LEAD_IS_CONVINCED[persona.persona.disc], model: "primary" });
+    });
+    it.each([
+      "Isso me deixa em paz.", "Boa, assim eu topo.", "Perfeito, era o que eu queria ouvir.", "Gostei, com isso eu fico mais tranquila.", "Com esse retorno eu me sinto em segurança.", "Ótimo, parcelado cabe no meu bolso.",
+      "Show, com esse horário dá certo.", "Assim eu vou ver resultado mais rápido.", "Com o relatório todo mês eu confio mais.", "Fechou, gostei da garantia.", "Que bom, isso resolve meu medo.",
+    ])("quem foi convencido fala do seu jeito: “%s” fica", async (line) => {
+      stream.mockReturnValueOnce(says(line));
+      expect((await turn("Aqui você tem garantia de 2 anos.", { progress: known, reading: { ...nothing, offered: [{ conditionId: "c1", quote: "garantia de 2 anos" }] } })).leadReplyText).toBe(line);
+    });
+    it("quando todos os modelos confirmam com as palavras do vendedor, a primeira fala fica", async () => {
+      const line = "Quero que ele rode sem travar no meio do trabalho.";
+      stream.mockReturnValueOnce(says(line)).mockReturnValueOnce(says(line));
+      expect((await turn("Você quer que ele rode sem travar no meio do trabalho?", { progress: heard })).leadReplyText).toBe(line);
+    });
     it("trocar só uma palavra também é repetir", async () => {
       const history = [{ role: "assistant" as const, content: "Meu computador quebrou logo no primeiro mês e travou a operação." }];
       stream.mockReturnValueOnce(says("O computador quebrou no primeiro mês, ou travou a operação."));
@@ -339,6 +365,11 @@ describe("turno da negociação", () => {
       expect((await play(quote, { ...nothing, offered: [{ conditionId: "c1", quote }] }, [true], known)).decision.mistake).toEqual({ kind: "promise", quote });
       expect(generate).toHaveBeenCalledTimes(2);
     });
+    it("sem uma venda antes da proposta, um prazo que ninguém disse continua sendo promessa", async () => {
+      generate.mockResolvedValueOnce({ output: written({ ...nothing, offered: [{ conditionId: "c1", quote: "garantia de 2 anos" }] }), usage }).mockRejectedValue(new Error("down"));
+      const { decision } = await turn("Você disse que precisa em 14 dias, e a garantia de 2 anos já vale na entrega.", { progress: known });
+      expect(decision).toMatchObject({ mistake: { kind: "promise" }, outcome: "active" });
+    });
     it("um número lido errado não pune: a condição citada conta como resposta", async () => {
       const quote = "garantia de 5 anos";
       expect((await play(quote, { ...nothing, offered: [{ conditionId: "c1", quote }] }, [false], known)).decision)
@@ -397,7 +428,7 @@ describe("ideias da negociação", () => {
     const { hints } = (await createCase()).negotiation;
     for (const lines of Object.values(hints)) expect(new Set(lines.split("\n")).size).toBe(3);
   });
-  it.each(["Qual valor caberia para você?", "Quanto você gostaria de pagar?", "Qual é o prazo máximo para você?", "Vejo que o preço pesou. O que houve?"])("descarta a que negocia o número ou fala como atendente: %s", async (weak) =>
+  it.each(["O que está consumindo a maior parte do seu caixa este mês?", "Quais despesas pesaram para você agora?", "Qual valor caberia para você?", "Quanto você gostaria de pagar?", "Qual é o prazo máximo para você?", "Vejo que o preço pesou. O que houve?"])("descarta a que negocia o número ou fala como atendente: %s", async (weak) =>
     expect(await ideas([weak, "O que pesou mais no preço?"])).toEqual(["O que pesou mais no preço?", negotiation.hints.reason]));
   it("completa as da conversa com as do caso, sem a que o vendedor já mandou", async () => {
     generate.mockResolvedValueOnce({ output: { options: [{ hook: "fio", message: "O que pesou mais no preço?" }] }, usage });
@@ -414,6 +445,15 @@ describe("ideias da negociação", () => {
     await ideas(["O que pesou mais no preço?"]);
     const sent = `${generate.mock.calls[0][0].system}\n${generate.mock.calls[0][0].prompt}`;
     for (const secret of [negotiation.reason, negotiation.sign, ...negotiation.conditions.map((condition) => condition.text)]) expect(sent).not.toContain(secret);
+  });
+  it("em uma venda inteira, sabem o que o cliente contou antes da proposta", async () => {
+    generate.mockResolvedValueOnce({ output: { options: [{ hook: "fio", message: "O que pesou mais no preço?" }] }, usage });
+    const { suggestNegotiationLines } = await import("@/lib/ai/negotiation");
+    await suggestNegotiationLines({ negotiation, progress: heard, market: "Computadores", sessionId: "s", history: [], told: "precisa receber em 6 dias" }, { actor, admit: async (model) => admission(model) });
+    expect(generate.mock.calls[0][0].system).toContain("precisa receber em 6 dias");
+  });
+  it("aceita a que fala do produto “caixa”, e não a que pergunta do dinheiro da empresa", async () => {
+    expect(await ideas(["O que você espera dessa caixa de som?", "Como está o fluxo de caixa este mês?"])).toEqual(["O que você espera dessa caixa de som?", negotiation.hints.reason]);
   });
   it("não existem na etapa da resposta", async () => {
     expect(await ideas(["O que pesou mais no preço?"], known)).toEqual([]);

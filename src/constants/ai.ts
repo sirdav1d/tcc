@@ -21,6 +21,10 @@ export const AI_MODEL_PAUSE_MS = 60_000;
 export const AI_MODEL_RESPONSE_TIMEOUT_MS = 20_000;
 // The main model has all the others behind it, so a hung one is given up earlier.
 export const AI_MAIN_MODEL_TIMEOUT_MS = 12_000;
+// A sale has written lines and reads the words of a message without an AI, so nobody waits longer than this for one to read or to answer.
+export const SALE_REPLY_DEADLINE_MS = 12_000;
+// A refused report can end the attempt, so its judge gets more time than a line of the conversation.
+export const REPORT_JUDGE_DEADLINE_MS = 25_000;
 // The question ideas hold the seller's next message, so they give up early.
 export const AI_IDEAS_TIMEOUT_MS = 5_000;
 // At zero the same ideas came back turn after turn; at 0.7 some of them left the subject.

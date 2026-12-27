@@ -29,12 +29,13 @@ export function observedCriteria(
 
 export function criterionEvidence(
   turnId: string,
-  observed: LevelThreeCriterion[],
+  observed: string[],
+  levelId: 3 | 4 | 5 = 3,
 ): AssessmentEvidence[] {
   return observed.map(
     (criterion): AssessmentEvidence => ({
-      id: `${turnId}:n3.${criterion}:observed`,
-      criterionId: `n3.${criterion}`,
+      id: `${turnId}:n${levelId}.${criterion}:observed`,
+      criterionId: `n${levelId}.${criterion}`,
       sourceTurnId: turnId,
       kind: "observed",
       ruleVersion: PEDAGOGY_RULE_VERSION,

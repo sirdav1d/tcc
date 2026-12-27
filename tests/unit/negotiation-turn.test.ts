@@ -257,6 +257,47 @@ describe("avisos que ajudam na simulação", () => {
     expect(decideTurn({ negotiation: own, progress: settled, reading: nothing, message: "Qual é o seu endereço?", phase: "simulation" }).outcome).toBe("active");
     expect(decideTurn({ negotiation: own, progress: known, reading: nothing, message: "Pode ficar tranquilo, eu garanto.", phase: "simulation" }).outcome).toBe("active");
   });
+  describe("um simples “garanto” depois de a resposta já ter sido oferecida", () => {
+    const quotes = { c1: "garantia de 2 anos", c2: "10 vezes sem juros", c3: "entrega em 3 dias úteis" };
+    // What the progress is after the seller offered these conditions in one message.
+    const after = (ids: Array<keyof typeof quotes>, progress = known, own = negotiation) => {
+      const message = ids.map((id) => quotes[id]).join(", ");
+      const decision = decideTurn({ negotiation: own, progress, reading: { ...nothing, offered: ids.map((conditionId) => ({ conditionId, quote: quotes[conditionId] })) }, message, phase: "simulation" });
+      return settleTurn({ negotiation: own, progress, decision, toldQuote: null, leadName: "Bianca", phase: "simulation" });
+    };
+    const confirm = (message: string, progress: NegotiationProgress, own = negotiation) => decideTurn({ negotiation: own, progress, reading: nothing, message, phase: "simulation" }).outcome;
+    const offeredEarly = { ...after(["c1"], heard), told: known.told };
+
+    it.each(["Não consigo garantir isso.", "Essa garantia eu não consigo dar.", "Infelizmente não posso garantir.", "Não garanto, não.", "Garantir eu não garanto."])("não vence quando nega: %s", (message) =>
+      expect(confirm(message, offeredEarly)).toBe("active"));
+    it.each([
+      "Pode ficar tranquilo, eu garanto.", "Garanto, sim.", "Sim, a garantia vale mesmo.", "Com certeza, pode confiar.", "Claro que sim!", "Pode contar comigo, garanto.", "Sim, sem problema.", "Combinado, eu garanto isso para você.",
+      "Garantido, pode ficar em paz.", "Pode confiar, não tem erro, eu garanto.", "Sim, e se precisar eu mesmo resolvo.",
+    ])("vence: %s", (message) => expect(confirm(message, offeredEarly)).toBe("won"));
+    // The real match was won with the delivery, and the answer was the warranty.
+    it.each(["Se o medo de ficar na mão é a entrega, eu posso garantir o computador rápido.", "Posso garantir tudo em até 3 dias.", "Sim, e parcelo sem juros."])("não vence quando apresenta outra condição: %s", (message) =>
+      expect(confirm(message, offeredEarly)).toBe("active"));
+    it("não vence com a mensagem da partida real, que ofereceu a entrega a quem tinha medo de ficar no prejuízo", () => {
+      const own: NegotiationCase = { ...negotiation, answerId: "w", offer: { product: "computador", price: 1200, payment: "à vista ou em até 3 vezes no cartão", delivery: "em até 7 dias úteis" },
+        conditions: [{ id: "d", text: "entrega em até 48 horas" }, { id: "p", text: "parcelamento em até 10x sem juros" }, { id: "w", text: "garantia de 90 dias" }] };
+      const message = "Entendo, Renata. O que mais te preocupa? Se o medo de ficar na mão é a entrega, eu posso garantir o PC em até 48 h. Assim você tem o equipamento na hora que precisa, sem mais surpresas. O que acha?";
+      expect(confirm(message, { ...known, offeredIds: ["d", "p", "w"] }, own)).toBe("active");
+      expect(confirm("Garanto, sim, pode ficar tranquila.", { ...known, offeredIds: ["w"] }, own)).toBe("won");
+    });
+    it("não vence quando a resposta só apareceu em uma lista, até ela ser oferecida sozinha", () => {
+      const listed = after(["c1", "c2", "c3"]);
+      expect(confirm("Garanto, sim.", listed)).toBe("active");
+      expect(confirm("Garanto, sim.", after(["c1", "c2", "c3"], listed))).toBe("active");
+      expect(confirm("Garanto, sim.", { ...after(["c1", "c2"], { ...listed, told: {} }), told: known.told })).toBe("won");
+      expect(confirm("Garanto, sim.", { ...after(["c1", "c2", "c3"], offeredEarly) })).toBe("won");
+    });
+    it("o verbo “garantir” não é a condição de garantia, quando a resposta é outra", () => {
+      const own = { ...negotiation, answerId: "c3" };
+      const early = { ...after(["c3"], heard, own), told: known.told };
+      expect(confirm("Sim, eu garanto que chega.", early, own)).toBe("won");
+      expect(confirm("Sim, você tem garantia.", early, own)).toBe("active");
+    });
+  });
   it("quem insiste sem perguntar recebe aviso na segunda mensagem seguida, e não na primeira", () => {
     const first = settle("É o melhor da loja, bora fechar?", {}, start);
     expect(first.notice).toBeNull();

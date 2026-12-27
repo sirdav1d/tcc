@@ -16,6 +16,7 @@ import { TypingAnimation } from "@/components/ui/typing-animation";
 import { AUTH_ROUTES } from "@/constants/auth";
 import { FADE_BLUR_TRANSITION, FADE_BLUR_VARIANTS } from "@/constants/motion";
 import { useAuthSubmission } from "@/hooks/use-auth-submission";
+import { useWholeLoader } from "@/hooks/use-loader-cycle";
 import { useReducedMotion } from "@/hooks/use-reduced-motion";
 import type { AuthActionState, AuthMode } from "@/types/auth";
 
@@ -41,7 +42,9 @@ function AuthExperience({ mode, nextPath, onModeChange, initialError }: { mode: 
   const signup = useActionState<AuthActionState, FormData>(signUpAction, {});
   const recovery = useActionState<AuthActionState, FormData>(requestPasswordResetAction, {});
   const [state, action] = { signin, signup, recovery }[mode];
-  const pending = signin[2] || signup[2] || recovery[2];
+  // The sign-in redirect only lands after the session, the profile and the destination render, so the loader covers that wait.
+  const signingIn = useWholeLoader(signin[2]);
+  const pending = signingIn || signup[2] || recovery[2];
   const [email, setEmail] = useState("");
   const { formRef, onSubmit } = useAuthSubmission(state, pending);
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -63,8 +66,6 @@ function AuthExperience({ mode, nextPath, onModeChange, initialError }: { mode: 
       </>}
     </>} />;
   }
-  // The sign-in redirect only lands after the session, the profile and the destination render, so the loader covers that wait.
-  const signingIn = signin[2];
   return <>
     <div className="auth-experience auth-mode-experience" inert={signingIn}>
       <h1 className="auth-title auth-mode-title" aria-label={titles[mode]}>

@@ -15,7 +15,7 @@ vi.mock("@/actions/crm", () => ({ recordCrmFieldAction: vi.fn() }));
 let workspace: ReturnType<typeof useWorkspaceAuthority>;
 let active: ReturnType<typeof useSimulationController>;
 let transition: ReturnType<typeof useJourneyTransition>;
-const initialJourney = buildJourney({ currentLevel: 4, phase: "simulation", version: 1, bossFightsUnlocked: { ...buildJourney().bossFightsUnlocked, 4: true } });
+const initialJourney = buildJourney({ currentLevel: 5, phase: "simulation", version: 1, bossFightsUnlocked: { ...buildJourney().bossFightsUnlocked, 5: true } });
 const attemptA = buildAttempt();
 const attemptB = buildAttempt({ id: "33333333-3333-4333-8333-333333333333" });
 beforeEach(() => vi.clearAllMocks());
@@ -25,7 +25,7 @@ function Arena({ ref, owner }: { ref: Ref<WorkspaceAuthorityHandle>; owner: Retu
   const phaseTransition = useJourneyTransition(controller.session.journey, owner.changeJourney);
   useEffect(() => { active = controller; transition = phaseTransition; });
   useImperativeHandle(ref, () => ({
-    read: () => ({ journey: controller.session.journey, attempt: controller.session.attempt, draft: controller.crm.getDraft(), message: controller.session.input }),
+    read: () => ({ journey: controller.session.journey, attempt: controller.session.attempt, draft: controller.crm.getDraft() }),
     hydrate: controller.receiveAuthority,
     prepareDeparture: controller.prepareDeparture,
     isBusy: () => controller.pending,

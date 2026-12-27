@@ -22,7 +22,7 @@ const actor = buildAdminActor();
 const admission = (model: string) => ({ turnId: "turn-1", attemptId: crypto.randomUUID(), model });
 const persona = buildSimulationPersonaContext({ seed: "n3-turn", levelId: 3, phase: "simulation", lead: buildLeadIdentity({ seed: "n3-turn", levelId: 3 }) });
 const scenario = {
-  ...createPedagogyScenario({ seed: "n3-turn", levelId: 3, phase: "simulation", tenantConfig: demoTenantConfig, createdAt: "2026-09-07T12:00:00Z", contact: { name: "Ana Lima", role: "Head" }, qualifiedLead: { segment: "B2B" } }),
+  ...createPedagogyScenario({ seed: "n3-turn", levelId: 3, phase: "simulation", tenantConfig: demoTenantConfig, contact: { name: "Ana Lima", role: "Head" }, qualifiedLead: { segment: "B2B" } }),
   negotiation,
 };
 const history = [{ role: "assistant" as const, content: negotiationOpening }];

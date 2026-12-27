@@ -1,8 +1,9 @@
 import "server-only";
-import { generateLeadReply, judgeDiagnosis, suggestQuestions } from "@/lib/ai/diagnosis";
+import { generateLeadReply, judgeDiagnosis } from "@/lib/ai/diagnosis";
 import { hasLiveAiCredentials } from "@/lib/ai/model";
 import { reviewDiagnosis } from "@/helpers/game/diagnosis-review";
 import { advanceConversation, isPresentation, leadTexts, recordSubmission } from "@/helpers/game/diagnosis-turn";
+import { stageIdeas } from "@/helpers/game/lead-case";
 import { levelTwoEvaluation, type LevelTwoOutcome } from "@/helpers/game/diagnosis-evaluation";
 import { LEVEL_COMPLETION_FEEDBACK } from "@/constants/pedagogy";
 import type { CurrentActor } from "@/types/auth";
@@ -31,7 +32,7 @@ export async function simulateLevelTwoTurn(input: LevelTwoTurnInput, options: Le
 }
 
 // The reserved attempt pays for the first model that answers; every other model is admitted as a fallback.
-function replyAdmitter(options: LevelTwoTurnOptions) {
+export function replyAdmitter(options: LevelTwoTurnOptions) {
   let spent = false;
   return async (model: string) => {
     const reserved = !spent && options.preadmitted?.model === model ? options.preadmitted : null;
@@ -42,30 +43,23 @@ function replyAdmitter(options: LevelTwoTurnOptions) {
 
 async function replyTurn(input: LevelTwoTurnInput, leadCase: LeadCase, options: LevelTwoTurnOptions): Promise<LevelTwoTurnResult> {
   const reply = await generateLeadReply({ leadCase, scenario: input.scenario, history: input.history, message: input.message, sessionId: input.sessionId, told: input.progress.toldClues.map((clue) => clue.clueId) }, {
-    actor: options.actor, personaContext: input.personaContext, revealedFactIds: [], admitReply: replyAdmitter(options),
+    actor: options.actor, personaContext: input.personaContext, revealedFactIds: [], admitReply: replyAdmitter(options), reservedModel: options.preadmitted?.model,
     abortSignal: options.abortSignal, onPartial: options.onPartial,
   });
   const step = advanceConversation({ progress: input.progress, leadCase, told: reply.toldClues, presentation: isPresentation(input.history) });
   const evaluation = levelTwoEvaluation(input, {
     leadReplyText: reply.leadReplyText, feedback: "", failureCodes: [], evidenceIds: [], outcome: noOutcome(),
-    ideas: await nextIdeas(input, leadCase, { text: reply.leadReplyText, progress: step.progress }, options),
+    ideas: nextIdeas(input, leadCase, step.progress),
     closingText: step.closing ? leadCase.closing[step.closing] : undefined, modelUsed: reply.model, usage: reply.usage,
   });
   return { evaluation, diagnosis: step.progress, completedStages: step.completed };
 }
 
-// The challenge never suggests a question. Ideas are an extra: when they fail, the panel falls back to the ones written with the case.
-async function nextIdeas(input: LevelTwoTurnInput, leadCase: LeadCase, reply: { text: string; progress: DiagnosisProgress }, options: LevelTwoTurnOptions): Promise<string[] | undefined> {
-  if (input.phase !== "simulation" || reply.progress.moment !== "conversation") return undefined;
-  const history: SimulationHistoryMessage[] = [...input.history, { role: "user", content: input.message }, { role: "assistant", content: reply.text }];
-  const told = new Set(reply.progress.toldClues.map((clue) => clue.clueId));
-  const pending = leadCase.clues.filter((clue) => clue.decisive && !told.has(clue.id));
-  try {
-    return await suggestQuestions({ market: input.scenario.context.market, need: leadCase.need, pending, history, sessionId: input.sessionId }, { actor: options.actor, admit: options.admitIdeas });
-  } catch (error) {
-    console.error("Level two ideas failed.", { errorName: error instanceof Error ? error.name : typeof error });
-    return undefined;
-  }
+// The challenge and level five never suggest a question.
+function nextIdeas({ phase, scenario, history, message }: LevelTwoTurnInput, { clues, need }: LeadCase, progress: DiagnosisProgress): string[] | undefined {
+  if (phase !== "simulation" || progress.moment !== "conversation" || scenario.levelId === 5) return undefined;
+  const asked = [...history.filter(({ role }) => role === "user").map(({ content }) => content), message];
+  return stageIdeas({ clues, need, told: new Set(progress.toldClues.map(({ clueId }) => clueId)), asked });
 }
 
 async function judgeTurn(input: LevelTwoTurnInput, leadCase: LeadCase, options: LevelTwoTurnOptions): Promise<LevelTwoTurnResult> {

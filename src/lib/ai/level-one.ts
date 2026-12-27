@@ -15,12 +15,17 @@ import {
 import {
   classifyMessage,
   firstModelThatSucceeds,
+  RepeatedReply,
   streamFirstLeadReply,
   streamLeadText,
   type ClassifyOptions,
   type ReplyOptions,
 } from "@/lib/ai/lead-conversation";
 import { levelOneIntentsSchema } from "@/lib/validation/simulation";
+import { claimsNoHurry, isNoAnswer, linesOfLead, repeatsLead } from "@/helpers/game/lead-line";
+import { deniesPurchase } from "@/helpers/game/opportunity-record";
+import { missesNumber } from "@/helpers/game/opportunity-reserve";
+import { askedStages, asksAboutProblem } from "@/helpers/game/seller-question";
 import type { AiAttemptUsage } from "@/types/ai-usage";
 import type { CurrentActor } from "@/types/auth";
 import type { SimulationInput } from "@/types/domain";
@@ -74,8 +79,14 @@ export async function classifyLevelOneIntents(
   });
   return classifyMessage(
     { schema: levelOneIntentsSchema, system, prompt, sessionId: input.sessionId },
-    options,
+    { ...options, inSale: Boolean(input.scenario?.sale) },
   );
+}
+
+// The AI often gives the answer and forgets to list it. The quote is looked for in the reply, as one that is not there.
+function withForgotten(disclosures: LevelOneDisclosure[], requestedFactIds: string[]): LevelOneDisclosure[] {
+  const listed = new Set(disclosures.map(({ factId }) => factId));
+  return [...disclosures, ...requestedFactIds.filter((factId) => !listed.has(factId)).map((factId) => ({ factId, state: "unclear" as const, quote: factId }))];
 }
 
 export async function generateLevelOneReply(
@@ -107,11 +118,17 @@ export async function generateLevelOneReply(
     history: input.confirmedHistory ?? [],
     message: input.message,
     requestedFactIds,
+    complaint: scenario.sale && asksAboutProblem(input.message) ? scenario.leadCase?.complaint : undefined,
+    routine: scenario.sale && askedStages(input.message).has("today") ? scenario.leadCase?.routine : undefined,
   });
-  return streamFirstLeadReply(replySchema, input.sessionId, options, { system, prompt }, (result) => {
+  const history = input.confirmedHistory ?? [];
+  const heard = [input.message, ...history.map(({ content }) => content)];
+  const inSale = Boolean(scenario.sale);
+  return streamFirstLeadReply(replySchema, input.sessionId, { ...options, inSale }, { system, prompt }, (result) => {
+    if (deniesPurchase(result.leadReplyText, scenario, heard)) throw new Error("Lead reply denies the case");
     const listed = withCurrentReplyQuote(
       scenarioWithIcp.icp,
-      result.disclosures,
+      inSale ? withForgotten(result.disclosures, requestedFactIds) : result.disclosures,
       result.leadReplyText,
       requestedFactIds,
     );
@@ -122,7 +139,7 @@ export async function generateLevelOneReply(
             intents: input.intents,
             disclosures: listed,
             leadReplyText: result.leadReplyText,
-          })
+          }).filter((factId) => !inSale || !missesNumber(result.leadReplyText, factId, scenarioWithIcp.icp))
         : [],
     );
     const inferred = purchaseUseAnswers(
@@ -147,6 +164,9 @@ export async function generateLevelOneReply(
       ]),
     );
     const disclosed = new Set(disclosedFactIds);
+    // A reply that owes an answer gives way to the written one, so in a sale only the others are refused.
+    const isFinal = !inSale || requestedFactIds.some((factId) => !disclosed.has(factId));
+    if (!isFinal && (claimsNoHurry(result.leadReplyText, scenario) || isNoAnswer(result.leadReplyText, { message: input.message, history }))) throw new Error("Lead reply strays from the case");
     const feedbackOnlyFactIds = [
       ...new Set(
         disclosures
@@ -163,13 +183,16 @@ export async function generateLevelOneReply(
           .map((disclosure) => disclosure.factId),
       ),
     ];
-    return {
+    const reply = {
       ...result,
       disclosures,
       disclosedFactIds,
       feedbackOnlyFactIds,
       ttfbMs: result.usage.ttfbMs,
     };
+    const asksAgain = requestedFactIds.length > 0 || asksAboutProblem(input.message);
+    if (!isFinal && !asksAgain && repeatsLead(result.leadReplyText, linesOfLead(history))) throw new RepeatedReply(reply);
+    return reply;
   });
 }
 

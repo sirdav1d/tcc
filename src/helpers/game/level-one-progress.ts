@@ -43,8 +43,8 @@ export function lowerInitial(text: string) {
 export function levelOneSupport(attempt: Pick<AttemptView, "levelId" | "phase" | "status" | "bossTimeLimitMs">, remainingMs: number | null): LevelOneSupport {
   if (attempt.status !== "active") return "ended";
   if (attempt.phase !== "boss") return "guided";
-  // The Level 2 and Level 3 challenges never suggest anything, whatever time is left.
-  if (attempt.levelId === 2 || attempt.levelId === 3) return "independent";
+  // Only the Level 1 challenge gives help, once its time is running out.
+  if (attempt.levelId !== 1) return "independent";
   if (remainingMs === null || !bossHelpStarted(remainingMs, attempt.bossTimeLimitMs)) return "independent";
   return "assisted";
 }
@@ -58,8 +58,11 @@ export function buildLevelOneProgress(checklist: AttemptChecklistItem[], vagueFa
   return { currentStep: { factId: current.id, label: current.label, instruction, example: exampleFor(current) } };
 }
 
+// How the ready introduction ends. In a sale the lead answers it with a written line.
+export const INTRODUCTION_QUESTION = "posso fazer algumas perguntas rápidas?";
+
 export function buildLevelOneIntroduction({ leadName, seller, levelId }: { leadName?: string; seller?: LevelOneSeller; levelId?: GameLevelId }): string {
-  const question = levelId === 2 ? LEVEL_TWO_INTRODUCTION_QUESTION : "Para te indicar a melhor opção, posso fazer algumas perguntas rápidas?";
+  const question = levelId === 2 ? LEVEL_TWO_INTRODUCTION_QUESTION : `Para te indicar a melhor opção, ${INTRODUCTION_QUESTION}`;
   return `${sellerGreeting(leadName, seller)} ${question}`;
 }
 

@@ -55,6 +55,14 @@ describe("mensagem de desqualificação", () => {
   });
 });
 
+describe("mensagem de qualificação", () => {
+  it("só passa o lead ao especialista onde a conversa termina na decisão", () => {
+    const qualify = (levelId?: GameLevelId) => decisionMessage("qualify", { checklist: [], icpCriteria: null, levelId });
+    expect(qualify(1)).toBe(qualify());
+    expect(qualify(4)).not.toBe(qualify());
+  });
+});
+
 describe("feedback da decisão", () => {
   const observed = (factIds: string[]): AssessmentEvidence => ({ id: "prior", criterionId: "n1.x", sourceTurnId: "prior", kind: "observed", ruleVersion: "pedagogy-v2", factIds });
   const verdict = (decision: LevelOneDecision, failing: IcpCriterionRef | null, known: string[]) =>

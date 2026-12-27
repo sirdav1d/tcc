@@ -11,7 +11,6 @@ import type {
   IcpScenarioFacts,
   PedagogyScenario,
 } from "@/types/pedagogy";
-import { PEDAGOGY_FACT_REVEAL_RULES } from "@/constants/pedagogy";
 import { PEDAGOGY_RULE_VERSION } from "@/constants/pedagogy";
 import { LEAD_COMPANY_NAMES } from "@/constants/personas";
 import {
@@ -38,7 +37,7 @@ function isResaleFlag(flag: string) {
   return redFlagKind(flag) === "resale";
 }
 
-function buildIcpFacts(
+export function buildIcpFacts(
   criteria: IcpCriteria,
   seed: string,
   mismatch: boolean,
@@ -175,27 +174,6 @@ export function needsLevelOneIntroduction(
   );
 }
 
-function scenarioVariant(
-  input: { seed: string; levelId: GameLevelId },
-  boss: boolean,
-) {
-  const variant =
-    Array.from(input.seed).reduce((sum, char) => sum + char.charCodeAt(0), 0) %
-    2;
-  return {
-    segment: boss && variant === 0 ? ("B2C" as const) : ("B2B" as const),
-    teamSize: boss && variant === 1 ? 4 : 18,
-    ...bossStakes(boss, input.levelId === 5 || variant === 0),
-  };
-}
-
-function bossStakes(boss: boolean, approved: boolean) {
-  return {
-    risk: boss ? ("legal" as const) : ("none" as const),
-    budget: approved ? ("approved" as const) : ("pending" as const),
-  };
-}
-
 export function createPedagogyScenario(input: {
   seed: string;
   levelId: GameLevelId;
@@ -205,15 +183,10 @@ export function createPedagogyScenario(input: {
     TenantConfig,
     "market" | "productPainPoints" | "icpCriteria"
   >;
-  createdAt: string;
   contact: { name: string; role: string };
   // Level two lead: the segment is drawn by the caller; the case itself is written by the AI and stored on the scenario.
   qualifiedLead?: { segment: IcpSegment };
 }): PedagogyScenario {
-  const boss = input.phase === "boss";
-  const meeting = new Date(input.createdAt);
-  meeting.setUTCDate(meeting.getUTCDate() + 2);
-  meeting.setUTCHours(14, 0, 0, 0);
   const levelOne = buildLevelOneScenarioParts(input, input.mismatch ?? false);
   const qualified = input.qualifiedLead;
   return {
@@ -232,7 +205,6 @@ export function createPedagogyScenario(input: {
       contact: { name: input.contact.name, role: input.contact.role },
     },
     publicFactIds: ["company", "contact", "market", "opening-context"],
-    revealRules: PEDAGOGY_FACT_REVEAL_RULES,
     context: {
       market: input.tenantConfig.market,
       offering: input.tenantConfig.productPainPoints.join("; "),
@@ -247,27 +219,7 @@ export function createPedagogyScenario(input: {
             }
           : {}),
     },
-    ...scenarioVariant(input, boss),
-    ...(qualified ? { segment: qualified.segment } : {}),
-    meetingAt: meeting.toISOString(),
-    meetingWindowEnd: new Date(meeting.getTime() + 3_600_000).toISOString(),
+    segment: qualified?.segment ?? levelOne.icp?.segment ?? "B2B",
     ...(levelOne.icp ? { icp: levelOne.icp } : {}),
   };
-}
-
-export function scenarioOpening(scenario: PedagogyScenario): string {
-  const openings: Record<GameLevelId, string> = {
-    0: "Vamos revisar os fundamentos.",
-    1: "Tenho interesse em conhecer a solução.",
-    2: "Nosso onboarding leva 90 dias e isso está me preocupando.",
-    3: "Quero entender melhor a proposta.",
-    4: "Cuido da escolha da solução. Estamos avaliando reduzir a rampagem da equipe.",
-    5: "Já discutimos reduzir a rampagem de 90 para 60 dias. Vamos confirmar as condições para preparar o próximo passo.",
-  };
-  return `Sou ${scenario.identity.contact.name}, ${scenario.identity.contact.role}, da ${scenario.identity.company.name}. ${openings[scenario.levelId]} Contexto fictício de treino: ${scenario.context.market}.`;
-}
-export function riskReply(scenario: PedagogyScenario) {
-  return scenario.risk === "legal"
-    ? "Há revisão jurídica pendente; precisamos documentar o critério de sucesso."
-    : "Não há impedimentos conhecidos neste exercício.";
 }

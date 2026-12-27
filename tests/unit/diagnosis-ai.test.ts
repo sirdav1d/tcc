@@ -1,13 +1,13 @@
 import "./support/ai-quota-mocks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AI_IDEAS_TIMEOUT_MS } from "@/constants/ai";
 import { demoTenantConfig } from "@/constants/demo";
+import { LEAD_BEFORE_OFFER } from "@/constants/pedagogy";
 import { buildLeadIdentity, buildSimulationPersonaContext } from "@/helpers/game/personas";
 import { createPedagogyScenario } from "@/helpers/game/scenarios";
 import { buildLeadCasePrompt } from "@/helpers/ai/diagnosis-prompts";
 import { UNTRUSTED_INPUT_RULE } from "@/helpers/ai/level-one-prompts";
 import { buildAdminActor } from "./support/actors";
-import { caseOpening, leadCase } from "./support/lead-case";
+import { caseOpening, levelTwoCase as leadCase } from "./support/lead-case";
 import type { SimulationHistoryMessage } from "@/types/domain";
 
 const { generate, stream, models } = vi.hoisted(() => ({ generate: vi.fn(), stream: vi.fn(), models: vi.fn() }));
@@ -18,7 +18,7 @@ const usage = { inputTokens: 10, outputTokens: 5 };
 const actor = buildAdminActor();
 const admission = (model: string) => ({ turnId: "turn", attemptId: crypto.randomUUID(), model });
 const persona = buildSimulationPersonaContext({ seed: "n2", levelId: 2, phase: "simulation", lead: buildLeadIdentity({ seed: "n2", levelId: 2 }) });
-const scenario = createPedagogyScenario({ seed: "n2", levelId: 2, phase: "simulation", tenantConfig: demoTenantConfig, createdAt: "2026-09-07T12:00:00Z", contact: { name: "Ana", role: "Head" } });
+const scenario = createPedagogyScenario({ seed: "n2", levelId: 2, phase: "simulation", tenantConfig: demoTenantConfig, contact: { name: "Ana", role: "Head" } });
 
 const streamed = (output: Record<string, unknown>) => ({
   partialOutputStream: (async function* () { /* no partials */ })(), output: Promise.resolve(output), totalUsage: Promise.resolve(usage),
@@ -30,7 +30,7 @@ const written = (name: string, index: number) => {
   return { fact, topic, question };
 };
 const stage = (name: string) => ({ key: written(name, 0), extra: written(name, 1) });
-const caseOutput = (clues = { today: stage("today"), obstacle: stage("obstacle"), goal: stage("goal") }) => ({
+const caseOutput = (clues = { today: stage("today"), obstacle: stage("obstacle"), impact: stage("impact") }) => ({
   complaint: leadCase.complaint, request: leadCase.request, routine: leadCase.routine, clues, need: leadCase.need, reason: leadCase.reason,
   closing: leadCase.closing, leadReplyText: caseOpening, requestWouldHelp: false,
 });
@@ -43,10 +43,6 @@ const reply = async (message: string, history: SimulationHistoryMessage[] = [], 
   const { generateLeadReply } = await import("@/lib/ai/diagnosis");
   return generateLeadReply({ leadCase, scenario, history, message, sessionId: "s", told },
     { actor, personaContext: persona, revealedFactIds: [], admitReply: async (model) => admission(model) });
-};
-const ideas = async (history: SimulationHistoryMessage[] = [{ role: "user", content: "Quando comprou?" }, { role: "assistant", content: "Comprei em 2019." }]) => {
-  const { suggestQuestions } = await import("@/lib/ai/diagnosis");
-  return suggestQuestions({ market: demoTenantConfig.market, need: leadCase.need, pending: [leadCase.clues[2]], history, sessionId: "s" }, { actor, admit: async (model) => admission(model) });
 };
 const diagnosisText = "Ela precisa de um computador com placa de vídeo.";
 const judgement = (conclusionQuote: string) => ({ conclusion: "matches" as const, conclusionQuote, supports: [], invented: [], comment: "Ok." });
@@ -72,12 +68,29 @@ afterEach(() => { vi.unstubAllEnvs(); vi.restoreAllMocks(); generate.mockReset()
 
 describe("caso do lead", () => {
   it("tenta o próximo modelo quando o caso não pode ser jogado", async () => {
-    const unplayable = caseOutput({ today: stage("today"), obstacle: stage("obstacle"), goal: { ...stage("goal"), key: { ...stage("goal").key, question: `Já pensou em ${leadCase.need}?` } } });
+    const unplayable = { ...caseOutput(), leadReplyText: "Oi! Meu notebook engasga nos jogos e quero colocar mais memória." };
     stream.mockReturnValueOnce(streamed(unplayable)).mockReturnValueOnce(streamed(caseOutput()));
     const result = await createCase();
     expect(result).toMatchObject({ model: "fallback", openingText: caseOpening, leadCase: { requestFits: false } });
     expect(result.leadCase.clues.map((item) => item.id)).toEqual(leadCase.clues.map((item) => item.id));
-    expect(result.leadCase.clues.filter((item) => item.decisive).map((item) => item.id)).toEqual(["today-1", "obstacle-1", "goal-1"]);
+    expect(result.leadCase.clues.filter((item) => item.decisive).map((item) => item.id)).toEqual(["today-1", "obstacle-1", "impact-1"]);
+  });
+  it("troca a pergunta ruim sem gastar outro modelo", async () => {
+    const leaky = `Já pensou em ${leadCase.need}?`;
+    stream.mockReturnValueOnce(streamed(caseOutput({ today: stage("today"), impact: stage("impact"), obstacle: { ...stage("obstacle"), key: { ...stage("obstacle").key, question: leaky } } })));
+    const result = await createCase();
+    expect(result.model).toBe("primary");
+    expect(result.leadCase.clues.map(({ question }) => question)).not.toContain(leaky);
+  });
+  it("tira os colchetes que a IA copia do modelo da pergunta", async () => {
+    const question = "Para que você usa [o notebook] no dia a dia?";
+    stream.mockReturnValueOnce(streamed(caseOutput({ obstacle: stage("obstacle"), impact: stage("impact"), today: { ...stage("today"), key: { ...stage("today").key, question } } })));
+    expect((await createCase()).leadCase.clues[0].question).toBe("Para que você usa o notebook no dia a dia?");
+  });
+  it("tenta o próximo modelo quando um fato vem em outro alfabeto, porque o lead diz o fato como está escrito", async () => {
+    const foreign = { ...stage("impact"), key: { ...stage("impact").key, fact: "Precisei refazer tudo em 另一 tela." } };
+    stream.mockReturnValueOnce(streamed(caseOutput({ today: stage("today"), obstacle: stage("obstacle"), impact: foreign }))).mockReturnValueOnce(streamed(caseOutput()));
+    expect(await createCase()).toMatchObject({ model: "fallback" });
   });
   it("tenta o próximo modelo quando a própria IA reconhece que o pedido errado ajudaria", async () => {
     stream.mockReturnValueOnce(streamed({ ...caseOutput(), requestWouldHelp: true })).mockReturnValueOnce(streamed(caseOutput()));
@@ -106,13 +119,78 @@ describe("fala do lead", () => {
     await reply("Qual jogo você costuma jogar?");
     const sent = JSON.stringify([stream.mock.calls[0][0].system, stream.mock.calls[0][0].prompt]);
     for (const secret of [leadCase.need, leadCase.reason, "requestFits", "decisive"]) expect(sent).not.toContain(secret);
-    for (const item of leadCase.clues) expect(sent).toContain(item.fact);
+    // The detail of the problem and the impact come in after the problem itself is told.
+    for (const item of leadCase.clues) expect([item.id, sent.includes(item.fact)]).toEqual([item.id, item.stage === "today" || item.id === "obstacle-1"]);
     expect(sent).toContain("Valorant");
   });
   it("só devolve as pistas confirmadas na fala", async () => {
     stream.mockReturnValueOnce(streamed({ question: "", leadReplyText: "Comprei em 2019.",
-      toldClues: [{ clueId: "today-1", quote: "Comprei em 2019" }, { clueId: "goal-1", quote: "quero jogar" }] }));
-    expect((await reply("Quando comprou?")).toldClues).toEqual([{ clueId: "today-1", quote: "Comprei em 2019" }]);
+      toldClues: [{ clueId: "today-1", quote: "Comprei em 2019" }, { clueId: "obstacle-1", quote: "engasga" }] }));
+    expect((await reply("Quando comprou?", [], ["today-2"])).toldClues).toEqual([{ clueId: "today-1", quote: "Comprei em 2019" }]);
+  });
+});
+
+describe("fala do lead que não deixa etapa pela metade", () => {
+  const say = (leadReplyText: string, toldClues: Array<{ clueId: string; quote: string }> = []) => stream.mockReturnValueOnce(streamed({ question: "", leadReplyText, toldClues }));
+  const fact = (id: string) => leadCase.clues.find((item) => item.id === id)!.fact;
+
+  it("conta o fato da etapa que a pergunta pede, depois da resposta da IA", async () => {
+    say("Ele anda bem ruim");
+    const answer = await reply("O que está acontecendo com o seu notebook?", [], ["today-1", "today-2"]);
+    expect(answer.leadReplyText).toBe(`Ele anda bem ruim. ${fact("obstacle-1")}`);
+    expect(answer.toldClues).toEqual([{ clueId: "obstacle-1", quote: fact("obstacle-1") }]);
+  });
+  it("conta o fato principal quando só o detalhe da etapa foi contado", async () => {
+    say("Já formatei e não mudou nada.", [{ clueId: "obstacle-2", quote: "Já formatei e não mudou nada" }]);
+    expect((await reply("E aí, mexeu em alguma coisa nele?", [], ["today-1", "today-2"])).toldClues.map(({ clueId }) => clueId)).toEqual(["obstacle-2", "obstacle-1"]);
+  });
+  const problem = ["today-1", "today-2", "obstacle-1"];
+  it("só recebe a consequência depois de contar o problema", async () => {
+    say("Perdi, sim.");
+    const answer = await reply("E você já perdeu alguma coisa por causa disso?", [], problem);
+    for (const id of ["obstacle-2", "impact-1"]) expect(stream.mock.calls[0][0].system).toContain(fact(id));
+    expect(answer.leadReplyText).toBe(`Perdi, sim. ${fact("impact-1")}`);
+    expect(answer.toldClues).toEqual([{ clueId: "impact-1", quote: fact("impact-1") }]);
+  });
+  it("responde só o problema, mesmo quando a IA emenda o que se perdeu", async () => {
+    say("Engasga só nos lançamentos. Ontem perdi uma partida.", [{ clueId: "obstacle-1", quote: "Engasga só nos lançamentos" }]);
+    const answer = await reply("O que está acontecendo com o seu notebook?", [], ["today-1", "today-2"]);
+    expect(answer.leadReplyText).toBe("Engasga só nos lançamentos.");
+    expect(answer.toldClues.map(({ clueId }) => clueId)).toEqual(["obstacle-1"]);
+  });
+  it("conta o impacto que veio na mesma frase do problema, para ninguém ter de perguntar de novo", async () => {
+    const line = "Engasga só nos lançamentos e eu perco a partida.";
+    say(line, [{ clueId: "obstacle-1", quote: "Engasga só nos lançamentos" }]);
+    expect((await reply("O que está acontecendo com o seu notebook?", [], ["today-1", "today-2"])).toldClues).toContainEqual({ clueId: "impact-1", quote: line });
+  });
+  it("conta o impacto dito com outras palavras depois do problema", async () => {
+    say("É, ontem mesmo atrasei um trabalho por causa disso.");
+    const answer = await reply("Você usa ele no escritório também?", [], problem);
+    expect(answer.toldClues.map(({ clueId }) => clueId)).toEqual(["impact-1"]);
+    expect(answer.leadReplyText).toBe("É, ontem mesmo atrasei um trabalho por causa disso.");
+  });
+  it("conta o impacto a quem só comenta o problema", async () => {
+    say("Não vale a pena mesmo.");
+    expect((await reply("Poxa, ter prezuízo assim não vale a pena.", [], problem)).leadReplyText).toBe(`Não vale a pena mesmo. ${fact("impact-1")}`);
+  });
+  it("conta o problema a quem pergunta a consequência antes dele", async () => {
+    say("Atrasa, sim.");
+    const answer = await reply("E isso te atrasa?", [], ["today-1", "today-2"]);
+    expect(answer.toldClues.map(({ clueId }) => clueId)).toEqual(["obstacle-1"]);
+  });
+  it("não acrescenta nada quando a pergunta não pede uma etapa que falta", async () => {
+    say("Jogo com dois amigos.");
+    expect((await reply("Você joga com quem?")).leadReplyText).toBe("Jogo com dois amigos.");
+    say("Engasga, já te disse.");
+    expect((await reply("O que está acontecendo com ele?", [], leadCase.clues.map(({ id }) => id))).leadReplyText).toBe("Engasga, já te disse.");
+  });
+  it("não aceita a proposta enquanto falta etapa, e aceita falar dela depois", async () => {
+    const offer = "Entendi, acho que uma placa de vídeo pode te ajudar também, posso te montar uma proposta completa?";
+    say("Pode sim, David! Fico no aguardo da proposta.");
+    const early = await reply(offer, [], ["obstacle-1", "obstacle-2"]);
+    expect(early).toMatchObject({ leadReplyText: LEAD_BEFORE_OFFER[persona.persona.disc], toldClues: [] });
+    say("Pode ser, se resolver os lançamentos.");
+    expect((await reply(offer, [], leadCase.clues.map(({ id }) => id))).leadReplyText).toBe("Pode ser, se resolver os lançamentos.");
   });
 });
 
@@ -125,7 +203,7 @@ describe("fala do lead que se repete", () => {
   });
   it("não diz a mesma coisa duas vezes na mensagem", async () => {
     stream.mockReturnValueOnce(streamed({ question: "", leadReplyText: "Uso um notebook comprado em 2019 para jogar. Tenho um notebook comprado em 2019 para jogar.", toldClues: [] }));
-    expect((await reply("O que você usa?")).leadReplyText).toBe("Uso um notebook comprado em 2019 para jogar.");
+    expect((await reply("O que você usa?", [], ["today-1", "today-2"])).leadReplyText).toBe("Uso um notebook comprado em 2019 para jogar.");
   });
 });
 
@@ -137,41 +215,6 @@ describe("fala do lead com texto interno", () => {
   it.each([["não sobra fala", "toldClues: []"], ["a fala se repete sem parar", "Comprei em 2019. ".repeat(60)]])("tenta o próximo modelo quando %s", async (_, broken) => {
     stream.mockReturnValueOnce(streamed({ question: "", leadReplyText: broken, toldClues: [] })).mockReturnValueOnce(streamed({ question: "", leadReplyText: "Comprei em 2019.", toldClues: [] }));
     expect(await reply("Quando comprou?")).toMatchObject({ model: "fallback", leadReplyText: "Comprei em 2019." });
-  });
-});
-
-describe("ideias de mensagem", () => {
-  const written = (...messages: string[]) => ({ output: { options: messages.map((message) => ({ hook: "o que ficou no ar", message })) }, usage });
-  it("chegam ao jogador só com a mensagem, sem a anotação da IA", async () => {
-    generate.mockResolvedValueOnce(written("E ele engasga sempre?", "O que você já tentou?"));
-    expect(await ideas()).toEqual(["E ele engasga sempre?", "O que você já tentou?"]);
-  });
-  it("não se repetem, nem repetem o que o vendedor já perguntou, nem citam do que o lead precisa", async () => {
-    generate.mockResolvedValueOnce(written("E ele engasga sempre?", "e ele engasga sempre?", "Quando comprou?", `Já pensou em ${leadCase.need}?`));
-    expect(await ideas()).toEqual(["E ele engasga sempre?"]);
-  });
-  it("não falam de preço nem de verba, que são assunto do Nível 4", async () => {
-    generate.mockResolvedValueOnce(written("Quanto você pretende investir?", "Qual é o seu orçamento?", "Que preço cabe no bolso?", "E ele engasga sempre?"));
-    expect(await ideas()).toEqual(["E ele engasga sempre?"]);
-  });
-  it("são escritas com o mercado da empresa, a conversa e o assunto que falta, nunca o fato nem do que o lead precisa", async () => {
-    generate.mockResolvedValueOnce(written("Como foi ontem?"));
-    await ideas();
-    const sent = JSON.stringify([generate.mock.calls[0][0].system, generate.mock.calls[0][0].prompt]);
-    for (const known of [demoTenantConfig.market, "Comprei em 2019.", leadCase.clues[2].topic]) expect(sent).toContain(known);
-    for (const secret of [leadCase.need, leadCase.reason, ...leadCase.clues.map((item) => item.fact)]) expect(sent).not.toContain(secret);
-  });
-  it("vêm do próximo modelo quando o primeiro recusa", async () => {
-    generate.mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce(written("E ontem, como foi?"));
-    expect(await ideas()).toEqual(["E ontem, como foi?"]);
-  });
-  it("desistem quando o prazo acaba, mesmo com outros modelos na fila, para não prender a conversa", async () => {
-    const deadline = new AbortController();
-    const timeout = AbortSignal.timeout.bind(AbortSignal);
-    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => ms === AI_IDEAS_TIMEOUT_MS ? deadline.signal : timeout(ms));
-    generate.mockImplementation(async () => { deadline.abort(new Error("late")); throw new Error("late"); });
-    await expect(ideas()).rejects.toThrow();
-    expect(generate).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -207,9 +250,9 @@ describe("julgamento", () => {
 
 it("pede só campos obrigatórios e sem uniões nos esquemas", async () => {
   stream.mockReturnValueOnce(streamed(caseOutput())).mockReturnValueOnce(streamed({ question: "", leadReplyText: "Oi.", toldClues: [] }));
-  generate.mockResolvedValueOnce({ output: judgement("placa de vídeo"), usage }).mockResolvedValueOnce({ output: { options: [{ hook: "", message: "E aí?" }] }, usage });
-  await createCase(); await reply("Oi"); await judge(diagnosisText); await ideas();
-  const outputs = [stream.mock.calls[0][0].output, stream.mock.calls[1][0].output, generate.mock.calls[0][0].output, generate.mock.calls[1][0].output];
+  generate.mockResolvedValueOnce({ output: judgement("placa de vídeo"), usage });
+  await createCase(); await reply("Oi"); await judge(diagnosisText);
+  const outputs = [stream.mock.calls[0][0].output, stream.mock.calls[1][0].output, generate.mock.calls[0][0].output];
   for (const output of outputs) {
     const { schema } = await output.responseFormat as { schema: Node };
     expect(JSON.stringify(schema)).not.toContain("anyOf");

@@ -46,7 +46,7 @@ it("never enters the arena from an unconfirmed warmup", () => {
 
 it("starts a simulation only after an explicit action and exposes the confirmed attempt", async () => {
   const props = callbacks();
-  const journey = buildJourney({ currentLevel: 4, phase: "simulation", version: 8 });
+  const journey = buildJourney({ currentLevel: 5, phase: "simulation", version: 8 });
   const attempt = buildAttempt();
   mocks.start.mockResolvedValue({ ok: true, attempt });
   render(<SimulationPreparation journey={journey} {...props} />);

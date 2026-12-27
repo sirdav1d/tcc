@@ -365,9 +365,9 @@ function matchesDeliveryDisclosure(
   );
 }
 
-// Limits that firstNumber cannot read as "below this value".
+// Limits that firstNumber cannot read as "below this value", and numbers that are not money: "20%", "12 vezes".
 const UNREADABLE_LIMIT =
-  /\d\s*(?:mil|k\b)|\b(?:acima|mais de|maior|superior)\b/;
+  /\d\s*(?:mil|k\b|x\b|%|vezes)|\b(?:acima|mais de|maior|superior)\b/;
 
 // Left to the AI, the lead tends to repeat the limit itself ("uns R$ 800"), which proves nothing and leaves the criterion pending.
 // Drawn from the scenario id, so the lead keeps the same answer for the whole conversation.
@@ -569,6 +569,18 @@ export function icpEvidenceFactIds(
   return own.filter((fact) => newFactIds.has(fact));
 }
 
+const SAYS_BUDGET = /\b(?:verba|budget|investimento|paga|pagar|gasta|gastar)\b/;
+
+// Which number of a sale a red flag is about. Managers also write "verba", "pagar" and "receber", which level one reads as a free criterion.
+export function saleAnswerKind(flag: string): keyof NonNullable<IcpScenarioFacts["answers"]> | null {
+  const kind = redFlagKind(flag);
+  if (kind === "budget" || kind === "delivery") return kind;
+  if (kind === "resale") return null;
+  const text = normalizeText(flag);
+  if (SAYS_BUDGET.test(text)) return "budget";
+  return /\breceber\b/.test(text) ? "delivery" : null;
+}
+
 export function revealedIcpFacts(
   scenario: IcpScenario,
   revealedFactIds: string[],
@@ -592,12 +604,10 @@ export function revealedIcpFacts(
     .filter((index) => revealed.has(redFlagFact(index)))
     .map((index) => {
       const present = icp.failing === `redFlag:${index}`;
-      const answer = redFlagAnswer(
-        normalizeText(icp.criteria.redFlags[index]),
-        present,
-        scenario.id,
-        averageTicket,
-      );
+      const flag = normalizeText(icp.criteria.redFlags[index]);
+      const kind = saleAnswerKind(flag);
+      // A sale has decided its numbers: one it left out is for the lead to say, never another draw.
+      const answer = icp.answers ? kind && icp.answers[kind] : redFlagAnswer(flag, present, scenario.id, averageTicket);
       return {
         factId: redFlagFact(index),
         text: icp.criteria.redFlags[index],

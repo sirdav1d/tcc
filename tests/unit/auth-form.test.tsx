@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { BRAND_LOADER_CYCLE_MS } from "@/constants/brand";
 import { cleanup } from "@testing-library/react";
 import { toast } from "sonner";
 import { AuthForm } from "@/components/auth/auth-form";
@@ -112,7 +113,8 @@ describe("authentication submissions", () => {
     await screen.findByRole("status", { name: "Entrando" });
     expect(screen.getByLabelText("E-mail").closest("[inert]")).not.toBeNull();
     await act(async () => resolve({ error: "rejected-login" }));
-    expect(screen.queryByRole("status", { name: "Entrando" })).toBeNull();
+    // The loader finishes its trip before the form comes back.
+    await waitFor(() => expect(screen.queryByRole("status", { name: "Entrando" })).toBeNull(), { timeout: BRAND_LOADER_CYCLE_MS + 1_000 });
     expect(screen.getByLabelText("E-mail").closest("[inert]")).toBeNull();
     expect((screen.getByLabelText("E-mail") as HTMLInputElement).value).toBe("person@example.com");
   });

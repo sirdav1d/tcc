@@ -1,4 +1,5 @@
 import { SIMULATOR_PATH } from "@/constants/simulation";
+import { LoadedPage } from "@/components/brand/loaded-page";
 import { LevelZeroModalExperience } from "@/components/simulation/level-zero-modal-experience";
 import { SimulationWorkspace } from "@/components/simulation/simulation-workspace";
 import { requirePageActor } from "@/lib/auth/page-guard";
@@ -19,12 +20,12 @@ export default async function SimulatorPage() {
 
   if (journey.currentLevel === 0 && actor.user.role !== "admin") {
     return (
-      <LevelZeroModalExperience />
+      <LoadedPage><LevelZeroModalExperience /></LoadedPage>
     );
   }
 
   return (
-    <main className="private-page">
+    <LoadedPage><main className="private-page">
       <SimulationWorkspace
         canTestAllLevels={actor.user.role === "admin"}
         seller={{ name: actor.user.fullName, company: actor.tenant.name }}
@@ -36,10 +37,8 @@ export default async function SimulatorPage() {
           canConfigure: actor.user.role === "admin",
           productPainPoints: tenantConfig.productPainPoints,
           commonObjections: tenantConfig.commonObjections,
-          averageTicket: tenantConfig.averageTicket,
-          decisionCriteria: tenantConfig.decisionCriteria,
         }}
       />
-    </main>
+    </main></LoadedPage>
   );
 }

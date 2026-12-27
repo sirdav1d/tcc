@@ -166,7 +166,7 @@ describe("Level 1 ICP scenario", () => {
   const build = (seed: string, phase: "simulation" | "boss", icpCriteria: typeof criteria | { segments: ("B2B" | "B2C")[]; size: null; redFlags: string[] } | null, levelId: GameLevelId = 1) =>
     createPedagogyScenario({
       seed, levelId, phase, mismatch: phase === "boss", tenantConfig: { ...demoTenantConfig, icpCriteria },
-      createdAt: "2026-09-07T12:00:00Z", contact: { name: "Ana Souza", role: "Gerente" },
+      contact: { name: "Ana Souza", role: "Gerente" },
     });
 
   it("makes the simulation lead meet every criterion", () => {
@@ -230,7 +230,7 @@ describe("Level 2 qualified lead", () => {
 
   it("gives the Level 2 scenario the qualified segment and a company name, without the need", () => {
     const scenario = createPedagogyScenario({ seed: "qualified-1", levelId: 2, phase: "simulation", tenantConfig: { ...demoTenantConfig, productPainPoints: painPoints },
-      createdAt: "2026-12-23T12:00:00Z", contact: { name: "Ana Souza", role: "Gerente" }, qualifiedLead: { segment: "B2C" } });
+      contact: { name: "Ana Souza", role: "Gerente" }, qualifiedLead: { segment: "B2C" } });
     expect(scenario.segment).toBe("B2C");
     expect(scenario.context.need).toBeUndefined();
     expect(LEAD_COMPANY_NAMES).toContain(scenario.identity.company.name);
@@ -241,7 +241,7 @@ describe("Level 1 inbound lead", () => {
   const consumer: IcpCriteria = { segments: ["B2C"], size: null, redFlags: [] };
   const scenario = (seed: string, phase: "simulation" | "boss", icpCriteria: IcpCriteria, productPainPoints = ["Rodar jogos em alta resolução", "Editar vídeo"]) =>
     createPedagogyScenario({ seed, levelId: 1, phase, mismatch: phase === "boss", tenantConfig: { ...demoTenantConfig, productPainPoints, icpCriteria },
-      createdAt: "2026-11-01T12:00:00Z", contact: { name: "Ana Souza", role: "Cliente" } });
+      contact: { name: "Ana Souza", role: "Cliente" } });
 
   it("draws roles only from the given list", () => {
     for (const seed of seeds) {
@@ -270,7 +270,7 @@ describe("Level 1 inbound lead", () => {
     expect(scenario("need-1", "simulation", consumer).context.need).toBe(first.context.need);
     expect(scenario("need-1", "simulation", consumer, []).context.need).toBeUndefined();
     expect(createPedagogyScenario({ seed: "need-1", levelId: 2, phase: "simulation", tenantConfig: demoTenantConfig,
-      createdAt: "2026-11-01T12:00:00Z", contact: { name: "Ana", role: "Head" } }).context.need).toBeUndefined();
+      contact: { name: "Ana", role: "Head" } }).context.need).toBeUndefined();
   });
 
   it("asks for an opening only on an active Level 1 attempt without messages", () => {
@@ -279,7 +279,8 @@ describe("Level 1 inbound lead", () => {
     expect(needsLeadOpening({ levelId: 1, status: "active", messages: [message] })).toBe(false);
     expect(needsLeadOpening({ levelId: 1, status: "completed", messages: [] })).toBe(false);
     expect(needsLeadOpening({ levelId: 2, status: "active", messages: [] })).toBe(true);
-    expect(needsLeadOpening({ levelId: 4, status: "active", messages: [] })).toBe(false);
+    for (const levelId of [4, 5] as const) expect(needsLeadOpening({ levelId, status: "active", messages: [] })).toBe(true);
+    expect(needsLeadOpening({ levelId: 0, status: "active", messages: [] })).toBe(false);
   });
 
   it("gives each profile and mood one customer voice, the same on every level", () => {

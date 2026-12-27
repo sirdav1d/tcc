@@ -5,11 +5,12 @@ import { LEVEL_COMPLETION_FEEDBACK } from "@/constants/pedagogy";
 import { buildLeadIdentity, buildSimulationPersonaContext } from "@/helpers/game/personas";
 import { createPedagogyScenario } from "@/helpers/game/scenarios";
 import { EMPTY_DIAGNOSIS_PROGRESS } from "@/helpers/game/diagnosis-turn";
+import { askedStages } from "@/helpers/game/seller-question";
 import { simulateLevelTwoTurn, type LevelTwoTurnInput } from "@/lib/ai/level-two-turn";
 import { simulationEvaluationSchema } from "@/lib/validation/simulation";
 import { buildAdminActor } from "./support/actors";
 import { buildJourney } from "./support/simulation";
-import { caseOpening, leadCase } from "./support/lead-case";
+import { caseOpening, levelTwoCase as leadCase } from "./support/lead-case";
 import type { DiagnosisProgress } from "@/types/pedagogy";
 import type { SimulationHistoryMessage } from "@/types/domain";
 
@@ -21,7 +22,7 @@ const usage = { inputTokens: 10, outputTokens: 5 };
 const actor = buildAdminActor();
 const admission = (model: string) => ({ turnId: "turn-1", attemptId: crypto.randomUUID(), model });
 const persona = buildSimulationPersonaContext({ seed: "n2-lead", levelId: 2, phase: "simulation", lead: buildLeadIdentity({ seed: "n2-lead", levelId: 2 }) });
-const scenario = { ...createPedagogyScenario({ seed: "n2-lead", levelId: 2, phase: "simulation", tenantConfig: demoTenantConfig, createdAt: "2026-09-07T12:00:00Z", contact: { name: "Bianca Cardoso", role: "Head" } }), leadCase };
+const scenario = { ...createPedagogyScenario({ seed: "n2-lead", levelId: 2, phase: "simulation", tenantConfig: demoTenantConfig, contact: { name: "Bianca Cardoso", role: "Head" } }), leadCase };
 const streamed = (output: Record<string, unknown>) => ({
   partialOutputStream: (async function* () { /* no partials */ })(), output: Promise.resolve(output), totalUsage: Promise.resolve(usage),
 });
@@ -63,41 +64,35 @@ describe("level two conversation", () => {
     expect(() => simulationEvaluationSchema.parse(result.evaluation)).not.toThrow();
   });
 
-  const idea = { hook: "em quais jogos", message: "E isso acontece em qualquer jogo?" };
-  it("offers ideas after an answer of the simulation, and none in the challenge or once the diagnosis is open", async () => {
-    const said = { question: "", leadReplyText: "Quero jogar com os amigos.", toldClues: [{ clueId: "goal-1", quote: "Quero jogar" }] };
-    generate.mockResolvedValue({ output: { options: [idea] }, usage });
+  it("offers questions about the missing stage after an answer of the simulation, with no AI call, and none in the challenge or once the diagnosis is open", async () => {
+    const said = { question: "", leadReplyText: "Engasga só nos lançamentos.", toldClues: [{ clueId: "obstacle-1", quote: "Engasga só nos lançamentos" }] };
     const play = async (overrides: Partial<LevelTwoTurnInput>) => { stream.mockReturnValueOnce(streamed(said)); return (await simulateLevelTwoTurn(turnOf(overrides), options())).evaluation; };
-    expect(simulationEvaluationSchema.parse(await play({})).levelTwo?.ideas).toEqual([idea.message]);
-    expect(generate.mock.calls[0][0].prompt).toContain(said.leadReplyText);
-    const { system } = generate.mock.calls[0][0];
-    for (const id of ["today-1", "obstacle-1"]) expect(system).toContain(leadCase.clues.find((clue) => clue.id === id)?.topic);
-    expect(system).not.toContain(leadCase.clues.find((clue) => clue.id === "goal-1")?.topic);
-    expect(generate).toHaveBeenCalledTimes(1);
-    const toldClues = ["today-1", "today-2", "obstacle-1"].map((clueId) => ({ clueId, quote: "x" }));
+    const ideas = simulationEvaluationSchema.parse(await play({})).levelTwo!.ideas!;
+    expect(ideas.length).toBeGreaterThan(1);
+    expect(ideas.every((idea) => askedStages(idea).has("today"))).toBe(true);
+    const toldClues = ["today-1", "today-2", "impact-1"].map((clueId) => ({ clueId, quote: "x" }));
     expect((await play({ progress: { ...EMPTY_DIAGNOSIS_PROGRESS, toldClues } })).levelTwo).toBeUndefined();
     expect((await play({ phase: "boss" })).levelTwo).toBeUndefined();
-    expect(generate).toHaveBeenCalledTimes(1);
-  });
-
-  it("keeps the lead's reply when the ideas fail", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    stream.mockReturnValueOnce(streamed({ question: "", leadReplyText: "Uso bastante.", toldClues: [] }));
-    generate.mockRejectedValue(new Error("down"));
-    const { evaluation } = await simulateLevelTwoTurn(turnOf(), options());
-    expect(evaluation.leadReplyText).toBe("Uso bastante.");
-    expect(evaluation.levelTwo).toBeUndefined();
+    expect(generate).not.toHaveBeenCalled();
   });
 
   it("does not count the presentation and opens the diagnosis with the closing line once the stages are complete", async () => {
     const progress: DiagnosisProgress = { ...EMPTY_DIAGNOSIS_PROGRESS, questions: 4,
-      toldClues: [{ clueId: "today-1", quote: "x" }, { clueId: "today-2", quote: "x" }, { clueId: "obstacle-1", quote: "x" }] };
-    stream.mockReturnValueOnce(streamed({ question: "", leadReplyText: "Quero jogar com os amigos.", toldClues: [{ clueId: "goal-1", quote: "Quero jogar" }] }));
-    const result = await simulateLevelTwoTurn(turnOf({ progress }), options());
+      toldClues: ["today-1", "today-2", "obstacle-1"].map((clueId) => ({ clueId, quote: "x" })) };
+    stream.mockReturnValueOnce(streamed({ question: "", leadReplyText: "Perdi o campeonato com os amigos no sábado.", toldClues: [{ clueId: "impact-1", quote: "Perdi o campeonato com os amigos no sábado" }] }));
+    const result = await simulateLevelTwoTurn(turnOf({ progress, message: "Isso já te fez perder alguma coisa?" }), options());
     expect(result.diagnosis).toMatchObject({ questions: 5, moment: "ready" });
     expect(result.evaluation.closingText).toBe(leadCase.closing.ready);
     expect(simulationEvaluationSchema.parse(result.evaluation).closingText).toBe(leadCase.closing.ready);
-    expect(result.completedStages).toEqual(["today", "obstacle", "goal"]);
+    expect(result.completedStages).toEqual(["today", "obstacle", "impact"]);
+  });
+
+  it("keeps the conversation open until the lead tells the consequence, and then suggests only that", async () => {
+    const progress: DiagnosisProgress = { ...EMPTY_DIAGNOSIS_PROGRESS, questions: 1, toldClues: ["today-1", "today-2"].map((clueId) => ({ clueId, quote: "x" })) };
+    stream.mockReturnValueOnce(streamed({ question: "", leadReplyText: "Engasga só nos lançamentos.", toldClues: [{ clueId: "obstacle-1", quote: "Engasga só nos lançamentos" }] }));
+    const { diagnosis: after, evaluation } = await simulateLevelTwoTurn(turnOf({ progress }), options());
+    expect(after.moment).toBe("conversation");
+    expect(evaluation.levelTwo!.ideas!.every((idea) => askedStages(idea, { impact: true }).has("impact"))).toBe(true);
   });
 
   it("does not count the presentation as a question", async () => {

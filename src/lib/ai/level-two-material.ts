@@ -5,14 +5,14 @@ import { STRONGEST_JUDGE_MODEL } from "@/constants/ai";
 import { LEVEL_THREE_MATERIAL_AI_ACTIVITY, LEVEL_THREE_MATERIAL_MAX_OUTPUT_TOKENS, LEVEL_THREE_MATERIAL_PROVIDER_TIMEOUT_MS } from "@/constants/level-three-material";
 import { LEVEL_TWO_MATERIAL_AI_ACTIVITY, LEVEL_TWO_MATERIAL_MAX_OUTPUT_TOKENS, LEVEL_TWO_MATERIAL_PROVIDER_TIMEOUT_MS } from "@/constants/level-two-material";
 import { buildLevelThreeMaterialInstructions } from "@/helpers/ai/level-three-material-prompt";
-import { buildLevelTwoMaterialInstructions } from "@/helpers/ai/level-two-material-prompt";
+import { buildLevelTwoMaterialCheckPrompt, buildLevelTwoMaterialInstructions, copiesExample } from "@/helpers/ai/level-two-material-prompt";
 import { buildNegotiationCaseCheckPrompt } from "@/helpers/ai/negotiation-prompts";
 import { registeredConditionsHold, solvingCondition, warmupConditions } from "@/helpers/game/level-two-material";
 import { runGuardedAiAttempt } from "@/lib/ai/guarded-attempt";
 import { getAiMaxOutputTokens, getJudgeAiModels, getLiveAiModels } from "@/lib/ai/model";
 import { caseCheckSchema } from "@/lib/ai/negotiation";
 import { AiUsageError } from "@/lib/ai/usage-error";
-import { levelThreeMaterialContextSchema, levelThreeMaterialSchema, levelTwoMaterialContextSchema, levelTwoMaterialSchema } from "@/lib/validation/level-two-material";
+import { levelThreeMaterialContextSchema, levelThreeMaterialSchema, levelTwoMaterialCheckSchema, levelTwoMaterialContextSchema, levelTwoMaterialSchema } from "@/lib/validation/level-two-material";
 import type { CurrentActor } from "@/types/auth";
 import type { TenantConfig } from "@/types/domain";
 import type { AiActivity } from "@/types/ai-usage";
@@ -41,7 +41,8 @@ const LEVEL_TWO_SPEC: MaterialSpec<LevelTwoMaterialContent> = {
   schema: levelTwoMaterialSchema,
   contextSchema: levelTwoMaterialContextSchema,
   instructions: buildLevelTwoMaterialInstructions,
-  temperature: 0,
+  temperature: 0.4,
+  isFair: isOneConversation,
 };
 
 const LEVEL_THREE_SPEC: MaterialSpec<LevelThreeMaterialContent> = {
@@ -82,6 +83,14 @@ async function ask<T>(candidate: Candidate, request: Request<T>, actor?: Current
     return { value: result.output, usage: result.usage };
   });
   return request.schema.parse(attempt.value);
+}
+
+// The right answer once asked about "esses travamentos" to a lead that had only asked for a computer.
+async function isOneConversation(content: LevelTwoMaterialContent, { market }: TenantConfig, actor?: CurrentActor): Promise<boolean> {
+  if (copiesExample(content, market)) return false;
+  const request = { activity: LEVEL_TWO_SPEC.activity, timeoutMs: LEVEL_TWO_SPEC.timeoutMs, maxOutputTokens: getAiMaxOutputTokens(), temperature: 0, schema: levelTwoMaterialCheckSchema, ...buildLevelTwoMaterialCheckPrompt(content, market) };
+  const verdict = await firstAnswer(getJudgeAiModels(), (judge) => ask(judge, request, actor));
+  return verdict !== null && verdict.answers && verdict.sensible && verdict.solves && verdict.invents;
 }
 
 // The lead once complained of two things and only one answer was accepted: each condition is read again, and only the right one may help.

@@ -1,10 +1,10 @@
-import { ArrowRight, Clock3, Lightbulb, LightbulbOff, PenLine, RotateCcw, type LucideIcon } from "lucide-react";
+import { ArrowRight, Clock3, Lightbulb, LightbulbOff, PenLine, RotateCcw, TriangleAlert, type LucideIcon } from "lucide-react";
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { BOSS_TIME_LIMIT_MINUTES, LEAD_OPENED_LEVELS } from "@/constants/game";
+import { BOSS_TIME_LIMIT_MINUTES } from "@/constants/game";
 import { SIMULATOR_MODULES } from "@/constants/simulator-modules";
 import { getUnlockProgress, recoveryProgress } from "@/helpers/simulation/outcome";
 import type { LevelDefinition, UserJourney } from "@/types/domain";
@@ -68,16 +68,16 @@ function simulationReassurances(level: LevelDefinition): Reassurance[] {
   return [
     { icon: Clock3, text: "Não há limite de tempo. Pense com calma antes de responder ao lead." },
     { icon: RotateCcw, text: simulationRetry(level) },
-    { icon: Lightbulb, text: simulationHelp(level) },
+    ...(level.id === 5 ? [{ icon: PenLine, text: "Você pode enviar o relatório duas vezes. Se o primeiro for recusado, um aviso mostra o que corrigir." }] : []),
+    { icon: level.id === 5 ? LightbulbOff : Lightbulb, text: simulationHelp(level) },
   ];
 }
-
-const MESSAGE_TIP = "Depois de cada mensagem sua, uma dica orienta o próximo passo.";
 
 function simulationRetry(level: LevelDefinition) {
   if (level.id === 2) return "Você pode enviar o diagnóstico duas vezes. Se o primeiro não passar, um aviso mostra o que corrigir.";
   // A serious mistake only shows a warning; the conversation goes on.
   if (level.id === 3) return "Se você errar, a conversa continua. Um aviso aponta o erro, e você o corrige na mensagem seguinte.";
+  if (level.id >= 4) return "Se você errar uma mensagem, um aviso aponta o erro e a conversa continua. Se você errar a decisão de qualificar ou desqualificar o lead, a partida acaba.";
   return "Se você errar, a conversa continua. Corrija na mensagem seguinte.";
 }
 
@@ -85,15 +85,18 @@ function simulationRetry(level: LevelDefinition) {
 function simulationHelp(level: LevelDefinition) {
   if (level.id === 2) return "Você tem ajuda: o painel mostra o que falta descobrir e sugere perguntas.";
   if (level.id === 3) return "Você tem ajuda: o painel sugere o que dizer até o motivo real aparecer.";
-  return LEAD_OPENED_LEVELS.has(level.id) ? "Você tem ajuda: sua apresentação já vem pronta e cada pergunta tem um exemplo." : MESSAGE_TIP;
+  if (level.id === 4) return "Você tem ajuda: o painel mostra o que falta descobrir sobre o lead e sugere o que dizer.";
+  if (level.id === 5) return "Neste nível, o painel não sugere o que dizer nem mostra o que falta descobrir. A aba Dicas mostra os critérios e as condições.";
+  return "Você tem ajuda: sua apresentação já vem pronta e cada pergunta tem um exemplo.";
 }
 
 function bossReassurances(level: LevelDefinition): Reassurance[] {
   return [
-    { icon: Clock3, text: `Você tem ${BOSS_TIME_LIMIT_MINUTES} minutos, e o relógio pausa enquanto o lead responde.` },
-    ...(LEAD_OPENED_LEVELS.has(level.id) ? [] : [{ icon: Lightbulb, text: MESSAGE_TIP }]),
+    { icon: Clock3, text: `Você tem ${BOSS_TIME_LIMIT_MINUTES[level.id]} minutos, e o relógio pausa enquanto o lead responde.` },
     ...(level.id === 2 ? [{ icon: PenLine, text: "No desafio, você envia o diagnóstico uma única vez." }, { icon: LightbulbOff, text: "Neste desafio, o jogo não sugere perguntas. Se precisar rever os conceitos, abra Revisar fundamentos." }] : []),
     ...(level.id === 3 ? [{ icon: LightbulbOff, text: "Neste desafio, o painel não sugere o que dizer. Um desconto antes do motivo real ou uma discussão encerra a partida na hora." }] : []),
+    ...(level.id === 5 ? [{ icon: PenLine, text: "No desafio, você envia o relatório uma única vez." }] : []),
+    ...(level.id >= 4 ? [{ icon: LightbulbOff, text: "Neste desafio, o painel não sugere o que dizer ao lead." }, { icon: TriangleAlert, text: "A partida acaba na hora se você errar a decisão de qualificar ou desqualificar o lead. Depois da proposta, e até o lead aceitar, também acaba se você discutir com ele ou oferecer desconto antes de descobrir o motivo real da objeção." }] : []),
     { icon: RotateCcw, text: "Se você não vencer o desafio, vença duas simulações seguidas e tente de novo." },
   ];
 }

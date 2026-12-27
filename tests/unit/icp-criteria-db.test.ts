@@ -33,8 +33,15 @@ insert into public.simulation_turns(session_id, tenant_id, user_id, request_id, 
 insert into public.simulation_turns(id, session_id, user_id, tenant_id, request_id, ordinal, payload_hash, status, message, expected_journey_version, expected_state_version, crm_version, crm_snapshot, expires_at)
   values (gen_random_uuid(), '00000000-0000-4000-8000-000000000201', '00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001', gen_random_uuid(), 2, 'fixture', 'reserved', 'Ainda pendente', 1, 0, 0, '{}', now() + interval '1 hour');
 insert into public.simulation_sessions(id, tenant_id, user_id, level_id, phase, status, schema_version, clock_started_at, clock_paused)
-  values ('00000000-0000-4000-8000-000000000202', '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', 4, 'simulation', 'active', 2, now(), false);
+  values ('00000000-0000-4000-8000-000000000202', '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', 5, 'simulation', 'active', 2, now(), false);
 `;
+// Checked before the later migrations, because each one closes the unfinished attempts of its own level.
+const otherLevelUntouched = `
+do $$ begin
+  if not exists(select 1 from public.simulation_sessions where id = '00000000-0000-4000-8000-000000000202' and status = 'active') then
+    raise exception 'Level 5 attempt was closed by the level 2 migration';
+  end if;
+end $$;`;
 const fixture = `
 begin;
 create function pg_temp.check(p_condition boolean, p_message text) returns void language plpgsql as $$
@@ -293,7 +300,7 @@ describe.skipIf(!available)("ICP criteria database contract", () => {
     const migration = "20261223190000_level_two_diagnosis.sql";
     const opening = path.resolve("tests/unit/support/level-two-opening.sql");
     const before = migrations.filter((file) => file < migration).map(include);
-    const output = runScript("diagnosis.sql", [authBootstrap, ...before, levelTwoBefore, include(migration), ...migrations.filter((file) => file > migration).map(include), `\\i '${opening}'`], "diagnosis");
+    const output = runScript("diagnosis.sql", [authBootstrap, ...before, levelTwoBefore, include(migration), otherLevelUntouched, ...migrations.filter((file) => file > migration).map(include), `\\i '${opening}'`], "diagnosis");
     expect(output).toContain("level-two-opening-verified");
   }, 60000);
 });

@@ -1,4 +1,4 @@
-import { leadProfileLines, UNTRUSTED_INPUT_RULE } from "@/helpers/ai/level-one-prompts";
+import { leadProfileLines, saleMemoryLines, toldBeforeOffer, UNTRUSTED_INPUT_RULE } from "@/helpers/ai/level-one-prompts";
 import { IDEAS_PER_REPLY, NEGOTIATION_OPENING_MAX_WORDS } from "@/constants/pedagogy";
 import { DISC_DIRECTIVES } from "@/constants/personas";
 import { recentHistory } from "@/helpers/ai/prompts";
@@ -14,8 +14,8 @@ import type { SimulationPersonaContext } from "@/types/simulation";
 const JSON_ONLY = "Retorne somente o objeto JSON do schema esperado, sem campos extras.";
 
 // The player cannot close the tag that marks the message as data.
-const sellerMessage = (message: string) => ["<sdr_message>", message.replace(/<\/?\s*sdr_message\s*>/gi, " "), "</sdr_message>"].join("\n");
-const transcript = (history: SimulationHistoryMessage[]) => JSON.stringify(history.map(({ role, content }) => ({ de: role === "assistant" ? "cliente" : "vendedor", texto: content })));
+export const sellerMessage = (message: string) => ["<sdr_message>", message.replace(/<\/?\s*sdr_message\s*>/gi, " "), "</sdr_message>"].join("\n");
+export const transcript = (history: SimulationHistoryMessage[]) => JSON.stringify(history.map(({ role, content }) => ({ de: role === "assistant" ? "cliente" : "vendedor", texto: content })));
 
 // What the seller needs in each stage, and how an idea sounds.
 const REACTION = "de três a dez palavras, reconhece que aquilo pesa mesmo e cita a coisa concreta de que ele reclamou, com calma, sem gíria e sem drama";
@@ -31,7 +31,7 @@ const IDEA_RULES = [
   "Não diga qual você acha que é o motivo, não afirme nada que ele não contou e não ofereça nada: nem desconto, nem parcelamento, nem garantia, nem prazo. Sem emoji e sem travessão.",
 ].join(" ");
 
-const offerText = (offer: NegotiationOffer) => [offer.product, ...offerLines(offer)].join(". ");
+export const offerText = (offer: NegotiationOffer) => [offer.product, ...offerLines(offer)].join(". ");
 
 export type NegotiationCaseRequest = {
   company: Company; pain: string; objection: string; literal: boolean; price: number | null;
@@ -212,6 +212,7 @@ export function buildNegotiationReplyPrompt(input: {
   const told = (["sign", "reason"] as const).filter((fact) => progress.told[fact]).map((fact) => negotiation[fact]);
   const system = [
     ...leadProfileLines(input.persona, input.scenario),
+    ...saleMemoryLines(toldBeforeOffer(input.scenario), input.scenario),
     `Você já leu esta proposta: ${offerText(negotiation.offer)}. Se o vendedor repetir algo dela, não é novidade para você. A sua objeção: ${negotiation.objection}.`,
     "Você tem uma objeção só. Nunca levante outra nem acrescente uma preocupação nova: fale de uma coisa por vez, e tudo o que segura você é o que está escrito aqui.",
     // Asked about the day to day, the AI told the routine instead of what was released.
@@ -239,10 +240,11 @@ export function buildNegotiationReplyPrompt(input: {
 }
 
 // A role of its own, which never receives the case: only the conversation and the stage.
-export function buildNegotiationIdeasPrompt(input: { market: string; offer: NegotiationOffer; acknowledged: boolean; history: SimulationHistoryMessage[] }) {
+export function buildNegotiationIdeasPrompt(input: { market: string; offer: NegotiationOffer; acknowledged: boolean; history: SimulationHistoryMessage[]; told?: string }) {
   const system = [
     `Você vende pelo WhatsApp há muitos anos, no mercado de ${input.market}, e é bom nisso porque se interessa de verdade pelo cliente. Um colega novo mandou uma proposta, recebeu uma objeção e pergunta: "e agora, o que eu falo?". Dê ${IDEAS_PER_REPLY} sugestões de mensagem para ele mandar.`,
     `Proposta que ele mandou: ${offerText(input.offer)}.`,
+    ...(input.told ? [`Antes da proposta, o cliente já contou: ${input.told}. A mensagem pode puxar algo daí, mas nunca pergunta de novo o que ele já respondeu.`] : []),
     input.acknowledged ? REASON_GOAL : `Cada uma começa com uma reação (${REACTION}) e segue com uma pergunta. ${ACKNOWLEDGE_GOAL}`,
     "Leia a última fala do cliente e pergunte-se o que ela deixa no ar. A mensagem puxa esse fio, como numa conversa entre duas pessoas.",
     "hook: em até 8 palavras, o que a última fala dele deixa no ar.",

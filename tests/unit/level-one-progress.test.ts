@@ -57,8 +57,8 @@ describe("levelOneSupport", () => {
     expect(levelOneSupport({ levelId: 1, phase, status, bossTimeLimitMs: 480_000 }, remainingMs)).toBe(support);
   });
 
-  it.each([480_000, 240_000, 1])("no Nível 2 o desafio não dá apoio com %i ms restantes", (remainingMs) => {
-    expect(levelOneSupport({ levelId: 2, phase: "boss", status: "active", bossTimeLimitMs: 480_000 }, remainingMs)).toBe("independent");
+  it.each([2, 3, 4] as const)("no Nível %i o desafio não dá apoio, qualquer que seja o tempo restante", (levelId) => {
+    for (const remainingMs of [480_000, 240_000, 1]) expect(levelOneSupport({ levelId, phase: "boss", status: "active", bossTimeLimitMs: 480_000 }, remainingMs)).toBe("independent");
   });
 });
 

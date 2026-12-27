@@ -3,13 +3,21 @@ import { expect, it } from "vitest";
 import { useSimulationSession } from "@/hooks/use-simulation-session";
 import { buildAttempt, buildTurnResult } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
-const journey=buildJourney({currentLevel:4,phase:"simulation"});
+const journey=buildJourney({currentLevel:5,phase:"simulation"});
 it("does not fabricate feedback when reopening a terminal attempt", () => {
  const { result } = renderHook(() => useSimulationSession(journey, buildAttempt({ status: "completed" })));
  expect(result.current.feedback).toBe("");
 });
-it("starts a reopened level two attempt without training feedback, which its screens never show", () => {
- const { result } = renderHook(() => useSimulationSession(journey, buildAttempt({ levelId: 2 })));
+it.each([2, 3, 4] as const)("starts a reopened level %i attempt without training feedback, which its screens never show", (levelId) => {
+ const { result } = renderHook(() => useSimulationSession(journey, buildAttempt({ levelId })));
+ expect(result.current.feedback).toBe("");
+});
+it.each([1, 4] as const)("drops the feedback of an earlier question when a level %i attempt ends without a turn", (levelId) => {
+ const { result } = renderHook(() => useSimulationSession(journey, buildAttempt({ levelId })));
+ const request = result.current.prepareRequest("Qual é o prazo?");
+ act(() => { result.current.applyResult(buildTurnResult(request.requestId, buildAttempt({ levelId, stateVersion: 1 }))); });
+ expect(result.current.feedback).not.toBe("");
+ act(() => { result.current.hydrate(buildAttempt({ levelId, stateVersion: 2, status: "game_over", terminationReason: "time_expired" })); });
  expect(result.current.feedback).toBe("");
 });
 it("hydrates exact persisted conversation and keeps request identity until confirmation",()=>{
@@ -25,7 +33,7 @@ it("rejects a stale synchronization for an older session even with a higher vers
  const {result}=renderHook(()=>useSimulationSession(journey,buildAttempt()));const newer=buildAttempt({id:"33333333-3333-4333-8333-333333333333"});
  act(()=>result.current.restart(newer));act(()=>result.current.setInput("Rascunho novo"));
  act(()=>result.current.hydrate(buildAttempt({stateVersion:99,messages:[{id:"old",role:"user",content:"Antiga"}]})));
- expect(result.current.attempt.id).toBe(newer.id);expect(result.current.messages).toEqual([]);expect(result.current.input).toBe("Rascunho novo");
+ expect(result.current.attempt.id).toBe(newer.id);expect(result.current.messages).toEqual(newer.messages);expect(result.current.input).toBe("Rascunho novo");
 });
 it("keeps the ideas of the last answer until the next attempt", () => {
  const { result } = renderHook(() => useSimulationSession(journey, buildAttempt({ levelId: 2 })));
@@ -61,7 +69,7 @@ it("keeps a diagnosis turn out of the conversation and the chat field", () => {
  let request!: ReturnType<typeof result.current.prepareRequest>;
  act(() => { request = result.current.prepareRequest("Diagnóstico escrito", "diagnosis"); result.current.showPending(request); });
  expect(request).toMatchObject({ kind: "diagnosis", message: "Diagnóstico escrito" });
- expect(result.current.messages).toEqual([]);
+ expect(result.current.messages).toEqual(buildAttempt().messages);
  expect(result.current.input).toBe("Pergunta em andamento");
  act(() => result.current.restoreInput());
  expect(result.current.input).toBe("Pergunta em andamento");

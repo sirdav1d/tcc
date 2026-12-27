@@ -13,6 +13,7 @@ import {
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { BossCountdown } from "@/components/simulation/boss-countdown";
+import { MeetingPrompt } from "@/components/simulation/meeting-prompt";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
@@ -56,16 +57,16 @@ import {
   useMessageScroller,
 } from "@/components/ui/message-scroller";
 import { Spinner } from "@/components/ui/spinner";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   LEVEL_ONE_DECISION_NOTICES,
   PEDAGOGY_VIOLATION_FEEDBACK,
 } from "@/constants/pedagogy";
-import { LEAD_OPENED_LEVELS } from "@/constants/game";
 import { leadAvatarIdForPersona } from "@/helpers/game/personas";
+import { useGroupFocus } from "@/hooks/use-group-focus";
+import { useSmoothHeight } from "@/hooks/use-smooth-height";
 import type { GamePhase, LevelDefinition } from "@/types/domain";
 import type { LevelOneDecision } from "@/types/pedagogy";
-import type { AttemptView } from "@/types/simulation";
+import type { AttemptSale, AttemptView } from "@/types/simulation";
 import type { ChatMessage, StreamState } from "@/types/simulation-ui";
 
 type ChatModel = {
@@ -73,8 +74,8 @@ type ChatModel = {
   feedback: string;
   failureCodes: string[];
   decisionNotice: LevelOneDecision | null;
-  // The server's notice for the seller's last message, shown only while the match runs.
-  negotiationNotices?: string[];
+  // The negotiation's own notice for the seller's last message, shown only while the match runs; null outside a negotiation.
+  negotiationNotices?: string[] | null;
   input: string;
   isBusy: boolean;
   isStreaming: boolean;
@@ -85,13 +86,14 @@ type ChatModel = {
   awaitingLead: boolean;
   lead: AttemptView["lead"];
   remainingMs: number | null;
-  // The game ended the conversation: Level 1 goes on with the decision and Level 2 with the written diagnosis.
+  // The game closed the field: Levels 1, 4 and 5 go on with the decision, Level 2 with the written diagnosis and Level 5 with the meeting.
   conversationClosed?: boolean;
-  decision?: { prompt: string; onDecide: (decision: LevelOneDecision) => void } | null;
+  decision?: { prompt: string; explained: boolean; onDecide: (decision: LevelOneDecision) => void } | null;
+  meeting?: { slots: NonNullable<AttemptSale["slots"]>; onChoose: (label: string) => void } | null;
   onInputChange: (value: string) => void;
   onSubmit: () => void;
   introduction: string | null;
-  // Level 3: the conversation opens with the seller's offer, still to be sent.
+  // The seller's offer is still to be sent: it opens the conversation at Level 3 and comes in the middle of it at Level 4.
   offerPending?: boolean;
   onIntroduce: () => void;
   onSynchronize: () => void;
@@ -99,6 +101,8 @@ type ChatModel = {
   onReview: (origin?: HTMLElement) => void;
   // The attempt ended: the way to the result takes the place of the message field, and the conversation gets the room to be read.
   onShowResult?: (() => void) | null;
+  // Why the match ended, when no message of the conversation says it.
+  ending?: string | null;
 };
 
 function chatHeading({
@@ -112,7 +116,7 @@ function chatHeading({
       subtitle: lead?.name ?? "O tempo ativo do desafio é limitado",
     };
   return {
-    title: lead?.name ?? (LEAD_OPENED_LEVELS.has(level.id) ? "Novo contato" : "Lead virtual"),
+    title: lead?.name ?? "Novo contato",
     subtitle: null,
   };
 }
@@ -125,13 +129,11 @@ function composerState(model: ChatModel) {
     model.isStreaming ||
     locked ||
     model.awaitingLead;
-  const placeholder =
-    LEAD_OPENED_LEVELS.has(model.level.id) &&
-    model.messages.some(
-      (message) => message.role === "assistant" && message.content,
-    )
-      ? "Responda ao lead"
-      : "Digite a próxima abordagem do SDR";
+  const placeholder = model.messages.some(
+    (message) => message.role === "assistant" && message.content,
+  )
+    ? "Responda ao lead"
+    : "Digite a próxima abordagem do SDR";
   return {
     inputDisabled: locked || model.awaitingLead,
     sendDisabled,
@@ -144,29 +146,27 @@ export function SimulationChat({
   backAction,
   suggestion,
   drawer,
-  onOpenDrawer,
+  opener,
 }: {
   model: ChatModel;
   backAction?: ReactNode;
   suggestion?: ReactNode;
-  // Level 2: the written diagnosis, open in the place of the message field.
+  // The diagnosis of Level 2 or the report of Level 5, open in the place of the message field, and the button that opens it.
   drawer?: ReactNode;
-  onOpenDrawer?: (() => void) | null;
+  opener?: { label: string; onOpen: () => void } | null;
 }) {
   const heading = chatHeading(model);
   const avatarId = model.lead
     ? leadAvatarIdForPersona({ name: model.lead.name, role: model.lead.role })
     : null;
   const { inputDisabled, sendDisabled, placeholder } = composerState(model);
-  const showTrainingFeedback =
-    !LEAD_OPENED_LEVELS.has(model.level.id) ||
+  const openerRef = useFocusAfterDrawer(Boolean(drawer));
+  const writingRef = useSmoothHeight<HTMLDivElement>(Boolean(drawer));
+  const failed =
     model.streamState.status === "error" ||
     model.streamState.status === "interrupted";
   const violations = violationNotices(model);
-  const hasNotice =
-    violations.length > 0 ||
-    model.streamState.status === "error" ||
-    model.streamState.status === "interrupted";
+  const hasNotice = violations.length > 0 || failed;
   return (
     <Card variant="arena" aria-label="Conversa simulada">
       <CardHeader
@@ -234,31 +234,25 @@ export function SimulationChat({
         </MessageScrollerProvider>
       </CardContent>
       <CardFooter>
-        {showTrainingFeedback && (
-          <ScrollArea
-            className="max-h-48 **:data-[slot=scroll-area-viewport]:max-h-48"
-            role="region"
-            aria-label="Feedback do treino"
-          >
-            <TrainingFeedback model={model} />
-          </ScrollArea>
-        )}
+        {failed && <SendFailure model={model} />}
         <ViolationAlert messages={violations} />
-        {onOpenDrawer && (
-          <Button variant="outline" className="w-full" onClick={onOpenDrawer}>
-            <ChevronUp data-icon="inline-start" />
-            Escrever diagnóstico
-          </Button>
-        )}
-        {drawer || (
-          <ComposerArea
-            model={model}
-            inputDisabled={inputDisabled}
-            sendDisabled={sendDisabled}
-            placeholder={placeholder}
-            suggestion={suggestion}
-          />
-        )}
+        <div ref={writingRef} className="flex w-full min-w-0 shrink-0 flex-col gap-3 empty:hidden">
+          {opener && (
+            <Button ref={openerRef} variant="outline" className="w-full" onClick={opener.onOpen}>
+              <ChevronUp data-icon="inline-start" />
+              {opener.label}
+            </Button>
+          )}
+          {drawer || (
+            <ComposerArea
+              model={model}
+              inputDisabled={inputDisabled}
+              sendDisabled={sendDisabled}
+              placeholder={placeholder}
+              suggestion={suggestion}
+            />
+          )}
+        </div>
         {backAction && <div className="flex w-full">{backAction}</div>}
       </CardFooter>
     </Card>
@@ -300,14 +294,10 @@ function ComposerArea({
   placeholder: string;
   suggestion?: ReactNode;
 }) {
-  const [introducing, setIntroducing] = useState(false);
+  // After a button that took the place of the field, the field gets the focus back.
+  const [returning, setReturning] = useState(false);
   if (model.onShowResult)
-    return (
-      <Button className="w-full" onClick={model.onShowResult}>
-        Avançar para o resultado
-        <ArrowRight data-icon="inline-end" />
-      </Button>
-    );
+    return <ShowResult ending={model.ending ?? null} onShowResult={model.onShowResult} />;
   if (model.introduction !== null && !model.isStreaming)
     return (
       <IntroductionPrompt
@@ -315,13 +305,27 @@ function ComposerArea({
         label={model.offerPending ? "Enviar proposta" : "Apresentar-se"}
         disabled={model.isBusy || model.bossLocked || model.awaitingLead}
         onIntroduce={() => {
-          setIntroducing(true);
+          setReturning(true);
           model.onIntroduce();
+        }}
+        midConversation={model.messages.some((message) => message.role === "user")}
+      />
+    );
+  const { decision } = model;
+  if (decision)
+    return (
+      <DecisionPrompt
+        prompt={decision.prompt}
+        explained={decision.explained}
+        disabled={model.isBusy}
+        onDecide={(choice) => {
+          setReturning(true);
+          decision.onDecide(choice);
         }}
       />
     );
-  if (model.decision)
-    return <DecisionPrompt {...model.decision} disabled={model.isBusy} />;
+  if (model.meeting)
+    return <MeetingPrompt {...model.meeting} leadName={model.lead?.name} disabled={model.isBusy} />;
   if (model.level.id === 1 && model.conversationClosed) return null;
   return (
     <>
@@ -335,7 +339,7 @@ function ComposerArea({
       <InputGroupTextarea
         className="max-h-40 resize-none overflow-y-auto"
         aria-label="Mensagem ao lead"
-        autoFocus={introducing}
+        autoFocus={returning && !isTypingElsewhere()}
         disabled={inputDisabled}
         placeholder={placeholder}
         rows={2}
@@ -368,26 +372,60 @@ function ComposerArea({
   );
 }
 
+// The focus only comes here when there is no last message to read: with one, a stray Enter would skip it.
+function ShowResult({ ending, onShowResult }: { ending: string | null; onShowResult: () => void }) {
+  const endingId = useId();
+  const buttonRef = useGroupFocus<HTMLButtonElement>(ending !== null);
+  return (
+    <>
+      {ending && (
+        <Alert id={endingId} variant="destructive">
+          <CircleAlert />
+          <AlertDescription>{ending}</AlertDescription>
+        </Alert>
+      )}
+      <Button ref={buttonRef} className="w-full" aria-describedby={ending ? endingId : undefined} onClick={onShowResult}>
+        Avançar para o resultado
+        <ArrowRight data-icon="inline-end" />
+      </Button>
+    </>
+  );
+}
+
+// At Level 5 the player may be filling in the CRM while the lead answers.
+function isTypingElsewhere() {
+  return Boolean(document.activeElement?.matches("input, textarea"));
+}
+
+// The button that opened the drawer gets the focus back when it closes.
+function useFocusAfterDrawer(open: boolean) {
+  const openerRef = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (wasOpen.current && !open) openerRef.current?.focus({ preventScroll: true });
+    wasOpen.current = open;
+  }, [open]);
+  return openerRef;
+}
+
 function DecisionPrompt({
   prompt,
+  explained,
   disabled,
   onDecide,
 }: NonNullable<ChatModel["decision"]> & { disabled: boolean }) {
   const promptId = useId();
-  const groupRef = useRef<HTMLDivElement>(null);
-  // The field the player was typing in is gone. The focus goes to the group, so a stray Space or Enter decides nothing.
-  useEffect(() => groupRef.current?.focus({ preventScroll: true }), []);
+  const groupRef = useGroupFocus();
   return (
     <div
       ref={groupRef}
       role="group"
-      aria-labelledby={promptId}
+      aria-label={explained ? undefined : prompt}
+      aria-labelledby={explained ? promptId : undefined}
       tabIndex={-1}
       className="flex w-full flex-col gap-3 outline-none motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-300 motion-safe:ease-out"
     >
-      <p id={promptId} className="text-sm leading-6">
-        {prompt}
-      </p>
+      {explained && <p id={promptId} className="text-sm leading-6">{prompt}</p>}
       <div className="grid gap-3 sm:grid-cols-2">
         <Button
           variant="success-solid"
@@ -412,16 +450,20 @@ function IntroductionPrompt({
   introduction,
   label,
   disabled,
+  midConversation,
   onIntroduce,
 }: {
   introduction: string;
   label: string;
   disabled: boolean;
+  // The prompt took the field away while the player was using it.
+  midConversation: boolean;
   onIntroduce: () => void;
 }) {
   const previewId = useId();
+  const groupRef = useGroupFocus(midConversation);
   return (
-    <div className="flex w-full flex-col gap-3">
+    <div ref={groupRef} role="group" aria-labelledby={previewId} tabIndex={-1} className="flex w-full flex-col gap-3 outline-none">
       <Bubble size="lg" variant="tinted" align="end">
         <BubbleContent>
           <span id={previewId} className="whitespace-pre-line">{introduction}</span>
@@ -507,7 +549,7 @@ function ConversationActions({ model }: { model: ChatModel }) {
           <Ellipsis />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
+      <DropdownMenuContent align="end" className="w-max">
         <DropdownMenuGroup>
           <DropdownMenuItem
             onSelect={() => model.onReview(triggerRef.current ?? undefined)}
@@ -530,38 +572,26 @@ function ConversationActions({ model }: { model: ChatModel }) {
   );
 }
 
-function TrainingFeedback({ model }: { model: ChatModel }) {
+function SendFailure({ model }: { model: ChatModel }) {
   const { streamState } = model;
-  if (streamState.status === "error" || streamState.status === "interrupted")
-    return (
-      <Alert variant="destructive">
-        <CircleAlert />
-        <AlertTitle>
-          {streamState.status === "interrupted"
-            ? "Envio não confirmado"
-            : "Não foi possível continuar"}
-        </AlertTitle>
-        <AlertDescription>
-          <p>{streamState.message}</p>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={model.isBusy}
-            onClick={model.onSynchronize}
-          >
-            Atualizar conversa
-          </Button>
-        </AlertDescription>
-      </Alert>
-    );
-  if (LEAD_OPENED_LEVELS.has(model.level.id)) return null;
   return (
-    <Alert variant="muted" role={model.isStreaming ? "status" : undefined}>
-      <AlertTitle className="text-[10px] uppercase">
-        Feedback do treino
+    <Alert variant="destructive">
+      <CircleAlert />
+      <AlertTitle>
+        {streamState.status === "interrupted"
+          ? "Envio não confirmado"
+          : "Não foi possível continuar"}
       </AlertTitle>
       <AlertDescription>
-        {model.isStreaming ? "Lead respondendo…" : model.feedback}
+        <p>{streamState.message}</p>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={model.isBusy}
+          onClick={model.onSynchronize}
+        >
+          Atualizar conversa
+        </Button>
       </AlertDescription>
     </Alert>
   );
@@ -569,9 +599,8 @@ function TrainingFeedback({ model }: { model: ChatModel }) {
 
 // At Level 2 the server writes the notice, because it names the part of the summary to fix.
 function violationNotices({ level, failureCodes, decisionNotice, conversationClosed, feedback, negotiationNotices }: ChatModel) {
-  // Level 3 notices come from the negotiation alone; its failure codes would repeat them.
-  if (level.id === 3) return negotiationNotices ?? [];
-  if (!LEAD_OPENED_LEVELS.has(level.id)) return [];
+  // In a negotiation the notices are its own alone; the failure codes would repeat them.
+  if (negotiationNotices) return negotiationNotices;
   const messages = violationMessages(
     failureCodes,
     conversationClosed ? null : decisionNotice,

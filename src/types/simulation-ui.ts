@@ -22,7 +22,7 @@ export type WorkspaceAuthority = {
   attempt: import("./simulation").AttemptView | null;
 };
 export type WorkspaceAuthorityHandle = {
-  read: () => WorkspaceAuthority & { draft: ArchivedCrmDraft; message: string };
+  read: () => WorkspaceAuthority & { draft: ArchivedCrmDraft };
   hydrate: (journey: import("./domain").UserJourney, attempt: import("./simulation").AttemptView) => void;
   prepareDeparture: () => Promise<void>;
   isBusy: () => boolean;

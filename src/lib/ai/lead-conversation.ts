@@ -1,10 +1,10 @@
 import "server-only";
 import { generateText, Output } from "ai";
 import type { z } from "zod";
-import { LEAD_CASE_DEADLINE_MS } from "@/constants/ai";
+import { LEAD_CASE_DEADLINE_MS, SALE_REPLY_DEADLINE_MS } from "@/constants/ai";
 import { runGuardedAiAttempt } from "@/lib/ai/guarded-attempt";
 import { getAiMaxOutputTokens, getLiveAiModels } from "@/lib/ai/model";
-import { startingWith } from "@/lib/ai/model-routing";
+import { leadVoices, startingWith } from "@/lib/ai/model-routing";
 import { streamStructuredOutput } from "@/lib/ai/stream-structured-output";
 import { AiUsageError } from "@/lib/ai/usage-error";
 import type { AiAttemptUsage } from "@/types/ai-usage";
@@ -22,6 +22,10 @@ export type ClassifyOptions = {
   admitFallback?: Admit;
   abortSignal?: AbortSignal;
   models?: Candidate[];
+  // The words of the message say what it asks when no AI reads it in time.
+  inSale?: boolean;
+  // Another limit for the whole line of models.
+  deadlineMs?: number;
 };
 export type ReplyOptions = {
   actor?: CurrentActor;
@@ -31,6 +35,10 @@ export type ReplyOptions = {
   abortSignal?: AbortSignal;
   temperature?: number;
   onPartial?: LeadTextRequest["onPartial"];
+  // A sale has written lines, so its lead is spoken only by the good models and within a deadline.
+  inSale?: boolean;
+  // The model whose call the turn has already reserved, when the reply is the first one.
+  reservedModel?: string;
 };
 
 // Lead conversations have no deterministic fallback: provider errors move to the next model and exhaustion rejects.
@@ -69,6 +77,7 @@ type LeadTextRequest = {
   prompt: string;
   maxOutputTokens?: number;
   temperature?: number;
+  deadline?: AbortSignal;
   onPartial?: (partial: { leadReplyText?: string }) => void | Promise<void>;
 };
 
@@ -90,7 +99,7 @@ export async function streamLeadText<
         system: request.system,
         prompt: request.prompt,
         schema,
-        signal,
+        signal: withDeadline(signal, request.deadline),
         maxOutputTokens: request.maxOutputTokens,
         temperature: request.temperature,
         onPartial: request.onPartial,
@@ -105,28 +114,54 @@ export async function streamLeadText<
   };
 }
 
+// The deadline belongs to the provider call, not to the attempt: an interrupted attempt would lock the user's AI.
+const withDeadline = (signal: AbortSignal, deadline?: AbortSignal) =>
+  deadline ? AbortSignal.any([signal, deadline]) : signal;
+
+// Thrown by `complete` for a line the lead has already said. The next model may say something new; when none does, the first one stays,
+// because an old line is better than an answer to something nobody asked.
+export class RepeatedReply extends Error {
+  constructor(readonly reply: unknown) { super("Lead reply was already said"); }
+}
+
 // Streams the reply of the first model that succeeds. `complete` runs inside each model's attempt,
 // so an error it throws moves on to the next model, as the post-processing always did.
-export function streamFirstLeadReply<S extends z.ZodType<{ leadReplyText: string }>, T>(
+export async function streamFirstLeadReply<S extends z.ZodType<{ leadReplyText: string }>, T>(
   schema: S,
   sessionId: string,
   options: ReplyOptions,
   request: { system: string; prompt: string },
   complete: (reply: z.output<S> & { usage: AiAttemptUsage; model: string }) => T,
 ): Promise<T> {
-  return firstModelThatSucceeds(options.abortSignal, async (candidate) => {
+  const { abortSignal, inSale } = options;
+  const deadline = inSale ? AbortSignal.timeout(SALE_REPLY_DEADLINE_MS) : undefined;
+  const giveUp = abortSignal ? withDeadline(abortSignal, deadline) : deadline;
+  let repeated: RepeatedReply | undefined;
+  const attempt = async (candidate: Candidate) => {
     const reply = await streamLeadText(candidate, schema, {
       actor: options.actor,
       sessionId,
       preadmitted: await options.admitReply(candidate.name),
-      abortSignal: options.abortSignal,
+      abortSignal,
+      deadline,
       system: request.system,
       prompt: request.prompt,
       temperature: options.temperature,
       onPartial: options.onPartial,
     });
-    return complete(reply);
-  });
+    try {
+      return complete(reply);
+    } catch (error) {
+      if (error instanceof RepeatedReply) repeated ??= error;
+      throw error;
+    }
+  };
+  try {
+    return await firstModelThatSucceeds(giveUp, attempt, inSale ? options.reservedModel : undefined, inSale ? leadVoices(getLiveAiModels()) : undefined);
+  } catch (error) {
+    if (!repeated || error instanceof AiUsageError || abortSignal?.aborted) throw error;
+    return repeated.reply as T;
+  }
 }
 
 type StructuredRequest<S extends z.ZodType> = { schema: S; system: string; prompt: string; sessionId: string };
@@ -135,10 +170,12 @@ export async function classifyMessage<S extends z.ZodType>(
   request: StructuredRequest<S>,
   options: ClassifyOptions,
 ): Promise<{ intents: z.output<S>; usage: AiAttemptUsage; model: string }> {
+  const { abortSignal, inSale, deadlineMs = inSale ? SALE_REPLY_DEADLINE_MS : undefined } = options;
+  const deadline = deadlineMs ? AbortSignal.timeout(deadlineMs) : undefined;
   return firstModelThatSucceeds(
-    options.abortSignal,
+    abortSignal ? withDeadline(abortSignal, deadline) : deadline,
     async (candidate, index) =>
-      classifyWith(candidate, request, {
+      classifyWith(candidate, { ...request, deadline }, {
         ...options,
         preadmitted: index === 0 ? options.preadmitted : await options.admitFallback?.(candidate.name),
       }),
@@ -173,8 +210,7 @@ async function classifyWith<S extends z.ZodType>(
       preadmitted: options.preadmitted,
     },
     async (signal) => {
-      // The deadline belongs to the provider call, not to the attempt: an interrupted attempt would lock the user's AI.
-      const abortSignal = request.deadline ? AbortSignal.any([signal, request.deadline]) : signal;
+      const abortSignal = withDeadline(signal, request.deadline);
       const result = await generateText({
         model: candidate.model,
         output: Output.object({ schema: request.schema }),

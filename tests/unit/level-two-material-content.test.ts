@@ -23,7 +23,9 @@ describe("level two company material", () => {
   it("uses the company wording for the situations and their options", () => {
     const [request, question, diagnosis] = buildLevelTwoMaterialView(companyMaterial).questions;
     expect(request.leadQuote).toBe(companyMaterial.situations.request.leadQuote);
-    expect(question.situation).toBe(companyMaterial.situations.question.situation);
+    expect(question.leadQuote).toBe(companyMaterial.situations.question.leadQuote);
+    expect(diagnosis.situation).toBe(WARMUPS[2][2].situation);
+    expect(question.sameLeadAs).toBe(request.id);
     expect(diagnosis.options.find(({ id }) => id === "invented")?.label).toBe(companyMaterial.situations.diagnosis.options.invented);
   });
 
@@ -56,31 +58,63 @@ describe("level two company material", () => {
     expect(levelTwoMaterialSchema.safeParse({ ...companyMaterial, situations: { ...companyMaterial.situations, question: { ...companyMaterial.situations.question, options: { usage: "Como você usa?", confirm: "Certo?", other: "Outra opção." } } } }).success).toBe(false);
   });
 
-  const withOption = (slot: "question" | "diagnosis", id: string, label: string) => levelTwoMaterialSchema.safeParse({ ...companyMaterial, situations: { ...companyMaterial.situations,
-    [slot]: { ...companyMaterial.situations[slot], options: { ...companyMaterial.situations[slot].options, [id]: label } } } }).success;
-  it("rejects a right diagnosis the game itself would refuse: no conclusion, or fewer than two facts of the lead", () => {
-    expect(withOption("diagnosis", "grounded", "Os jogos travam em cenas com muita coisa e ele já tentou baixar a qualidade.")).toBe(false);
-    expect(withOption("diagnosis", "grounded", "Ele precisa de mais desempenho gráfico, porque os jogos travam.")).toBe(false);
+  const { situations } = companyMaterial;
+  type Slot = keyof typeof situations;
+  const withSlot = (slot: Slot, over: { leadQuote?: string; options?: Record<string, string> }) => levelTwoMaterialSchema.safeParse({ ...companyMaterial, situations: { ...situations,
+    [slot]: { ...situations[slot], ...over, options: { ...situations[slot].options, ...over.options } } } }).success;
+  const need = "Entendi. Você precisa de um computador para edição pesada";
+
+  // What the owner of the product read on 2026-12-27.
+  it("rejects a reply about a problem the lead has not told", () => {
+    expect(withSlot("request", { leadQuote: "Preciso de um computador gamer para rodar meus jogos.", options: { investigate: "Como esses travamentos aparecem no seu dia a dia?" } })).toBe(false);
+    expect(withSlot("request", { leadQuote: "Meu computador trava muito quando eu jogo." })).toBe(false);
+    expect(withSlot("question", { leadQuote: "Meu computador trava muito quando eu jogo." })).toBe(false);
   });
-  it("rejects a diagnosis option that does not say what the lead needs, because its form alone would give the answer", () => {
-    expect(withOption("diagnosis", "grounded", "Desempenho gráfico: os jogos travam em cenas pesadas e ele já tentou baixar a qualidade.")).toBe(false);
-    expect(withOption("diagnosis", "invented", "O computador dele esquenta muito nos jogos.")).toBe(false);
+  it("rejects a request that already says what it is for, because the right reply asks that", () => {
+    expect(withSlot("request", { leadQuote: "Vocês vendem computador para edição de vídeo?" })).toBe(false);
+    expect(withSlot("request", { leadQuote: "Oi! Vocês têm notebook para vender?" })).toBe(true);
+  });
+  // "Trava quando abre arquivos grandes", and the right reply spoke of a Photoshop that only the card before had named.
+  it("rejects a card that only makes sense with the one before", () => {
+    expect(withSlot("diagnosis", { leadQuote: "Fecha sozinho no meio da edição. Ontem perdi uma hora de trabalho." })).toBe(false);
+    expect(withSlot("diagnosis", { options: { grounded: "Entendi. Para o Photoshop não fechar sozinho, você precisa de um computador para edição pesada." } })).toBe(false);
+    expect(withSlot("question", { options: { usage: "O Photoshop pesa mesmo. O que está acontecendo com o seu computador?" } })).toBe(false);
+    expect(withSlot("question", { leadQuote: "É para editar vídeo no Premiere o dia todo." })).toBe(false);
+  });
+  it("rejects a conversation about what the lead has already tried or expects", () => {
+    expect(withSlot("diagnosis", { leadQuote: "Meu PC trava nos jogos e já limpei o cooler, mas não resolveu." })).toBe(false);
+    expect(withSlot("question", { options: { usage: "O que você já tentou fazer para resolver?" } })).toBe(false);
+    expect(withSlot("question", { options: { usage: "O que você espera resolver?" } })).toBe(false);
+  });
+
+  it("rejects a right diagnosis the game itself would refuse: no conclusion, or fewer than two facts of the lead", () => {
+    expect(withSlot("diagnosis", { options: { grounded: "Entendi. Você usa o Premiere o dia todo, e ontem perdeu uma hora de trabalho." } })).toBe(false);
+    expect(withSlot("diagnosis", { options: { grounded: `${need}.` } })).toBe(false);
+  });
+  it("rejects a note about the lead: the three situations are messages of the same conversation", () => {
+    expect(withSlot("diagnosis", { options: { grounded: "O lead precisa de um computador para edição pesada: usa o Premiere o dia todo, e ontem perdeu uma hora de trabalho." } })).toBe(false);
+  });
+  it("rejects a wrong diagnosis that is as good as the right one, or that says another need", () => {
+    expect(withSlot("diagnosis", { options: { conclusion: `${need}, porque ontem perdeu uma hora de trabalho no Premiere.` } })).toBe(false);
+    expect(withSlot("diagnosis", { options: { invented: "Entendi. Você precisa de um monitor maior, porque o seu queimou." } })).toBe(false);
+  });
+  it("rejects an invented fact that is about what the lead has just told, or there would be two right answers", () => {
+    expect(withSlot("diagnosis", { options: { invented: "Entendi. Como você trabalha com vídeos pesados, você precisa de um computador para edição pesada." } })).toBe(false);
   });
   it("rejects a wrong diagnosis that gives itself away by saying the lead never told it", () => {
-    expect(withOption("diagnosis", "invented", "Ele precisa de mais desempenho gráfico, apesar de nunca ter mencionado o orçamento.")).toBe(false);
-    expect(withOption("diagnosis", "invented", "Ele precisa de mais desempenho gráfico, embora não tenha dito o motivo.")).toBe(false);
-    expect(withOption("diagnosis", "invented", "Ele precisa de mais desempenho gráfico porque o processador esquenta, mesmo sem evidência.")).toBe(false);
-    expect(withOption("diagnosis", "invented", "Ele precisa de um computador que rode sem falhas porque a equipe cresceu.")).toBe(true);
+    expect(withSlot("diagnosis", { options: { invented: `${need}, apesar de nunca ter mencionado o orçamento.` } })).toBe(false);
+    expect(withSlot("diagnosis", { options: { invented: `${need}, embora não tenha dito o motivo.` } })).toBe(false);
+    expect(withSlot("diagnosis", { options: { invented: `${need}, porque a equipe dele cresceu.` } })).toBe(true);
   });
   it("rejects a question situation with an option that is not a question or a right answer that is not open", () => {
-    expect(withOption("question", "confirm", "Entendido, vou verificar as opções.")).toBe(false);
-    expect(withOption("question", "usage", "Com que frequência você joga?")).toBe(false);
-    expect(withOption("question", "usage", "Você joga todo dia?")).toBe(false);
+    expect(withSlot("question", { options: { confirm: "Entendido, vou verificar as opções." } })).toBe(false);
+    expect(withSlot("question", { options: { usage: "Você edita todo dia?" } })).toBe(false);
+    expect(withSlot("question", { options: { confirm: "Então você precisa de um mais potente, né? Pode ser?" } })).toBe(false);
+    expect(withSlot("request", { options: { investigate: "Temos sim! Me conta para que você vai usar." } })).toBe(false);
   });
   it("rejects dashes and text longer than the card can hold", () => {
-    const withSituation = (situation: string) => levelTwoMaterialSchema.safeParse({ ...companyMaterial, situations: { ...companyMaterial.situations, request: { ...companyMaterial.situations.request, situation } } }).success;
-    expect(withSituation("O lead pediu o preço.")).toBe(true);
-    expect(withSituation("O lead pediu — o preço.")).toBe(false);
-    expect(withSituation("a".repeat(201))).toBe(false);
+    expect(withSlot("request", { leadQuote: "Oi! Vocês têm monitor?" })).toBe(true);
+    expect(withSlot("request", { leadQuote: "Oi — vocês têm monitor?" })).toBe(false);
+    expect(withSlot("request", { leadQuote: "a".repeat(161) })).toBe(false);
   });
 });

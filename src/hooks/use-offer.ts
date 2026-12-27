@@ -5,12 +5,12 @@ import { buildOfferMessage, offerPending, visibleNegotiation } from "@/helpers/g
 import type { AttemptView, LevelOneSeller } from "@/types/simulation";
 import type { ChatMessage } from "@/types/simulation-ui";
 
-// The seller opens the negotiation by sending the offer. The click stays in this page: it costs no message and no AI call,
-// and the objection the lead already wrote waits for it.
+// Level 3: the seller opens the negotiation by sending the offer. The click stays in this page: it costs no message and no AI call,
+// and the objection the lead already wrote waits for it. At Level 4 the offer is a turn recorded on the server, so nothing here applies.
 export function useOffer(attempt: AttemptView, leadName: string | undefined, seller: LevelOneSeller | undefined) {
   const [sentId, setSentId] = useState<string | null>(null);
   const negotiation = visibleNegotiation(attempt);
-  const message = negotiation && attempt.messages.length > 0 ? buildOfferMessage({ leadName, seller, offer: negotiation.offer }) : null;
+  const message = attempt.levelId === 3 && negotiation && attempt.messages.length > 0 ? buildOfferMessage({ leadName, seller, offer: negotiation.offer }) : null;
   // An opened attempt with no case has no offer to wait for.
   const pending = offerPending(attempt) && sentId !== attempt.id && (attempt.messages.length === 0 || message !== null);
   return {

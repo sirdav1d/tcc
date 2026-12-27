@@ -129,8 +129,9 @@ seguidas; os provedores deles podem guardar as conversas para melhorar os modelo
 ou demora demais (12 segundos no modelo principal, 20 nos outros) vai para o fim da fila por 1 minuto, ou
 pelo tempo que o provedor pedir, e a mesma mensagem segue no próximo. A troca é
 automática e a pausa vale por instância do servidor. Se os provedores
-falharem, o simulador mantém o motor determinístico, exceto nos Níveis 1 a 3. Neles a conversa sempre abre, com um caso
-pronto de `src/constants/reserve-cases.ts` nos Níveis 2 e 3, e as mensagens esperam a IA voltar. O Nível 0
+falharem, a conversa sempre abre: nos Níveis 2 e 3 com um caso pronto de `src/constants/reserve-cases.ts`, e nos
+Níveis 4 e 5 com o caso montado no servidor. Nos Níveis 1 a 3 as mensagens esperam a IA voltar; nos Níveis 4 e 5 o
+lead responde com falas escritas do próprio caso (`src/helpers/game/opportunity-reserve.ts`). O Nível 0
 pode usar IA para preparar exemplos, mas a correção e a progressão continuam determinísticas.
 A NVIDIA usa streaming nativo com contagem de tokens e raciocínio desativado;
 a saída estruturada do Groq usa resposta completa adaptada pelo SDK, com raciocínio baixo: no nível
@@ -152,14 +153,31 @@ conversa. O caso é montado pela IA a partir das "Dores resolvidas" cadastradas
 pelo gestor; sem IA ao vivo o nível também não roda. Quando o resumo sai errado
 ou incompleto, o aviso diz qual parte corrigir, e basta escrever só essa parte.
 
-Quatro vitórias em simulações liberam o desafio do Nível 1, e quatro liberam o do
-Nível 2; nos demais níveis, uma basta. No Nível 1, a cada quatro simulações,
+No Nível 3, o lead recebeu uma proposta e reclama de um ponto dela. O SDR acolhe,
+descobre o motivo real e responde com uma das condições que o gestor cadastrou.
+
+O Nível 4 junta os três anteriores em uma conversa só, com o mesmo lead: perfil,
+problema e proposta. O servidor monta o caso inteiro antes da primeira mensagem,
+sem IA: dor, orçamento, prazo, quem decide, objeção, motivo e condição que resolve
+combinam entre si. A IA escreve só a voz do lead e lê as mensagens. O jogo diz
+quando cada momento termina: aparecem os botões de qualificar ou desqualificar e,
+depois, o de enviar a proposta. Em cada três vitórias da simulação, uma é com um
+lead que a empresa não atende; no desafio, nunca.
+
+O Nível 5 é o Nível 4 sem ajuda, com a passagem para o closer: o SDR preenche seis
+campos do CRM durante a conversa, escreve um relatório de até 600 caracteres e
+marca a reunião em um dos quatro horários do closer. O servidor confere o CRM e a
+condição combinada; a IA lê o relatório, e só conta como inventado o que uma
+segunda leitura confirma. São dois envios na simulação e um no desafio.
+
+Quatro vitórias em simulações liberam o desafio dos Níveis 1, 2 e 3; três liberam o
+do Nível 4, e duas, o do Nível 5. No Nível 1, a cada quatro simulações,
 dois leads atendem ao ICP e dois não, em ordem sorteada.
 
 As simulações dos Níveis 1 e 2 mostram o próximo passo e exemplos de pergunta.
 No desafio do Nível 1, essa ajuda só começa na metade do tempo, e a resposta do
-servidor não informa qual critério reprova o lead. No desafio do Nível 2, não há
-sugestões de pergunta em nenhum momento.
+servidor não informa qual critério reprova o lead. Nos desafios dos Níveis 2 a 4, não há
+sugestões em nenhum momento, e no Nível 5 não há nem na simulação.
 
 ## Supabase
 
@@ -178,6 +196,9 @@ supabase/migrations/20261025180000_icp_criteria_level_one.sql
 supabase/migrations/20261221120000_level_one_checklist_answers.sql
 supabase/migrations/20261223190000_level_two_diagnosis.sql
 supabase/migrations/20261223230000_level_two_notices_and_level_switch.sql
+supabase/migrations/20261228100000_level_four_sale.sql
+supabase/migrations/20261229100000_level_five_handoff.sql
+supabase/migrations/20261230100000_level_two_impact_stage.sql
 ```
 
 A baseline cria dois enums e nove tabelas da aplicação, além de índices,
@@ -237,6 +258,18 @@ as mensagens rudes aos "Pontos de atenção" do resultado do Nível 2 e zera as
 vitórias quando o gestor abre outro nível. O app funciona com ou sem ela. Suba o
 app antes: a versão anterior recusa o resultado do Nível 2 com o campo novo.
 
+As migrations `20261228100000_level_four_sale.sql` e
+`20261229100000_level_five_handoff.sql` levam os Níveis 4 e 5 para a conversa livre:
+abertura pelo lead, momento da venda na visão da tentativa, tempo do desafio por
+nível, envio do relatório e fechamento do CRM. Cada uma encerra como `abandoned` as
+partidas abertas do seu nível, sem mudar a jornada. As duas sobem junto com o app:
+o código anterior não escreve a abertura desses níveis, e eles recusam mensagens até
+o novo estar no ar.
+
+A migration `20261230100000_level_two_impact_stage.sql` faz a visão da tentativa mostrar a
+terceira etapa do Nível 2, "O que isso causa". Só uma função muda. Suba a migration antes do
+app: a versão anterior funciona com ela, mas sem ela o Nível 2 novo nunca marca essa etapa.
+
 As migrations de setembro posteriores a essa lista acrescentam ownership
 composto, tentativas/turnos v2, CRM versionado, transições de jornada, relógio
 passivo, aquecimento determinístico, analytics e snapshots acadêmicos. A ordem
@@ -251,9 +284,9 @@ no servidor decide progressão com base nas evidências do nível; o provider
 redige a resposta visível. O N0 prepara exemplos personalizados por IA, mas
 flashcards e correção são determinísticos. Briefing e warmup N1–N5 não usam IA
 nem pontuação. Cada tentativa sorteia um novo lead e não há mecânica de
-paciência. Todo boss tem limite de 8 minutos de tempo ativo, contado no servidor
+paciência. O boss tem limite de 8 minutos de tempo ativo nos Níveis 1 a 3, 15 no Nível 4 e 20 no Nível 5, contado no servidor
 inclusive com a aba fechada; a espera por um turno reservado/incerto pausa o
-relógio, e os relógios dos Níveis 1 e 2 permanecem pausados até a abertura do
+relógio, e o relógio de todos os níveis permanece pausado até a abertura do
 lead ser confirmada.
 
 RLS permanece habilitado e forçado em todas as tabelas públicas. Clientes
