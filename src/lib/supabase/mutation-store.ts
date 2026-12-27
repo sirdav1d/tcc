@@ -55,6 +55,7 @@ async function saveTenantConfigWithAudit(
       market: payload.market,
       decision_criteria: payload.decisionCriteria,
       icp_criteria: payload.icpCriteria,
+      offer_conditions: payload.offerConditions,
     },
   });
 

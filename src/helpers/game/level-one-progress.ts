@@ -43,8 +43,8 @@ export function lowerInitial(text: string) {
 export function levelOneSupport(attempt: Pick<AttemptView, "levelId" | "phase" | "status" | "bossTimeLimitMs">, remainingMs: number | null): LevelOneSupport {
   if (attempt.status !== "active") return "ended";
   if (attempt.phase !== "boss") return "guided";
-  // The Level 2 challenge never suggests a question, whatever time is left.
-  if (attempt.levelId === 2) return "independent";
+  // The Level 2 and Level 3 challenges never suggest anything, whatever time is left.
+  if (attempt.levelId === 2 || attempt.levelId === 3) return "independent";
   if (remainingMs === null || !bossHelpStarted(remainingMs, attempt.bossTimeLimitMs)) return "independent";
   return "assisted";
 }
@@ -59,13 +59,17 @@ export function buildLevelOneProgress(checklist: AttemptChecklistItem[], vagueFa
 }
 
 export function buildLevelOneIntroduction({ leadName, seller, levelId }: { leadName?: string; seller?: LevelOneSeller; levelId?: GameLevelId }): string {
+  const question = levelId === 2 ? LEVEL_TWO_INTRODUCTION_QUESTION : "Para te indicar a melhor opção, posso fazer algumas perguntas rápidas?";
+  return `${sellerGreeting(leadName, seller)} ${question}`;
+}
+
+export function sellerGreeting(leadName?: string, seller?: LevelOneSeller): string {
   const leadFirstName = firstToken(leadName);
   const greeting = leadFirstName ? `Oi, ${leadFirstName}!` : "Oi!";
   const sellerName = firstToken(seller?.name);
   const company = companyName(seller?.company);
   const sellerLine = sellerName ? `Aqui é ${sellerName}${company ? `, da ${company}` : ""}.` : company ? `Aqui é da ${company}.` : "";
-  const question = levelId === 2 ? LEVEL_TWO_INTRODUCTION_QUESTION : "Para te indicar a melhor opção, posso fazer algumas perguntas rápidas?";
-  return `${greeting} ${sellerLine ? `${sellerLine} ` : ""}${question}`;
+  return sellerLine ? `${greeting} ${sellerLine}` : greeting;
 }
 
 function firstToken(value?: string) {

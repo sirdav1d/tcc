@@ -40,6 +40,8 @@ export type TenantConfig = {
   market: string;
   decisionCriteria: string[];
   icpCriteria: IcpCriteria | null;
+  // What the company offers to whoever buys, in the manager's words. Level 3 plays with them from three up.
+  offerConditions: string[];
   updatedAt: string;
 };
 
@@ -146,6 +148,8 @@ export type SimulationInput = {
   disclosedFactIds?: string[];
   // Level two: the case stays on the scenario; the progress and the kind of turn come from the attempt.
   diagnosis?: import("./pedagogy").DiagnosisProgress;
+  // Level three: the case stays on the scenario; the progress lives in the attempt's pedagogy state.
+  negotiation?: import("./pedagogy").NegotiationProgress;
   turnKind?: import("./simulation").TurnKind;
 };
 

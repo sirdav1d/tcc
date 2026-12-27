@@ -1,4 +1,5 @@
 import "server-only";
+import { AI_BUSY_RETRY_MS, AI_BUSY_WAIT_LIMIT_MS } from "@/constants/ai";
 import {
   LEVEL_ONE_BUYER_ROLES,
   LEVEL_ONE_CONSUMER_ROLES,
@@ -17,6 +18,10 @@ import {
 } from "@/helpers/game/scenarios";
 import { generateLeadCase } from "@/lib/ai/diagnosis";
 import { generateLevelOneOpening } from "@/lib/ai/level-one";
+import { generateNegotiationCase } from "@/lib/ai/negotiation";
+import { AiUsageError } from "@/lib/ai/usage-error";
+import { drawConditions, drawOfferPrice } from "@/helpers/game/negotiation-case";
+import { reserveLeadCase, reserveNegotiation } from "@/helpers/game/reserve-cases";
 import { readJourneyV2 } from "@/lib/supabase/journey-store";
 import {
   commitSimulationOpening,
@@ -26,8 +31,9 @@ import {
 } from "@/lib/supabase/simulation-store";
 import type { CurrentActor } from "@/types/auth";
 import type { Company } from "@/helpers/ai/diagnosis-prompts";
+import type { TenantConfig, UserJourney } from "@/types/domain";
 import type { PedagogyScenario } from "@/types/pedagogy";
-import type { AttemptView, SimulationPersonaContext } from "@/types/simulation";
+import type { ArenaPhase, AttemptView, SimulationPersonaContext } from "@/types/simulation";
 
 const defaults = {
   prepareSimulationOpening,
@@ -37,6 +43,7 @@ const defaults = {
   readJourneyV2,
   generateLevelOneOpening,
   generateLeadCase,
+  generateNegotiationCase,
 };
 export type SimulationOpeningDependencies = typeof defaults;
 type OpeningEvents = {
@@ -57,17 +64,19 @@ export async function openSimulationConversation(
   if (prepared.kind === "opened") return { attempt: prepared.attempt };
   const { seed, levelId, phase, tenantConfig } =
     prepared.context.scenarioSnapshot;
+  // Levels two and three lead with a qualified lead, whose segment is drawn and whose case the AI writes.
+  const qualifiedLevel = levelId === 2 || levelId === 3;
   const [previous, journey, recentOpenings] = await Promise.all([
     dependencies.getPreviousSimulationLead(actor, { levelId, sessionId }),
     dependencies.readJourneyV2(actor),
-    levelId === 2
+    qualifiedLevel
       ? dependencies.getRecentLeadOpenings(actor, sessionId)
       : Promise.resolve([]),
   ]);
   const mismatch = levelId === 1 && drawLeadMismatch({ seed, phase, journey });
   const drawnSegment = drawIcpSegment({ seed, mismatch, tenantConfig });
   const qualifiedLead =
-    levelId === 2 ? { segment: drawnSegment ?? "B2B" } : undefined;
+    qualifiedLevel ? { segment: drawnSegment ?? "B2B" } : undefined;
   const segment = qualifiedLead?.segment ?? drawnSegment;
   const lead = buildLeadIdentity({
     seed,
@@ -105,7 +114,16 @@ export async function openSimulationConversation(
           },
           dependencies,
         )
-      : {
+      : levelId === 3
+        ? await generateLevelThreeOpeningDraw(
+            actor,
+            sessionId,
+            scenario,
+            persona,
+            levelThreeDraw({ seed, phase, journey, tenantConfig, recentOpenings }),
+            dependencies,
+          )
+        : {
           scenario,
           opening: await generateOpening(
             actor,
@@ -129,7 +147,39 @@ export async function openSimulationConversation(
   return { attempt, openingText: committed?.content ?? drawn.opening.text };
 }
 
-// The case stays on the scenario: the opening text is the only part the browser receives. No template fallback: a failure rejects the opening.
+// Another call of this user is open or being settled: it ends soon, or is released once it is found abandoned. A try that took long
+// before it was left pending is this opening's own call, which would not be released in time.
+const isBusy = (error: unknown, elapsedMs: number) => error instanceof AiUsageError
+  && (error.code === "ai-operation-active" || (error.code === "ai-usage-pending" && elapsedMs < AI_BUSY_RETRY_MS));
+
+// The conversation always opens: when the AI cannot write the case, a written one takes its place. The monthly limit still reaches the
+// seller, because the next message would be refused for it.
+async function writtenOrReserve<T>(write: () => Promise<T>, reserve: () => T): Promise<T> {
+  const giveUpAt = Date.now() + AI_BUSY_WAIT_LIMIT_MS;
+  for (;;) {
+    const startedAt = Date.now();
+    try {
+      return await write();
+    } catch (error) {
+      if (error instanceof AiUsageError && error.code === "ai-limit-reached") throw error;
+      if (!isBusy(error, Date.now() - startedAt) || Date.now() + AI_BUSY_RETRY_MS > giveUpAt) {
+        console.error("Opening case fell back to the reserve.", { errorName: error instanceof Error ? error.name : typeof error });
+        return reserve();
+      }
+    }
+    await new Promise((resolve) => setTimeout(resolve, AI_BUSY_RETRY_MS));
+  }
+}
+
+// The case stays on the scenario: the opening text is the only part the browser receives.
+type CaseDraw = { scenario: PedagogyScenario; opening: { text: string; model: string } };
+function attachCase(scenario: PedagogyScenario, written: { openingText: string; model: string }, attached: Partial<PedagogyScenario>): CaseDraw {
+  return {
+    scenario: { ...scenario, ...attached },
+    opening: { text: written.openingText, model: written.model },
+  };
+}
+
 async function generateLevelTwoOpeningDraw(
   actor: CurrentActor,
   sessionId: string,
@@ -142,18 +192,45 @@ async function generateLevelTwoOpeningDraw(
     recentOpenings: string[];
   },
   dependencies: SimulationOpeningDependencies,
-): Promise<{
-  scenario: PedagogyScenario;
-  opening: { text: string; model: string };
-}> {
-  const written = await dependencies.generateLeadCase(
-    { ...draw, scenario, personaContext, sessionId },
-    { actor },
+): Promise<CaseDraw> {
+  const written = await writtenOrReserve<Pick<Awaited<ReturnType<typeof generateLeadCase>>, "leadCase" | "openingText" | "model">>(
+    () => dependencies.generateLeadCase({ ...draw, scenario, personaContext, sessionId }, { actor }),
+    () => reserveLeadCase({ seed: sessionId, disc: personaContext.persona.disc, pain: draw.pain, market: draw.company.market, recentOpenings: draw.recentOpenings }),
   );
+  return attachCase(scenario, written, { leadCase: written.leadCase });
+}
+
+// The objection rotates on its own salt, so it does not move in step with the pain.
+function levelThreeDraw({ seed, phase, journey, tenantConfig, recentOpenings }: {
+  seed: string; phase: ArenaPhase; journey: UserJourney; tenantConfig: Company & Pick<TenantConfig, "commonObjections"> & Partial<Pick<TenantConfig, "offerConditions">>; recentOpenings: string[];
+}) {
+  const objection = drawPainPoint({ journey: { ...journey, id: `${journey.id}:objection` }, painPoints: tenantConfig.commonObjections });
+  const literal = !drawLeadMismatch({ seed, phase, journey, levelId: 3 });
+  const drawn = drawConditions({ seed, journey, registered: tenantConfig.offerConditions ?? [], objection, literal });
   return {
-    scenario: { ...scenario, leadCase: written.leadCase },
-    opening: { text: written.openingText, model: written.model },
+    company: tenantConfig,
+    pain: drawPainPoint({ journey, painPoints: tenantConfig.productPainPoints }),
+    objection,
+    literal: drawn?.literal ?? literal,
+    price: drawOfferPrice({ seed, averageTicket: tenantConfig.averageTicket }),
+    drawn,
+    recentOpenings,
   };
+}
+
+async function generateLevelThreeOpeningDraw(
+  actor: CurrentActor,
+  sessionId: string,
+  scenario: PedagogyScenario,
+  personaContext: SimulationPersonaContext,
+  draw: ReturnType<typeof levelThreeDraw>,
+  dependencies: SimulationOpeningDependencies,
+): Promise<CaseDraw> {
+  const written = await writtenOrReserve<Pick<Awaited<ReturnType<typeof generateNegotiationCase>>, "negotiation" | "openingText" | "model">>(
+    () => dependencies.generateNegotiationCase({ ...draw, scenario, personaContext, sessionId }, { actor }),
+    () => reserveNegotiation({ seed: sessionId, disc: personaContext.persona.disc, objection: draw.objection, market: draw.company.market, price: draw.price, recentOpenings: draw.recentOpenings }),
+  );
+  return attachCase(scenario, written, { negotiation: written.negotiation });
 }
 
 async function generateOpening(

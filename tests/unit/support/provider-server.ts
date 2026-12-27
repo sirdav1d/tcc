@@ -64,6 +64,7 @@ function configurationOutput() {
       averageTicket: 1000,
       decisionCriteria: ["Redução de retrabalho"],
       icpCriteria: { segments: ["B2B"], size: null, redFlags: [] },
+      offerConditions: null,
     },
     deferredFields: [],
     reply: "O resumo está pronto para sua revisão.",

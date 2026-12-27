@@ -11,6 +11,7 @@ const WRITTEN: Record<string, string> = { "Comprei em 2019": "comprou em 2019", 
 const support = (leadQuote: string, diagnosisQuote = WRITTEN[leadQuote] ?? "comprou em 2019") => ({ leadQuote, diagnosisQuote });
 const good: DiagnosisJudgement = { conclusion: "matches", conclusionQuote: "Precisa de placa de vídeo",
   supports: [support("Comprei em 2019"), support("só nos lançamentos")], invented: [], comment: "Bom." };
+const oneFact = "Ela comprou em 2019. Precisa de placa de vídeo.";
 const told = [{ clueId: "today-1", quote: "Comprei em 2019" }, { clueId: "obstacle-1", quote: "só nos lançamentos" }];
 const review = (judgement: DiagnosisJudgement, diagnosis = text) =>
   reviewDiagnosis({ judgement, diagnosis, need: leadCase.need, opening: caseOpening, leadReplies: replies, clues: leadCase.clues, told });
@@ -38,11 +39,11 @@ describe("aprovação do diagnóstico", () => {
     expect(judged(`${written} Ela usa o Photoshop diariamente.`).approved).toBe(true);
   });
   it("conta uma vez só o mesmo fato repetido", () => {
-    expect(review({ ...good, supports: [support("Comprei em 2019"), support("em 2019")] }).problem).toBe("support");
+    expect(review({ ...good, supports: [support("Comprei em 2019"), support("em 2019")] }, oneFact).problem).toBe("support");
   });
   it("descarta apoio que o lead não disse, o que só está na abertura e o trecho fora do diagnóstico", () => {
-    expect(review({ ...good, supports: [support("Comprei em 2019"), support("Quero colocar mais memória")] }).problem).toBe("support");
-    expect(review({ ...good, supports: [support("Comprei em 2019"), support("só nos lançamentos", "tem gato")] }).problem).toBe("support");
+    expect(review({ ...good, supports: [support("Comprei em 2019"), support("Quero colocar mais memória")] }, oneFact).problem).toBe("support");
+    expect(review({ ...good, supports: [support("Comprei em 2019"), support("só nos lançamentos", "tem gato")] }, oneFact).problem).toBe("support");
   });
   it.each(["differs", "absent"] as const)("reprova pela conclusão quando ela é %s, mesmo com apoios", (conclusion) => {
     expect(review({ ...good, conclusion })).toMatchObject({ approved: false, problem: "conclusion" });
@@ -68,7 +69,26 @@ describe("aprovação do diagnóstico", () => {
   it("não conta como apoio um trecho do diagnóstico que não fala do que o lead disse", () => {
     const supports = [support("Comprei em 2019"), support("só nos lançamentos")];
     const vague = supports.map((item) => ({ ...item, diagnosisQuote: "Precisa de placa de vídeo" }));
-    expect(review({ ...good, supports: vague }).problem).toBe("support");
+    expect(review({ ...good, supports: vague }, "Precisa de placa de vídeo.").problem).toBe("support");
+  });
+  describe("quando o juiz entende o diagnóstico e copia mal os trechos", () => {
+    const said = ["Já convivo com isso há uns dois anos.", "Sim, tentei ajustar sozinha, sem pedir ajuda a ninguém."];
+    const facts = [{ clueId: "today-1", quote: said[0] }, { clueId: "obstacle-1", quote: "tentei ajustar sozinha, sem pedir ajuda a ninguém" }];
+    const judged = (diagnosis: string, supports: DiagnosisJudgement["supports"] = []) => reviewDiagnosis({ judgement: { ...good, supports }, diagnosis,
+      need: "uma solução definitiva, feita por quem é da área", opening: caseOpening, leadReplies: said, clues: leadCase.clues, told: facts });
+
+    it("o servidor acha os dois fatos que o vendedor citou com as palavras dele", () => {
+      const written = "ela precisa de uma solução definitiva, pq convive com isso faz dois anos, já tentou ajustar sozinha sem ajuda e o problema voltou";
+      expect(judged(written, [{ diagnosisQuote: "convive há dois anos", leadQuote: "convive com o problema" }])).toMatchObject({
+        approved: true, missedStage: null,
+        supports: [{ diagnosisQuote: "convive com isso faz dois anos", leadQuote: said[0] }, { diagnosisQuote: "já tentou ajustar sozinha sem ajuda", leadQuote: facts[1].quote }],
+      });
+    });
+    it("um fato só, uma palavra em comum ou a conclusão sozinha continuam sem apoio", () => {
+      expect(judged("Ela precisa de uma solução definitiva, porque convive com isso há dois anos.")).toMatchObject({ problem: "support", supports: [{ leadQuote: said[0] }] });
+      expect(judged("Ela precisa de uma solução definitiva, porque passaram muitos anos e ela já tentou.").supports).toEqual([]);
+      expect(judged("Ela precisa de uma solução definitiva, feita por quem é da área.").supports).toEqual([]);
+    });
   });
   it("mostra só o primeiro problema: conclusão, inventado, apoio", () => {
     expect(review({ ...good, conclusion: "differs", invented: ["tem três filhos"], supports: [] }, `${text} Ela tem três filhos.`).problem).toBe("conclusion");

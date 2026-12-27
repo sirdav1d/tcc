@@ -140,8 +140,8 @@ begin
 
   -- The admin holds this attempt because the seller already has an active one.
   insert into public.simulation_sessions(id, tenant_id, user_id, level_id, phase, status, schema_version, clock_started_at, clock_paused)
-    values (v_level_two, v_tenant, '00000000-0000-4000-8000-000000000002', 3, 'simulation', 'active', 2, now(), false);
-  perform pg_temp.check(not (select clock_paused from public.simulation_sessions where id = v_level_two), 'Level 3 attempt started paused');
+    values (v_level_two, v_tenant, '00000000-0000-4000-8000-000000000002', 4, 'simulation', 'active', 2, now(), false);
+  perform pg_temp.check(not (select clock_paused from public.simulation_sessions where id = v_level_two), 'Level 4 attempt started paused');
 
   perform pg_temp.check(has_function_privilege('service_role', 'public.prepare_simulation_opening(uuid,uuid,uuid)', 'execute')
     and has_function_privilege('service_role', 'public.commit_simulation_opening(uuid,uuid,uuid,jsonb,jsonb,jsonb)', 'execute')

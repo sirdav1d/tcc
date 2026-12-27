@@ -279,7 +279,7 @@ describe("Level 1 inbound lead", () => {
     expect(needsLeadOpening({ levelId: 1, status: "active", messages: [message] })).toBe(false);
     expect(needsLeadOpening({ levelId: 1, status: "completed", messages: [] })).toBe(false);
     expect(needsLeadOpening({ levelId: 2, status: "active", messages: [] })).toBe(true);
-    expect(needsLeadOpening({ levelId: 3, status: "active", messages: [] })).toBe(false);
+    expect(needsLeadOpening({ levelId: 4, status: "active", messages: [] })).toBe(false);
   });
 
   it("gives each profile and mood one customer voice, the same on every level", () => {

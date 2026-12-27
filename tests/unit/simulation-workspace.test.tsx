@@ -9,6 +9,7 @@ import { questionsLeftText } from "@/helpers/game/level-two-progress";
 import { buildAttemptDiagnosis } from "./support/diagnosis-view";
 import { buildAttempt, buildTurnResult } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
+import { buildAttemptNegotiation } from "./support/attempt-negotiation";
 import type { AttemptView } from "@/types/simulation";
 import { openSimulationActions, selectSimulationAction } from "./support/simulation-ui";
 
@@ -259,7 +260,7 @@ describe("one-click introduction", () => {
       render(<SimulationWorkspace companyContext={companyContext} initialJourney={{ ...levelOneJourney, phase: "boss" }} initialAttempt={{ ...talking, phase: "boss", checklist: answered }} />);
       fireEvent.click(screen.getByRole("button", { name: "Desqualificar lead" }));
       expect(await screen.findByText("Até mais!")).toBeTruthy();
-      const showResult = await screen.findByRole("button", { name: "Ver resultado da tentativa" });
+      const showResult = await screen.findByRole("button", { name: "Avançar para o resultado" });
       expect(screen.queryByRole("button", { name: "Ver conversa" })).toBeNull();
       expect(screen.queryByText("Não atende")).toBeNull();
       expect(document.querySelector("canvas[aria-hidden]")).toBeNull();
@@ -389,13 +390,15 @@ describe("one-click introduction", () => {
 describe("level completion confetti", () => {
   const confetti = () => document.querySelector("canvas[aria-hidden]");
   const wonJourney = buildJourney({ currentLevel: 4, phase: "briefing", completedLevels: [0, 1, 2, 3], version: 2 });
+  // Level four is the one whose conversation opens with the lead, so the generic result flow runs on it.
+  const wonLevelFour = buildJourney({ currentLevel: 5, phase: "briefing", completedLevels: [0, 1, 2, 3, 4], version: 2 });
   async function win(phase: "simulation" | "boss") {
     vi.stubGlobal("fetch", vi.fn().mockImplementation(async (_url, init) => {
-      const result = buildTurnResult(JSON.parse(init.body).requestId, buildAttempt({ levelId: 3, phase, status: "completed", stateVersion: 1 }));
-      result.journey = phase === "boss" ? wonJourney : { ...wonJourney, currentLevel: 3, phase, completedLevels: [0, 1, 2] };
+      const result = buildTurnResult(JSON.parse(init.body).requestId, buildAttempt({ levelId: 4, phase, status: "completed", stateVersion: 1 }));
+      result.journey = phase === "boss" ? wonLevelFour : { ...wonLevelFour, currentLevel: 4, phase, completedLevels: [0, 1, 2, 3] };
       return new Response(`event: final\ndata: ${JSON.stringify(result)}\n\n`);
     }));
-    render(<SimulationWorkspace companyContext={companyContext} initialJourney={buildJourney({ currentLevel: 3, phase })} initialAttempt={buildAttempt({ levelId: 3, phase })} />);
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={buildJourney({ currentLevel: 4, phase })} initialAttempt={buildAttempt({ levelId: 4, phase })} />);
     send("Podemos seguir?");
     await screen.findByRole("button", { name: "Ver conversa" });
   }
@@ -404,7 +407,7 @@ describe("level completion confetti", () => {
     const canvas = confetti();
     expect(canvas).not.toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Ver conversa" }));
-    fireEvent.click(screen.getByRole("button", { name: "Ver resultado da tentativa" }));
+    fireEvent.click(screen.getByRole("button", { name: "Avançar para o resultado" }));
     expect(confetti()).toBe(canvas);
   });
   it("does not celebrate a simulation win", async () => {
@@ -443,4 +446,90 @@ describe("leaving a conversation that already started", () => {
   await waitFor(() => expect(mocks.phase).toHaveBeenCalledTimes(1));
   expect(screen.queryByRole("alertdialog")).toBeNull();
  });
+});
+
+describe("level three attempt in the workspace", () => {
+  const notice = "A empresa não oferece isto.";
+  const negotiated = (overrides: Partial<AttemptView> = {}) => buildAttempt({ levelId: 3, messages: [{ id: "opening", role: "assistant", content: "Achei caro." }], negotiation: buildAttemptNegotiation({ notice }), ...overrides });
+
+  const objection = { id: "opening", role: "assistant" as const, content: "Achei caro." };
+  const levelThree = buildJourney({ currentLevel: 3, phase: "simulation" });
+  const hint = buildAttemptNegotiation().hint!;
+  const openNegotiation = (current = negotiated({ negotiation: buildAttemptNegotiation() })) => render(<SimulationWorkspace companyContext={companyContext} initialJourney={levelThree} initialAttempt={current} />);
+  const sendOffer = () => screen.queryByRole("button", { name: "Enviar proposta" });
+  const log = () => screen.getByRole("log", { name: "Conversa com o lead" });
+
+  it("opens with the seller's offer, and the objection and the idea come only after the click", () => {
+    vi.stubGlobal("fetch", vi.fn());
+    openNegotiation();
+    expect(within(log()).queryByText(objection.content)).toBeNull();
+    expect(screen.queryByText(hint)).toBeNull();
+    expect(screen.queryByLabelText("Mensagem ao lead")).toBeNull();
+    fireEvent.click(sendOffer()!);
+    const text = log().textContent!;
+    expect(text.indexOf("notebook para edição")).toBeGreaterThan(-1);
+    expect(text.indexOf(objection.content)).toBeGreaterThan(text.indexOf("notebook para edição"));
+    expect(screen.getByText(hint)).toBeTruthy();
+    expect(sendOffer()).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText("Mensagem ao lead"));
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("shows the payment and delivery terms of the offer before and after it is sent", () => {
+    const offer = { product: "notebook para edição", price: 1500, payment: "em até 3 vezes no cartão", delivery: "em até 15 dias úteis" };
+    openNegotiation(negotiated({ negotiation: buildAttemptNegotiation({ offer }) }));
+    const described = document.getElementById(sendOffer()!.getAttribute("aria-describedby")!)!.textContent;
+    fireEvent.click(sendOffer()!);
+    for (const term of [offer.payment, offer.delivery]) {
+      expect(described).toContain(term);
+      expect(log().textContent).toContain(term);
+    }
+  });
+
+  it.each<[string, Partial<AttemptView>]>([
+    ["after the seller already wrote", { messages: [objection, { id: "u", role: "user", content: "Entendo." }] }],
+    ["after the attempt ended", { status: "game_over" }],
+  ])("keeps the offer at the top of the conversation %s", (_name, overrides) => {
+    openNegotiation(negotiated({ messages: [objection], ...overrides }));
+    if (overrides.status) fireEvent.click(screen.getByRole("button", { name: "Ver conversa" }));
+    expect(sendOffer()).toBeNull();
+    const text = log().textContent!;
+    expect(text.indexOf("notebook para edição")).toBeGreaterThan(-1);
+    expect(text.indexOf(objection.content)).toBeGreaterThan(text.indexOf("notebook para edição"));
+  });
+
+  it("shows the objection right away when the attempt has no offer to send", () => {
+    openNegotiation(negotiated({ messages: [objection], negotiation: null }));
+    expect(within(log()).getByText(objection.content)).toBeTruthy();
+    expect(sendOffer()).toBeNull();
+  });
+
+  it.each([["completed", true], ["game_over", false]] as const)("keeps the last messages of a match %s until the player moves on, with the way forward in the place of the field", async (status, celebrates) => {
+    const talking = negotiated({ negotiation: buildAttemptNegotiation(), messages: [objection, { id: "u", role: "user", content: "Entendo." }, { id: "a", role: "assistant", content: "Atraso já me custou caro." }] });
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async (_url, init) => {
+      const request = JSON.parse(init.body);
+      const messages = [...talking.messages, { id: "d", role: "user" as const, content: request.message }, { id: "f", role: "assistant" as const, content: "Isso resolve." }];
+      return new Response(`event: final\ndata: ${JSON.stringify(buildTurnResult(request.requestId, { ...talking, stateVersion: 2, status, messages }))}\n\n`);
+    }));
+    openNegotiation(talking);
+    fireEvent.change(screen.getByLabelText("Mensagem ao lead"), { target: { value: "Garanto em 48 horas." } });
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
+    expect(await within(log()).findByText("Isso resolve.")).toBeTruthy();
+    const forward = await screen.findByRole("button", { name: "Avançar para o resultado" });
+    expect(screen.queryByLabelText("Mensagem ao lead")).toBeNull();
+    expect(document.querySelector("canvas[aria-hidden]") !== null).toBe(celebrates);
+    fireEvent.click(forward);
+    expect(screen.getByRole("button", { name: "Ver conversa" })).toBeTruthy();
+  });
+
+  it("shows the notice of an active attempt once in the conversation", () => {
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={buildJourney({ currentLevel: 3, phase: "simulation" })} initialAttempt={negotiated()} />);
+    expect(screen.getAllByRole("alert").filter((alert) => alert.textContent === notice)).toHaveLength(1);
+  });
+
+  it("drops the notice once the attempt ended", () => {
+    render(<SimulationWorkspace companyContext={companyContext} initialJourney={buildJourney({ currentLevel: 3, phase: "simulation" })} initialAttempt={negotiated({ status: "game_over" })} />);
+    fireEvent.click(screen.getByRole("button", { name: "Ver conversa" }));
+    expect(screen.queryByText(notice)).toBeNull();
+  });
 });

@@ -58,6 +58,7 @@ describe("Supabase read store", () => {
       icpCriteria: { segments: ["B2C"], size: null, redFlags: [] },
     });
     expect(tenantConfig.select).toHaveBeenCalledWith(expect.stringContaining("icp_criteria"));
+    expect(tenantConfig.select).toHaveBeenCalledWith(expect.stringContaining("offer_conditions"));
     expect(tenantConfig.eq).toHaveBeenCalledWith("tenant_id", actor.tenant.id);
   });
 
@@ -87,6 +88,31 @@ describe("Supabase read store", () => {
       decisionCriteria: [],
       averageTicket: 42000,
     });
+  });
+
+  it("normalizes malformed offered conditions to an empty list", async () => {
+    mockReadClients({
+      tenant_config: createQuery({
+        data: {
+          id: "config-conditions",
+          tenant_id: actor.tenant.id,
+          sales_framework: "SPIN",
+          ideal_customer_profile: "SaaS B2B",
+          product_pain_points: ["Rampa"],
+          common_objections: ["Preço"],
+          average_ticket: "42000",
+          market: "Tecnologia",
+          decision_criteria: ["ROI"],
+          icp_criteria: null,
+          offer_conditions: "Garantia de 1 ano",
+          updated_at: "2026-08-11T00:00:00.000Z",
+        },
+        error: null,
+      }),
+    });
+    const { getTenantConfig } = await import("@/lib/supabase/read-store");
+
+    await expect(getTenantConfig(actor)).resolves.toMatchObject({ offerConditions: [] });
   });
 
   it("rejects a missing tenant configuration instead of returning unscoped data", async () => {

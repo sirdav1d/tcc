@@ -16,13 +16,13 @@ create table auth.users(id uuid primary key, email text, raw_user_meta_data json
 create table auth.sessions(id uuid primary key default gen_random_uuid(), user_id uuid references auth.users(id));
 create table auth.refresh_tokens(user_id text);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;`;
-// A level-3 final challenge already running for 10 minutes when the time limit is introduced.
+// A level-4 final challenge already running for 10 minutes when the time limit is introduced.
 const inProgressChallenge = `
 insert into auth.users(id, email) values ('00000000-0000-4000-8000-000000000301', 'progress@example.test');
 insert into public.user_journey(tenant_id, user_id, current_level, phase)
-  select tenant_id, id, 3, 'boss' from public.users where id = '00000000-0000-4000-8000-000000000301';
+  select tenant_id, id, 4, 'boss' from public.users where id = '00000000-0000-4000-8000-000000000301';
 insert into public.simulation_sessions(id, tenant_id, user_id, level_id, phase, status, schema_version, active_elapsed_ms, clock_started_at, clock_paused)
-  select '00000000-0000-4000-8000-000000000302', tenant_id, id, 3, 'boss', 'active', 2, 600000, now(), false
+  select '00000000-0000-4000-8000-000000000302', tenant_id, id, 4, 'boss', 'active', 2, 600000, now(), false
   from public.users where id = '00000000-0000-4000-8000-000000000301';
 insert into public.simulation_turns(session_id, tenant_id, user_id, request_id, ordinal, payload_hash, status, message, response, evaluation, result, committed_at)
   select '00000000-0000-4000-8000-000000000302', tenant_id, id, gen_random_uuid(), 1, 'fixture', 'committed', 'Pergunta', 'Resposta',

@@ -4,9 +4,9 @@ export const MAX_SIMULATION_MESSAGE_LENGTH = 4_000;
 export const MAX_CRM_FIELD_LENGTH = 5_000;
 export const MIN_LEARNING_CRM_FIELD_LENGTH = 3;
 export const RECOVERY_WINS_REQUIRED = 2;
-export const SIMULATION_WINS_TO_UNLOCK: Readonly<Record<GameLevelId, number>> = { 0: 1, 1: 4, 2: 4, 3: 1, 4: 1, 5: 1 };
+export const SIMULATION_WINS_TO_UNLOCK: Readonly<Record<GameLevelId, number>> = { 0: 1, 1: 4, 2: 4, 3: 4, 4: 1, 5: 1 };
 // Levels where the lead plays a customer on WhatsApp instead of a sales-training persona.
-export const LEAD_OPENED_LEVELS: ReadonlySet<GameLevelId> = new Set<GameLevelId>([1, 2]);
+export const LEAD_OPENED_LEVELS: ReadonlySet<GameLevelId> = new Set<GameLevelId>([1, 2, 3]);
 // Time to read the last messages of a level one attempt before the result.
 export const LEVEL_ONE_READING_PAUSE_MS = 4_000;
 // Only for texts: the database enforces the limit in private.boss_time_limit_ms().

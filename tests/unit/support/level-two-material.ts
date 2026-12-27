@@ -2,11 +2,6 @@ import type { LevelTwoMaterialContent } from "@/types/level-two-material";
 
 // A valid company material: the words belong to the company, the option ids to the fixed roles.
 export const companyMaterial: LevelTwoMaterialContent = {
-  example: {
-    opening: "Oi! Meu notebook engasga nos jogos novos e queria saber o que dá para fazer.",
-    investigatingQuestion: "Quais jogos engasgam mais e em que momento isso acontece?",
-    rushedOffer: "Tenho uma placa de vídeo ótima. Posso te mandar a proposta agora?",
-  },
   situations: {
     request: {
       leadQuote: "Preciso de uma placa de vídeo nova para jogar. Quanto custa?",

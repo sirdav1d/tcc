@@ -33,7 +33,7 @@ insert into public.simulation_turns(session_id, tenant_id, user_id, request_id, 
 insert into public.simulation_turns(id, session_id, user_id, tenant_id, request_id, ordinal, payload_hash, status, message, expected_journey_version, expected_state_version, crm_version, crm_snapshot, expires_at)
   values (gen_random_uuid(), '00000000-0000-4000-8000-000000000201', '00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001', gen_random_uuid(), 2, 'fixture', 'reserved', 'Ainda pendente', 1, 0, 0, '{}', now() + interval '1 hour');
 insert into public.simulation_sessions(id, tenant_id, user_id, level_id, phase, status, schema_version, clock_started_at, clock_paused)
-  values ('00000000-0000-4000-8000-000000000202', '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', 3, 'simulation', 'active', 2, now(), false);
+  values ('00000000-0000-4000-8000-000000000202', '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', 4, 'simulation', 'active', 2, now(), false);
 `;
 const fixture = `
 begin;

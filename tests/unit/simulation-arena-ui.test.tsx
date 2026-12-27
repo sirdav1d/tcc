@@ -14,6 +14,7 @@ import { buildAttemptDiagnosis } from "./support/diagnosis-view";
 import { buildLevelOneProgress } from "@/helpers/game/level-one-progress";
 import type { LevelOneDecision, LevelOneSupport } from "@/types/pedagogy";
 import { buildCrmState } from "./support/simulation";
+import { buildAttemptNegotiation } from "./support/attempt-negotiation";
 
 const BOSS_DURATION_MS = 480_000;
 const lead = { name: "Carolina Ribeiro", role: "Diretora financeira", disc: null };
@@ -154,8 +155,8 @@ describe("level one criteria map", () => {
   });
 
   it("preserves the warmup list for other levels and keeps the boss alert below the map", () => {
-    const { rerender } = render(<ConversationSupport level={LEVELS[3]} phase="simulation" support="guided" checklist={[]} vagueFactId={null} onReview={vi.fn()} />);
-    expect(screen.getByText(LEVELS[3].warmup[0])).toBeTruthy();
+    const { rerender } = render(<ConversationSupport level={LEVELS[4]} phase="simulation" support="guided" checklist={[]} vagueFactId={null} onReview={vi.fn()} />);
+    expect(screen.getByText(LEVELS[4].warmup[0])).toBeTruthy();
     expect(screen.queryByText("Critérios do ICP")).toBeNull();
     rerender(<ConversationSupport level={LEVELS[1]} phase="boss" support="independent" checklist={checklist} vagueFactId={null} onReview={vi.fn()} />);
     const map = screen.getByRole("list", { name: "Critérios do ICP" });
@@ -356,5 +357,31 @@ describe("latest message visibility", () => {
     for (const top of [800, 700]) { viewport.scrollTop = top; fireEvent.scroll(viewport); }
     rerender(<SimulationChat model={{ ...model, decisionNotice: null, messages: [...model.messages, { id: "reply", role: "assistant", content: "Preciso em 24 horas." }] }} />);
     await waitFor(() => expect(viewport.scrollTop).toBeGreaterThan(700));
+  });
+});
+
+describe("level three conversation", () => {
+  const listNames = (region: HTMLElement) => within(region).getAllByRole("list").map((list) => list.getAttribute("aria-label"));
+
+  it("shows the case's stages and conditions instead of the generic list or the ICP checklist", () => {
+    render(<ConversationSupport level={LEVELS[3]} phase="simulation" support="guided" checklist={[]} vagueFactId={null} onReview={vi.fn()} negotiation={buildAttemptNegotiation()} />);
+    const region = screen.getByRole("region", { name: "Apoio à conversa" });
+    expect(listNames(region)).toEqual(["Condições da empresa", "Etapas da negociação"]);
+  });
+
+  it("shows only the stages, with no sentence, while there is no case", () => {
+    render(<ConversationSupport level={LEVELS[3]} phase="simulation" support="guided" checklist={[]} vagueFactId={null} onReview={vi.fn()} negotiation={null} />);
+    const region = screen.getByRole("region", { name: "Apoio à conversa" });
+    expect(listNames(region)).toEqual(["Etapas da negociação"]);
+    expect(region.querySelector("p")).toBeNull();
+  });
+
+  it("shows the server's notice once, without the failure codes repeating it, and nothing after the attempt ended", () => {
+    const notice = "A empresa não oferece isto.";
+    const { unmount } = render(<SimulationChat model={{ ...chatModel(), level: LEVELS[3], failureCodes: ["violated:confrontation"], negotiationNotices: [notice] }} />);
+    expect(screen.getAllByRole("alert").map((alert) => alert.textContent)).toEqual([notice]);
+    unmount();
+    render(<SimulationChat model={{ ...chatModel(), level: LEVELS[3], failureCodes: ["violated:confrontation"], negotiationNotices: [] }} />);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

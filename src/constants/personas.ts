@@ -38,7 +38,7 @@ export const PERSONAS = {
     bossConstraints: ["Faz só o pedido e espera o SDR perguntar o resto."],
   },
   3: {
-    defaultMood: "hostil",
+    defaultMood: "evasivo",
     regularConstraints: [
       "Pressiona preço para testar maturidade do SDR.",
       "Reage mal a confronto direto ou desconto concedido cedo.",

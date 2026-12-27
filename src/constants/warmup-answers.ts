@@ -13,9 +13,9 @@ export const WARMUP_ANSWERS: Record<WarmupLevel, Record<string,{answer:string; e
     "n2-diagnosis":{answer:"grounded",explanation:"Um diagnóstico se sustenta quando a conclusão combina com o que o lead contou e cita pelo menos duas falas dele. Afirmar algo que ele não disse não serve."},
   },
   3: {
-    "n3-type":{answer:"cause",explanation:"“Achei caro” pode ser falta de verba ou dúvida sobre o resultado da solução. Cada motivo pede uma resposta diferente, então pergunte qual é o dele."},
-    "n3-welcome":{answer:"acknowledge",explanation:"Primeiro mostre que entendeu o medo do lead. Depois, pergunte mais sobre ele. Minimizar o medo ou apressar a decisão faz o lead se fechar."},
-    "n3-isolate":{answer:"isolate",explanation:"Pergunte se algo além do preço impede a compra. Quando você sabe o motivo real, consegue responder ao que preocupa o lead."},
+    "n3-welcome":{answer:"acknowledge",explanation:"Primeiro mostre que entendeu a preocupação do lead. Depois, pergunte mais sobre ela. Discutir com o lead ou apressar a decisão faz ele se fechar."},
+    "n3-reason":{answer:"open",explanation:"Uma pergunta aberta faz o lead contar o que está por trás da objeção. Desconto ou mais detalhes do produto respondem antes de você saber qual é o motivo."},
+    "n3-answer":{answer:"solves",explanation:"Responda com a condição que resolve o motivo real que o lead contou. Outra condição, mesmo boa, não convence quem tem outra preocupação. Prometer algo que a empresa não oferece também não serve, porque o lead cobra depois."},
   },
   4: {
     "n4-priority":{answer:"uncertain",explanation:"Anote o que o lead confirmou e o que ainda falta perguntar. Assim, quem ler o CRM sabe em que ponto a conversa parou."},

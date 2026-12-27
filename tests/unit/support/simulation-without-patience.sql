@@ -222,7 +222,7 @@ declare
   v_reserved jsonb;
   v_session uuid;
 begin
-  update public.user_journey set current_level = 3, phase = 'simulation' where user_id = '00000000-0000-4000-8000-000000000003';
+  update public.user_journey set current_level = 4, phase = 'simulation' where user_id = '00000000-0000-4000-8000-000000000003';
   v_journey := private.simulation_journey_view('00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001');
   v_start := public.start_simulation_attempt('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003',
     gen_random_uuid(), (v_journey ->> 'version')::integer, 'simulation');

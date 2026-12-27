@@ -1,10 +1,6 @@
 import type { WarmupQuestion } from "@/types/warmup";
 
-export type LevelTwoExample = {
-  opening: string;
-  investigatingQuestion: string;
-  rushedOffer: string;
-};
+export type MaterialLevelId = 2 | 3;
 
 export type LevelTwoSituationSlot = "request" | "question" | "diagnosis";
 
@@ -17,12 +13,29 @@ export type LevelTwoSituationContent = {
 
 // Stored per company: only texts, never the right answers, which the server keeps by role.
 export type LevelTwoMaterialContent = {
-  example: LevelTwoExample;
   situations: Record<LevelTwoSituationSlot, LevelTwoSituationContent>;
 };
 
-export type LevelTwoMaterialView = {
-  source: "company" | "generic";
-  example: LevelTwoExample;
-  questions: WarmupQuestion[];
+export type LevelThreeSituationSlot = "welcome" | "reason" | "answer";
+
+// The answer slot keeps its two conditions apart, so the server can check which one each option cites.
+export type LevelThreeAnswerContent = {
+  leadQuote: string;
+  conditions: string[];
+  options: Record<string, string>;
 };
+
+export type LevelThreeMaterialContent = {
+  // The three situations are one conversation about this single objection. The story is the plan the AI writes first; it is never shown.
+  objection: string;
+  story: string;
+  situations: {
+    welcome: Omit<LevelTwoSituationContent, "situation">;
+    reason: Omit<LevelTwoSituationContent, "situation">;
+    answer: LevelThreeAnswerContent;
+  };
+};
+
+export type LevelMaterialContent = LevelTwoMaterialContent | LevelThreeMaterialContent;
+
+export type LevelTwoMaterialView = { levelId: MaterialLevelId; source: "company" | "generic"; questions: WarmupQuestion[] };

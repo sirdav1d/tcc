@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  ArrowRight,
   ArrowUp,
   ChevronUp,
   CircleAlert,
@@ -72,6 +73,8 @@ type ChatModel = {
   feedback: string;
   failureCodes: string[];
   decisionNotice: LevelOneDecision | null;
+  // The server's notice for the seller's last message, shown only while the match runs.
+  negotiationNotices?: string[];
   input: string;
   isBusy: boolean;
   isStreaming: boolean;
@@ -88,10 +91,14 @@ type ChatModel = {
   onInputChange: (value: string) => void;
   onSubmit: () => void;
   introduction: string | null;
+  // Level 3: the conversation opens with the seller's offer, still to be sent.
+  offerPending?: boolean;
   onIntroduce: () => void;
   onSynchronize: () => void;
   onRestart: () => void;
   onReview: (origin?: HTMLElement) => void;
+  // The attempt ended: the way to the result takes the place of the message field, and the conversation gets the room to be read.
+  onShowResult?: (() => void) | null;
 };
 
 function chatHeading({
@@ -198,7 +205,7 @@ export function SimulationChat({
       <CardContent>
         <MessageScrollerProvider autoScroll defaultScrollPosition="end">
           <FollowLatestMessage
-            trigger={`${model.messages.at(-1)?.id}:${hasNotice}:${Boolean(drawer)}`}
+            trigger={`${model.messages.at(-1)?.id}:${hasNotice}:${Boolean(drawer)}:${Boolean(model.onShowResult)}`}
           />
           <MessageScroller
             role="log"
@@ -207,16 +214,8 @@ export function SimulationChat({
           >
             <MessageScrollerViewport aria-label="Mensagens" tabIndex={0}>
               <MessageScrollerContent className="gap-4 p-4 sm:p-6">
-                {model.messages.length === 0 && !model.awaitingLead && (
-                  <Empty>
-                    <EmptyHeader>
-                      <EmptyTitle>Comece a conversa</EmptyTitle>
-                      <EmptyDescription>
-                        Envie sua primeira abordagem para conhecer o contexto do
-                        lead.
-                      </EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
+                {model.messages.length === 0 && (
+                  <EmptyConversation model={model} />
                 )}
                 {model.messages.map((message) => (
                   <MessageScrollerItem key={message.id} messageId={message.id}>
@@ -266,6 +265,28 @@ export function SimulationChat({
   );
 }
 
+function EmptyConversation({ model }: { model: ChatModel }) {
+  if (model.awaitingLead)
+    return model.offerPending && model.isStreaming ? (
+      <Empty>
+        <Spinner aria-hidden />
+        <EmptyDescription>Preparando a sua proposta…</EmptyDescription>
+      </Empty>
+    ) : null;
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyTitle>Comece a conversa</EmptyTitle>
+        <EmptyDescription>
+          {model.offerPending
+            ? "Envie a proposta para o lead e leia a resposta dele."
+            : "Envie sua primeira abordagem para conhecer o contexto do lead."}
+        </EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );
+}
+
 function ComposerArea({
   model,
   inputDisabled,
@@ -280,10 +301,18 @@ function ComposerArea({
   suggestion?: ReactNode;
 }) {
   const [introducing, setIntroducing] = useState(false);
+  if (model.onShowResult)
+    return (
+      <Button className="w-full" onClick={model.onShowResult}>
+        Avançar para o resultado
+        <ArrowRight data-icon="inline-end" />
+      </Button>
+    );
   if (model.introduction !== null && !model.isStreaming)
     return (
       <IntroductionPrompt
         introduction={model.introduction}
+        label={model.offerPending ? "Enviar proposta" : "Apresentar-se"}
         disabled={model.isBusy || model.bossLocked || model.awaitingLead}
         onIntroduce={() => {
           setIntroducing(true);
@@ -381,10 +410,12 @@ function DecisionPrompt({
 
 function IntroductionPrompt({
   introduction,
+  label,
   disabled,
   onIntroduce,
 }: {
   introduction: string;
+  label: string;
   disabled: boolean;
   onIntroduce: () => void;
 }) {
@@ -393,7 +424,7 @@ function IntroductionPrompt({
     <div className="flex w-full flex-col gap-3">
       <Bubble size="lg" variant="tinted" align="end">
         <BubbleContent>
-          <span id={previewId}>{introduction}</span>
+          <span id={previewId} className="whitespace-pre-line">{introduction}</span>
         </BubbleContent>
       </Bubble>
       <Button
@@ -402,7 +433,7 @@ function IntroductionPrompt({
         aria-describedby={previewId}
         onClick={onIntroduce}
       >
-        Apresentar-se
+        {label}
       </Button>
     </div>
   );
@@ -449,7 +480,7 @@ function SimulationMessage({
         >
           <BubbleContent>
             {seller ? (
-              message.content
+              <span className="whitespace-pre-line">{message.content}</span>
             ) : message.content ? (
               <MessageResponse>{message.content}</MessageResponse>
             ) : (
@@ -537,7 +568,9 @@ function TrainingFeedback({ model }: { model: ChatModel }) {
 }
 
 // At Level 2 the server writes the notice, because it names the part of the summary to fix.
-function violationNotices({ level, failureCodes, decisionNotice, conversationClosed, feedback }: ChatModel) {
+function violationNotices({ level, failureCodes, decisionNotice, conversationClosed, feedback, negotiationNotices }: ChatModel) {
+  // Level 3 notices come from the negotiation alone; its failure codes would repeat them.
+  if (level.id === 3) return negotiationNotices ?? [];
   if (!LEAD_OPENED_LEVELS.has(level.id)) return [];
   const messages = violationMessages(
     failureCodes,

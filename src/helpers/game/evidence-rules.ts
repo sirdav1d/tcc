@@ -18,13 +18,6 @@ function triageDecision(s: PedagogyScenario) {
   if (s.teamSize < 10) return /^como voces tem (4|quatro) vendedores, a equipe esta abaixo do minimo de (10|dez); nao vou avancar esta oportunidade\.?$/;
   return /^como voces atendem empresas b2b e tem (18|dezoito) vendedores, vamos aprofundar a descoberta\.?$/;
 }
-function objectionRules(s: PedagogyScenario): EvidenceRule[] {
-  return [
-    rule("acknowledged", /^entendo sua preocupacao(?: com (?:a adocao|o custo de implantacao))?\.?$/, "Obrigado por reconhecer minha preocupação."),
-    rule("cause-isolated", /^(alem dessa preocupacao, o que impede o avanco|qual criterio precisamos atender para superar essa objecao)\?$/, s.objection === "adoption" ? "Preciso ver adesão dos gestores num piloto." : "Preciso de um plano de implantação com responsáveis para evitar retrabalho.", ["acknowledged"]),
-    rule("response-aligned", s.objection === "adoption" ? /^proponho um piloto com adesao dos gestores como criterio de sucesso\.?$/ : /^proponho um plano de implantacao com responsaveis para evitar retrabalho\.?$/, "Essa proposta responde ao critério que confirmei.", ["cause-isolated"]),
-  ];
-}
 function qualificationRules(s: PedagogyScenario): EvidenceRule[] {
   return [
     rule("budget-checked", /^qual orcamento esta aprovado\?$/, s.budget === "approved" ? "Temos R$ 20 mil aprovados." : "A verba ainda não foi aprovada; precisamos validar com o CFO."),
@@ -52,6 +45,6 @@ function hasProposedMeeting(input: LevelEvidenceInput) {
   return input.message.toLowerCase().includes(input.scenario.meetingAt.toLowerCase());
 }
 export function getEvidenceRules(scenario: PedagogyScenario): EvidenceRule[] {
-  const builders = { 0: () => [], 1: triageRules, 2: () => [], 3: objectionRules, 4: qualificationRules, 5: closingRules };
+  const builders = { 0: () => [], 1: triageRules, 2: () => [], 3: () => [], 4: qualificationRules, 5: closingRules };
   return builders[scenario.levelId](scenario).map((item) => ({ ...item, factIds: scenario.revealRules[item.id] ?? [] }));
 }

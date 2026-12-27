@@ -19,20 +19,22 @@ export const TENANT_CONFIG_AI_ERROR = "Não consegui atualizar o resumo. Sua res
 export const TENANT_CONFIG_DELETE_ERROR = "Não foi possível excluir o contexto. As informações foram mantidas. Tente novamente.";
 export const TENANT_CONFIG_REVIEW_MESSAGE = `Revise as informações no resumo e clique no botão ${COMPANY_CONTEXT_SAVE_LABEL} para concluir.`;
 
+export const MAX_OFFER_CONDITIONS = 8;
+
 export const TENANT_CONFIG_SUMMARY_FIELDS: Array<keyof TenantConfigDraft> = [
   "market", "idealCustomerProfile", "icpCriteria", "productPainPoints",
-  "commonObjections", "averageTicket", "decisionCriteria",
+  "commonObjections", "averageTicket", "decisionCriteria", "offerConditions",
 ];
 
 export const EMPTY_TENANT_CONFIG_DRAFT: TenantConfigDraft = {
   market: null, idealCustomerProfile: null, productPainPoints: null,
-  commonObjections: null, averageTicket: null, decisionCriteria: null, icpCriteria: null,
+  commonObjections: null, averageTicket: null, decisionCriteria: null, icpCriteria: null, offerConditions: null,
 };
 
 export const EMPTY_TENANT_CONFIG_PAYLOAD: TenantConfigPayload = {
   salesFramework: SALES_FRAMEWORK,
   market: "", idealCustomerProfile: "", productPainPoints: [],
-  commonObjections: [], averageTicket: 0, decisionCriteria: [], icpCriteria: null,
+  commonObjections: [], averageTicket: 0, decisionCriteria: [], icpCriteria: null, offerConditions: [],
 };
 
 export const TENANT_CONFIG_FIELD_LABELS: Record<string, string> = {
@@ -44,5 +46,6 @@ export const TENANT_CONFIG_FIELD_LABELS: Record<string, string> = {
   averageTicket: "Valor médio de uma venda",
   market: "O que vende e em qual mercado atua",
   decisionCriteria: "O que o cliente considera para comprar",
+  offerConditions: "Condições que a empresa oferece",
   messages: "Sua resposta",
 };

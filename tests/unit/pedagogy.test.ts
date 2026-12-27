@@ -137,7 +137,7 @@ describe("pedagogical engine", () => {
 
 
   it("wins only when the level criteria are completed", () => {
-    const journey = buildLevelCase(3, "simulation").journey;
+    const journey = buildLevelCase(4, "simulation").journey;
     const won = winningEvaluation(journey);
     const partial = evaluateSdrInput({
       ...buildLevelCase(1, "simulation"),
@@ -251,7 +251,7 @@ describe("pedagogical engine", () => {
 
     expect(streamText).toHaveBeenCalledOnce();
     expect(partials).toEqual([evaluateSdrInput(input).leadReplyText]);
-    expect(evaluation.modelUsed).toBe("groq/openai/gpt-oss-20b");
+    expect(evaluation.modelUsed).toBe("groq/qwen/qwen3.8-27b");
     expect(evaluation.leadReplyText).toBe(evaluateSdrInput(input).leadReplyText);
     expect(evaluation.promptTokens).toBe(120);
     expect(evaluation.completionTokens).toBe(48);
@@ -298,11 +298,11 @@ describe("pedagogical engine", () => {
 
     expect(evaluation.modelUsed).toBe("deterministic-fallback");
     expect(evaluation.aiFallbackReason).toBe("live-ai-provider-or-schema-error");
-    expect(evaluation.aiFailureModels).toEqual(["groq/openai/gpt-oss-20b", "groq/openai/gpt-oss-120b"]);
+    expect(evaluation.aiFailureModels).toEqual(["groq/qwen/qwen3.8-27b", "groq/openai/gpt-oss-20b", "groq/openai/gpt-oss-120b"]);
     expect(consoleError).toHaveBeenCalledWith(
       expect.any(String),
       expect.objectContaining({
-        model: "groq/openai/gpt-oss-20b",
+        model: "groq/qwen/qwen3.8-27b",
         errorName: "Error",
         messageLength: "schema validation failed".length,
       })
@@ -316,11 +316,20 @@ describe("pedagogical engine", () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubEnv("AI_LIVE_MODE", "true");
     vi.stubEnv("GROQ_API_KEY", "groq-test-key");
-    // The same model as the reserve leaves Groq with a single candidate, so the next one is OpenRouter.
+    // The same model as the last reserve leaves Groq with two candidates, so the third one is OpenRouter.
     vi.stubEnv("GROQ_MODEL", "openai/gpt-oss-120b");
     vi.stubEnv("OPENROUTER_API_KEY", "openrouter-test-key");
     vi.stubEnv("OPENROUTER_MODEL", "openai/gpt-oss-20b:free");
     vi.mocked(streamText)
+      .mockReturnValueOnce({
+        partialOutputStream: emptyPartialOutputStream(),
+        output: Promise.reject({ code: "invalid-structured-output" }),
+        totalUsage: Promise.resolve({
+          inputTokens: 18,
+          outputTokens: 3,
+          totalTokens: 21,
+        }),
+      } as never)
       .mockReturnValueOnce({
         partialOutputStream: emptyPartialOutputStream(),
         output: Promise.reject({ code: "invalid-structured-output" }),
@@ -347,10 +356,10 @@ describe("pedagogical engine", () => {
       baseInput("Qual impacto essa dor causa hoje no processo?")
     );
 
-    expect(streamText).toHaveBeenCalledTimes(2);
+    expect(streamText).toHaveBeenCalledTimes(3);
     expect(evaluation).toMatchObject({
       modelUsed: "openrouter/openai/gpt-oss-20b:free",
-      aiFailureModels: ["groq/openai/gpt-oss-120b"],
+      aiFailureModels: ["groq/qwen/qwen3.8-27b", "groq/openai/gpt-oss-120b"],
       promptTokens: 14,
       completionTokens: 6,
       totalTokens: 20,
@@ -375,7 +384,7 @@ describe("pedagogical engine", () => {
       vi.mocked(streamText).mockReturnValueOnce({ partialOutputStream: emptyPartialOutputStream(),
         output: Promise.resolve({leadReplyText: deterministic.leadReplyText, feedback: deterministic.feedback}),
         totalUsage: Promise.resolve({ inputTokens:10,outputTokens:5,totalTokens:15 }) } as never);
-      expect(await simulateLeadResponse(input)).toMatchObject({ modelUsed:"groq/openai/gpt-oss-20b", totalTokens:15 });
+      expect(await simulateLeadResponse(input)).toMatchObject({ modelUsed:"groq/qwen/qwen3.8-27b", totalTokens:15 });
     }
   });
 
@@ -448,10 +457,10 @@ describe("pedagogical engine", () => {
   });
 
   it("keeps recovery boss locked after the first complete simulation win", () => {
-    const journey = {...buildLevelCase(3,"simulation").journey,recoveryWinsNeeded:2,consecutiveSimulationWins:0};
-    const next = applyOutcomeToJourney(journey,3,winningEvaluation(journey));
+    const journey = {...buildLevelCase(4,"simulation").journey,recoveryWinsNeeded:2,consecutiveSimulationWins:0};
+    const next = applyOutcomeToJourney(journey,4,winningEvaluation(journey));
     expect(next).toMatchObject({recoveryWinsNeeded:1,consecutiveSimulationWins:1});
-    expect(next.bossFightsUnlocked[3]).toBe(false);
+    expect(next.bossFightsUnlocked[4]).toBe(false);
   });
 
   it("uses stored journey as source of truth for live simulation state", () => {
@@ -575,10 +584,10 @@ describe("pedagogical engine", () => {
   });
 
   it("unlocks a normal boss after a complete simulation win", () => {
-    const journey=buildLevelCase(3,"simulation").journey;
-    const next=applyOutcomeToJourney(journey,3,winningEvaluation(journey));
+    const journey=buildLevelCase(4,"simulation").journey;
+    const next=applyOutcomeToJourney(journey,4,winningEvaluation(journey));
     expect(next.consecutiveSimulationWins).toBe(1);
-    expect(next.bossFightsUnlocked[3]).toBe(true);
+    expect(next.bossFightsUnlocked[4]).toBe(true);
   });
 
   const simulationWin = () => buildSimulationEvaluation({ telemetryVerbs: ["won-simulation"] });
@@ -654,10 +663,10 @@ describe("pedagogical engine", () => {
   });
 
   it("unlocks a recovering boss on the second complete simulation win", () => {
-    const journey={...buildLevelCase(3,"simulation").journey,recoveryWinsNeeded:1,consecutiveSimulationWins:1};
-    const next=applyOutcomeToJourney(journey,3,winningEvaluation(journey));
+    const journey={...buildLevelCase(4,"simulation").journey,recoveryWinsNeeded:1,consecutiveSimulationWins:1};
+    const next=applyOutcomeToJourney(journey,4,winningEvaluation(journey));
     expect(next).toMatchObject({recoveryWinsNeeded:0,consecutiveSimulationWins:2});
-    expect(next.bossFightsUnlocked[3]).toBe(true);
+    expect(next.bossFightsUnlocked[4]).toBe(true);
   });
 
   it("does not invent arena progress for level zero", () => {

@@ -9,18 +9,20 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { ChecklistItem } from "@/components/simulation/level-one-checklist";
+import { NegotiationReview } from "@/components/simulation/negotiation-review";
 import { Progress } from "@/components/ui/progress";
 import { ANALYTICS_GAP_LABELS } from "@/constants/analytics";
 import { LEVELS, NEXT_LEVEL_GOALS } from "@/constants/levels";
 import { LEVEL_ZERO_CARD_LABELS, LEVEL_ZERO_FLASHCARDS } from "@/constants/level-zero";
 import { SIMULATOR_MODULES } from "@/constants/simulator-modules";
 import { lowerInitial } from "@/helpers/game/level-one-progress";
+import { leadRef } from "@/helpers/game/level-three-progress";
 import { startsUpper } from "@/helpers/game/level-two-progress";
 import { leadAvatarIdForPersona } from "@/helpers/game/personas";
 import { getSimulationOutcome, listMissingCriteria } from "@/helpers/simulation/outcome";
 import { cn } from "@/lib/utils";
 import type { UserJourney } from "@/types/domain";
-import type { AttemptView } from "@/types/simulation";
+import type { AttemptNegotiation, AttemptView } from "@/types/simulation";
 
 type ResultOutcome = NonNullable<ReturnType<typeof getSimulationOutcome>>;
 type SimulationResultProps = {
@@ -153,6 +155,7 @@ function WinProgress({ progress, label, ariaLabel }: { progress: { wins: number;
 
 function ConversationReview({ attempt, feedback }: { attempt: AttemptView; feedback: string }) {
   if (attempt.levelId === 2) return <DiagnosisReview attempt={attempt} />;
+  if (attempt.levelId === 3 && attempt.negotiation) return <NegotiationOutcome attempt={attempt} negotiation={attempt.negotiation} />;
   const reviewed = attempt.checklist.length > 0;
   // The time-expired alert already points to the criteria below.
   const explainedByAlert = reviewed && attempt.terminationReason === "time_expired" && !feedback.trim();
@@ -171,15 +174,29 @@ function ConversationReview({ attempt, feedback }: { attempt: AttemptView; feedb
 // Level 2 has no criteria to tick: the review is the written diagnosis, set against what the lead said.
 function DiagnosisReview({ attempt }: { attempt: AttemptView }) {
   const result = attempt.diagnosis?.result ?? null;
+  return <ReviewShell attempt={attempt}>
+    {attempt.status === "game_over" && attempt.diagnosis?.notice && <Alert variant="destructive"><CircleX aria-hidden="true" /><AlertDescription>{attempt.diagnosis.notice}</AlertDescription></Alert>}
+    {result && <WrittenDiagnosis result={result} />}
+  </ReviewShell>;
+}
+
+// The frame shared by the review of the conversation's levels: the lead, the cause of the end and the DiSC tip.
+function ReviewShell({ attempt, children }: { attempt: AttemptView; children: ReactNode }) {
   return <div role="region" aria-label="Avaliação da tentativa" className="flex min-w-0 flex-col divide-y rounded-lg border *:px-5 *:py-4">
     <LeadSummary lead={attempt.lead} decision={null} />
     <div className="flex min-w-0 flex-col gap-5">
       <TerminationCause attempt={attempt} reviewed={false} />
-      {attempt.status === "game_over" && attempt.diagnosis?.notice && <Alert variant="destructive"><CircleX aria-hidden="true" /><AlertDescription>{attempt.diagnosis.notice}</AlertDescription></Alert>}
-      {result && <WrittenDiagnosis result={result} />}
+      {children}
     </div>
     <DiscTip disc={attempt.lead?.disc ?? null} />
   </div>;
+}
+
+// Level 3 has no criteria to tick: the review is the case itself, set against what the seller wrote.
+function NegotiationOutcome({ attempt, negotiation }: { attempt: AttemptView; negotiation: AttemptNegotiation }) {
+  return <ReviewShell attempt={attempt}>
+    <NegotiationReview attempt={attempt} negotiation={negotiation} />
+  </ReviewShell>;
 }
 
 type WrittenDiagnosisResult = NonNullable<NonNullable<AttemptView["diagnosis"]>["result"]>;
@@ -269,6 +286,7 @@ function TerminationCause({ attempt, reviewed }: { attempt: AttemptView; reviewe
   }
   if (attempt.terminationReason !== "time_expired") return null;
   if (attempt.levelId === 2) return <Alert variant="destructive"><TimerOff aria-hidden="true" /><AlertTitle>O tempo do desafio acabou</AlertTitle><AlertDescription><p>O diagnóstico não foi enviado a tempo.</p></AlertDescription></Alert>;
+  if (attempt.levelId === 3 && attempt.negotiation) return <Alert variant="destructive"><TimerOff aria-hidden="true" /><AlertTitle>O tempo do desafio acabou</AlertTitle><AlertDescription><p>Não deu tempo de convencer {leadRef(attempt.lead?.name)}.</p></AlertDescription></Alert>;
   return <Alert variant="destructive"><TimerOff aria-hidden="true" /><AlertTitle>O tempo do desafio acabou</AlertTitle><AlertDescription>
     {reviewed ? <p>{expiredReviewText(attempt)}</p> : <>
       <p>Estes pontos ficaram em aberto:</p>

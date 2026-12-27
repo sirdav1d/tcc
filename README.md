@@ -108,15 +108,20 @@ OPENROUTER_API_KEY=
 OPENROUTER_MODEL=nvidia/nemotron-3.5-super-vl:free
 GROQ_API_KEY=
 GROQ_MODEL=openai/gpt-oss-20b
+CLOUDFLARE_API_KEY=
+CLOUDFLARE_ACCOUNT_ID=
 AI_GATEWAY_API_KEY=
 ```
 
-Com `AI_LIVE_MODE=true`, a aplicação tenta NVIDIA NIM, Groq, OpenRouter
-gratuito e Vercel AI Gateway gratuito, nessa ordem, com admissão e registro por chamada. NVIDIA e Groq têm
-dois modelos cada na mesma chave: o da variável e a reserva de
-`src/constants/ai.ts`. A reserva da NVIDIA entra depois da Groq, porque costuma ficar lenta junto
-com o modelo principal. O diagnóstico do Nível 2 usa outra ordem: o Nemotron da NVIDIA e o do
-OpenRouter julgam primeiro, e o `gpt-oss-20b`, que errou mais nas medições, fica por último. O OpenRouter tem três, só gratuitos (`:free`): um modelo
+Com `AI_LIVE_MODE=true`, a aplicação tenta NVIDIA NIM, Groq, Cloudflare Workers AI, OpenRouter
+gratuito e Vercel AI Gateway gratuito, nessa ordem, com admissão e registro por chamada. A NVIDIA tem
+dois modelos na mesma chave e a Groq tem três: o da variável e as reservas de
+`src/constants/ai.ts`. O Qwen 3.8 da Groq é sempre a primeira reserva, antes do modelo da variável; ele aceita só
+1.000 tokens de saída por minuto, então cada chamada dele pede menos. A Cloudflare tem
+dois, no plano gratuito, com 10.000 neurons por dia somados: o GLM 4.7 fala pelo lead e o Gemma 4 julga. A reserva da NVIDIA entra depois da Groq, porque costuma ficar lenta junto
+com o modelo principal. As avaliações dos Níveis 2 e 3 usam outra ordem: o Nemotron da NVIDIA e o do
+OpenRouter julgam primeiro, depois os que acertaram mais nas medições (Qwen 3.8, `gpt-oss-120b`, Beam e Gemma 4), e por último
+os que erraram mais (`gpt-oss-20b`, GLM 4.7 e Lightning). O OpenRouter tem três, só gratuitos (`:free`): um modelo
 pago na variável é ignorado. A cota gratuita do OpenRouter é da conta, somada
 entre os modelos: 50 chamadas por dia, ou 1000 depois de comprar 10 créditos. O
 Vercel AI Gateway tem dois, também gratuitos, com um limite curto de chamadas
@@ -124,7 +129,8 @@ seguidas; os provedores deles podem guardar as conversas para melhorar os modelo
 ou demora demais (12 segundos no modelo principal, 20 nos outros) vai para o fim da fila por 1 minuto, ou
 pelo tempo que o provedor pedir, e a mesma mensagem segue no próximo. A troca é
 automática e a pausa vale por instância do servidor. Se os provedores
-falharem, o simulador mantém o motor determinístico, exceto nos Níveis 1 e 2. O Nível 0
+falharem, o simulador mantém o motor determinístico, exceto nos Níveis 1 a 3. Neles a conversa sempre abre, com um caso
+pronto de `src/constants/reserve-cases.ts` nos Níveis 2 e 3, e as mensagens esperam a IA voltar. O Nível 0
 pode usar IA para preparar exemplos, mas a correção e a progressão continuam determinísticas.
 A NVIDIA usa streaming nativo com contagem de tokens e raciocínio desativado;
 a saída estruturada do Groq usa resposta completa adaptada pelo SDK, com raciocínio baixo: no nível

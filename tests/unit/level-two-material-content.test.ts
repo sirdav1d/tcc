@@ -33,7 +33,7 @@ describe("level two company material", () => {
   });
 
   it("falls back to the generic situations when there is no company material", () => {
-    expect(buildLevelTwoMaterialView(null)).toEqual({ source: "generic", example: expect.any(Object), questions: WARMUPS[2] });
+    expect(buildLevelTwoMaterialView(null)).toEqual({ levelId: 2, source: "generic", questions: WARMUPS[2] });
   });
 
   it("keeps the generic warmup and its answers on the same fixed roles", () => {
@@ -78,7 +78,9 @@ describe("level two company material", () => {
     expect(withOption("question", "usage", "Você joga todo dia?")).toBe(false);
   });
   it("rejects dashes and text longer than the card can hold", () => {
-    expect(levelTwoMaterialSchema.safeParse({ ...companyMaterial, example: { ...companyMaterial.example, rushedOffer: "Posso te mandar — agora?" } }).success).toBe(false);
-    expect(levelTwoMaterialSchema.safeParse({ ...companyMaterial, example: { ...companyMaterial.example, opening: "a".repeat(201) } }).success).toBe(false);
+    const withSituation = (situation: string) => levelTwoMaterialSchema.safeParse({ ...companyMaterial, situations: { ...companyMaterial.situations, request: { ...companyMaterial.situations.request, situation } } }).success;
+    expect(withSituation("O lead pediu o preço.")).toBe(true);
+    expect(withSituation("O lead pediu — o preço.")).toBe(false);
+    expect(withSituation("a".repeat(201))).toBe(false);
   });
 });

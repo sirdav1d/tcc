@@ -4,7 +4,7 @@ import { AI_IDEAS_TEMPERATURE, AI_IDEAS_TIMEOUT_MS, LEAD_CASE_MAX_OUTPUT_TOKENS,
 import { DIAGNOSIS_STAGES, MIN_DIAGNOSIS_SUPPORTS } from "@/constants/pedagogy";
 import { buildIdeasPrompt, buildJudgePrompt, buildLeadCasePrompt, buildLeadReplyPrompt, type Company } from "@/helpers/ai/diagnosis-prompts";
 import { acceptedClues, caseIsPlayable, includesText, spokenText, usefulIdeas, withoutRepetition } from "@/helpers/game/lead-case";
-import { classifyMessage, classifyQuickly, firstModelThatSucceeds, streamFirstLeadReply, streamLeadText, type ClassifyOptions, type ReplyOptions } from "@/lib/ai/lead-conversation";
+import { caseDeadline, classifyMessage, classifyQuickly, firstModelThatSucceeds, streamFirstLeadReply, streamLeadText, type ClassifyOptions, type ReplyOptions } from "@/lib/ai/lead-conversation";
 import { getJudgeAiModels } from "@/lib/ai/model";
 import { leadCaseSchema } from "@/lib/validation/simulation";
 import type { AiAttemptUsage } from "@/types/ai-usage";
@@ -13,7 +13,7 @@ import type { SimulationHistoryMessage } from "@/types/domain";
 import type { DiagnosisJudgement, LeadCase, LeadClue, PedagogyScenario, ToldClue } from "@/types/pedagogy";
 import type { AiTurnAdmission, SimulationPersonaContext } from "@/types/simulation";
 
-const replySchema = z
+export const leadReplySchema = z
   .object({
     // Written first and never shown: the AI answers what it has just read in the seller's message instead of reciting a fact.
     question: z.string().max(300).catch(""),
@@ -22,7 +22,7 @@ const replySchema = z
   })
   .strict();
 
-const ideasSchema = z.object({ options: z.array(z.object({ hook: z.string(), message: z.string().trim().min(1).max(240) }).strict()).min(1).max(6) }).strict();
+export const ideasSchema = z.object({ options: z.array(z.object({ hook: z.string(), message: z.string().trim().min(1).max(240) }).strict()).min(1).max(6) }).strict();
 
 // The conclusion must quote the diagnosis; otherwise the judgement is refused and the next model judges it.
 function judgementSchema(diagnosis: string) {
@@ -53,12 +53,24 @@ export async function generateLeadCase(
   options: { actor?: CurrentActor },
 ): Promise<{ leadCase: LeadCase; openingText: string; usage: AiAttemptUsage; model: string }> {
   const { system, prompt } = buildLeadCasePrompt({ ...input, persona: input.personaContext });
+  const assertInTime = caseDeadline();
   return firstModelThatSucceeds(undefined, async (candidate) => {
+    assertInTime();
     const written = await streamLeadText(candidate, leadCaseSchema, { actor: options.actor, sessionId: input.sessionId, system, prompt, maxOutputTokens: LEAD_CASE_MAX_OUTPUT_TOKENS });
     const leadCase = assembleCase(written, input.requestFits);
     if ((!input.requestFits && written.requestWouldHelp) || !caseIsPlayable(leadCase, written.leadReplyText, input.recentOpenings, input.company.market)) throw new Error("Lead case cannot be played");
     return { leadCase, openingText: written.leadReplyText, usage: written.usage, model: written.model };
   });
+}
+
+// A weaker model sometimes goes on in Russian or Chinese in the middle of a sentence.
+const FOREIGN_LETTER = /(?!\p{Script=Latin})\p{L}/u;
+
+// Throws when nothing sayable is left, so the next model answers.
+export function finishedReplyText(text: string): string {
+  const leadReplyText = withoutRepetition(spokenText(text));
+  if (!leadReplyText || FOREIGN_LETTER.test(leadReplyText) || leadReplyText.length > LEAD_REPLY_MAX_CHARACTERS) throw new Error("Lead reply is not a message");
+  return leadReplyText;
 }
 
 export async function generateLeadReply(
@@ -67,9 +79,8 @@ export async function generateLeadReply(
 ): Promise<{ leadReplyText: string; toldClues: ToldClue[]; usage: AiAttemptUsage; model: string }> {
   const { system, prompt } = buildLeadReplyPrompt({ ...input, persona: options.personaContext });
   const onPartial: ReplyOptions["onPartial"] = ({ leadReplyText = "" }) => options.onPartial?.({ leadReplyText: spokenText(leadReplyText) });
-  return streamFirstLeadReply(replySchema, input.sessionId, { ...options, onPartial }, { system, prompt }, (reply) => {
-    const leadReplyText = withoutRepetition(spokenText(reply.leadReplyText));
-    if (!leadReplyText || leadReplyText.length > LEAD_REPLY_MAX_CHARACTERS) throw new Error("Lead reply is not a message");
+  return streamFirstLeadReply(leadReplySchema, input.sessionId, { ...options, onPartial }, { system, prompt }, (reply) => {
+    const leadReplyText = finishedReplyText(reply.leadReplyText);
     return { ...reply, leadReplyText, toldClues: acceptedClues(reply.toldClues, input.leadCase.clues, leadReplyText) };
   });
 }

@@ -1,4 +1,4 @@
-import { AI_GATEWAY_FREE_MODELS } from "@/constants/ai";
+import { AI_GATEWAY_FREE_MODELS, CLOUDFLARE_JUDGE_MODEL, CLOUDFLARE_LEAD_MODEL } from "@/constants/ai";
 
 type CostInput = {
   model: string;
@@ -56,7 +56,7 @@ function readPositiveNumber(key: string) {
   return Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
-const FREE_GATEWAY_MODELS = new Set(AI_GATEWAY_FREE_MODELS.map((model) => `vercel/${model}`));
+const FREE_GATEWAY_MODELS = new Set([...AI_GATEWAY_FREE_MODELS.map((model) => `vercel/${model}`), `cloudflare/${CLOUDFLARE_LEAD_MODEL}`, `cloudflare/${CLOUDFLARE_JUDGE_MODEL}`]);
 
 function isFreeModel(model: string) {
   return (model.startsWith("openrouter/") && model.endsWith(":free")) || FREE_GATEWAY_MODELS.has(model);

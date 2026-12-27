@@ -67,16 +67,24 @@ function preflightMessage({ level, boss, permitted, blocked }: { level: LevelDef
 function simulationReassurances(level: LevelDefinition): Reassurance[] {
   return [
     { icon: Clock3, text: "Não há limite de tempo. Pense com calma antes de responder ao lead." },
-    { icon: RotateCcw, text: level.id === 2 ? "Você pode enviar o diagnóstico duas vezes. Se o primeiro não passar, um aviso mostra o que corrigir." : "Se você errar, a conversa continua. Corrija na mensagem seguinte." },
+    { icon: RotateCcw, text: simulationRetry(level) },
     { icon: Lightbulb, text: simulationHelp(level) },
   ];
 }
 
 const MESSAGE_TIP = "Depois de cada mensagem sua, uma dica orienta o próximo passo.";
 
+function simulationRetry(level: LevelDefinition) {
+  if (level.id === 2) return "Você pode enviar o diagnóstico duas vezes. Se o primeiro não passar, um aviso mostra o que corrigir.";
+  // A serious mistake only shows a warning; the conversation goes on.
+  if (level.id === 3) return "Se você errar, a conversa continua. Um aviso aponta o erro, e você o corrige na mensagem seguinte.";
+  return "Se você errar, a conversa continua. Corrija na mensagem seguinte.";
+}
+
 // The diagnosis panel shows what is still missing and the ideas; the other levels offer an example for each question.
 function simulationHelp(level: LevelDefinition) {
   if (level.id === 2) return "Você tem ajuda: o painel mostra o que falta descobrir e sugere perguntas.";
+  if (level.id === 3) return "Você tem ajuda: o painel sugere o que dizer até o motivo real aparecer.";
   return LEAD_OPENED_LEVELS.has(level.id) ? "Você tem ajuda: sua apresentação já vem pronta e cada pergunta tem um exemplo." : MESSAGE_TIP;
 }
 
@@ -85,6 +93,7 @@ function bossReassurances(level: LevelDefinition): Reassurance[] {
     { icon: Clock3, text: `Você tem ${BOSS_TIME_LIMIT_MINUTES} minutos, e o relógio pausa enquanto o lead responde.` },
     ...(LEAD_OPENED_LEVELS.has(level.id) ? [] : [{ icon: Lightbulb, text: MESSAGE_TIP }]),
     ...(level.id === 2 ? [{ icon: PenLine, text: "No desafio, você envia o diagnóstico uma única vez." }, { icon: LightbulbOff, text: "Neste desafio, o jogo não sugere perguntas. Se precisar rever os conceitos, abra Revisar fundamentos." }] : []),
+    ...(level.id === 3 ? [{ icon: LightbulbOff, text: "Neste desafio, o painel não sugere o que dizer. Um desconto antes do motivo real ou uma discussão encerra a partida na hora." }] : []),
     { icon: RotateCcw, text: "Se você não vencer o desafio, vença duas simulações seguidas e tente de novo." },
   ];
 }

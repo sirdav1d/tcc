@@ -33,6 +33,7 @@ export const demoTenantConfig: TenantConfig = {
   market: "SaaS B2B e operações comerciais consultivas",
   decisionCriteria: ["ROI", "tempo de rampagem", "segurança de dados", "aderência ao playbook"],
   icpCriteria: { segments: ["B2B"], size: { label: "SDRs no time", minimum: 8 }, redFlags: [] },
+  offerConditions: [],
   updatedAt: "2026-09-07T00:00:00.000Z",
 };
 

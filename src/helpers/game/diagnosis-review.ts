@@ -63,15 +63,29 @@ function missedStage(input: ReviewInput, transcript: string, supportSpans: Span[
   return DIAGNOSIS_STAGES.map((stage) => stage.id).find((id) => told.has(id) && !used.has(id)) ?? null;
 }
 
+const CLAUSE_BREAK = /[,;.!?\n]+|(?:^|\s+)(?:e|mas|porque|pq|pois)\s+/i;
+
+// A weaker judge understands the diagnosis and copies its proofs badly, so the server looks for them in what the lead told. Nobody vouches
+// for these, so one word in common is not enough. At most 6 told clues against the clauses of 600 characters.
+function supportsFromClues({ diagnosis, told }: ReviewInput, proofOf: (support: DiagnosisSupport) => string[]): DiagnosisSupport[] {
+  const clauses = diagnosis.split(CLAUSE_BREAK).map((clause) => clause.trim()).filter(Boolean);
+  return told.flatMap(({ quote }) => sentencesOf(quote)).flatMap((leadQuote) => clauses
+    .map((diagnosisQuote) => ({ diagnosisQuote, leadQuote }))
+    .filter((support) => { const proof = new Set(proofOf(support)); return proof.size >= 2 || [...proof].some((stem) => /\d/.test(stem)); }));
+}
+
 export function reviewDiagnosis(input: ReviewInput): DiagnosisReview {
   const { judgement, diagnosis, opening, leadReplies } = input;
   const transcript = leadReplies.map(normalizePedagogyText).join("\n");
   const proofOf = proofReader(input.need);
   // The judge sometimes backs two facts with one long excerpt, so each sentence of the lead is checked on its own.
-  const spanned = judgement.supports.flatMap((support) => sentencesOf(support.leadQuote).map((leadQuote) => ({ ...support, leadQuote }))).flatMap((support) => {
+  const locate = (found: DiagnosisSupport[]) => found.flatMap((support) => sentencesOf(support.leadQuote).map((leadQuote) => ({ ...support, leadQuote }))).flatMap((support) => {
     const span = includesText(diagnosis, support.diagnosisQuote) && proofOf(support).length > 0 ? spanOf(transcript, support.leadQuote) : null;
     return span ? [{ support, span }] : [];
   });
+  const judged = locate(judgement.supports);
+  const enough = withNewProof(distinctSupports(judged), proofOf).length >= MIN_DIAGNOSIS_SUPPORTS;
+  const spanned = enough ? judged : [...judged, ...locate(supportsFromClues(input, proofOf))];
   const supports = withNewProof(distinctSupports(spanned), proofOf);
   const saidByLead = `${normalizePedagogyText(opening)}\n${transcript}`;
   const knownStems = new Set([...stemsOf(saidByLead), ...stemsOf(input.need), ...COMMON_STEMS]);

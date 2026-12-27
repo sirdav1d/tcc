@@ -1,5 +1,5 @@
 import { SALES_FRAMEWORK } from "@/constants/sales-framework";
-import { icpCriteriaSchema } from "@/lib/validation/tenant-config";
+import { icpCriteriaSchema, offerConditionsSchema } from "@/lib/validation/tenant-config";
 import type { TenantConfig } from "@/types/domain";
 import type { SessionPayload, TenantConfigRow } from "@/types/persistence";
 export function mapTenantConfig(row: TenantConfigRow): TenantConfig {
@@ -14,6 +14,7 @@ export function mapTenantConfig(row: TenantConfigRow): TenantConfig {
     market: row.market,
     decisionCriteria: stringArray(row.decision_criteria),
     icpCriteria: icpCriteriaSchema.safeParse(row.icp_criteria).data ?? null,
+    offerConditions: offerConditionsSchema.safeParse(row.offer_conditions).data ?? [],
     updatedAt: row.updated_at,
   };
 }

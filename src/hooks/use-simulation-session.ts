@@ -96,8 +96,8 @@ export function useSimulationSession(initialJourney: UserJourney, initialAttempt
 function initialFeedback(attempt: AttemptView) {
   if (attempt.status !== "active") return "";
   if (attempt.levelId === 1) return "Confirme o perfil do lead e investigue condições que possam impedir o atendimento antes de decidir.";
-  // Level 2 never shows this text during the conversation, and on the result it would be the only, vague, feedback.
-  if (attempt.levelId === 2) return "";
+  // Levels 2 and 3 never show this text during the conversation, and on the result it would be the only, vague, feedback.
+  if (attempt.levelId === 2 || attempt.levelId === 3) return "";
   return "Execute o método do nível e conduza a conversa até cumprir os critérios.";
 }
 

@@ -49,8 +49,7 @@ export type PedagogyScenario = {
   levelId: GameLevelId; phase: ArenaPhase; context: { market: string; offering: string; need?: string };
   identity: { company: { id: string; name: string }; contact: { name: string; role: string } };
   publicFactIds: string[]; revealRules: Record<string, string[]>;
-  segment: "B2B" | "B2C"; teamSize: number; icp?: IcpScenarioFacts; diagnosis?: DiagnosisCase; leadCase?: LeadCase;
-  objection: "adoption" | "implementation";
+  segment: "B2B" | "B2C"; teamSize: number; icp?: IcpScenarioFacts; diagnosis?: DiagnosisCase; leadCase?: LeadCase; negotiation?: NegotiationCase;
   budget: "approved" | "pending"; risk: "none" | "legal";
   meetingAt: string; meetingWindowEnd: string;
 };
@@ -101,4 +100,42 @@ export type DiagnosisSubmission = { text: string; review: DiagnosisReview; comme
 export type DiagnosisProgress = {
   toldClues: ToldClue[]; questions: number; moment: ConversationMoment;
   submissions: DiagnosisSubmission[]; notice: string | null;
+};
+
+// Level 3 negotiation. The lead's AI receives the sign and the reason only when the server releases them, and never which condition answers.
+export type NegotiationFact = "sign" | "reason";
+// What the seller sends first. Cases from before the terms existed, or a company that registered none of them, have no payment or delivery.
+export type NegotiationOffer = { product: string; price: number; payment?: string; delivery?: string };
+export type OfferCondition = { id: string; text: string };
+export type NegotiationCase = {
+  offer: NegotiationOffer; conditions: OfferCondition[]; fictional: boolean;
+  objection: string; routine: string; sign: string; reason: string;
+  // True when the objection is the reason itself, not the cover of another one.
+  literal: boolean; answerId: string;
+  // The ideas of each stage, one per line: the attempt view sends the text of the current stage.
+  hints: { acknowledge: string; reason: string }; closing: { won: string; lost: string };
+};
+// What the judge read in the seller's message. Every quote is copied from it; an empty one means the item is absent.
+export type NegotiationReading = {
+  acknowledged: string; asked: "none" | "open" | "on-target"; askedQuote: string;
+  offered: Array<{ conditionId: string; quote: string }>; discount: string; confrontation: string; promised: string;
+};
+export type NegotiationMistake = { kind: "early-discount" | "confrontation" | "promise"; quote: string };
+export type NegotiationDecision = {
+  acknowledged: string | null; release: NegotiationFact | null;
+  // "list" is more than one condition at once: naming several is not choosing one.
+  offer: "none" | "early" | "wrong" | "list" | "right"; offeredIds: string[];
+  mistake: NegotiationMistake | null; outcome: "active" | "won" | "lost";
+  // The excerpt of the condition that answers the objection, when the seller offered it with fitting numbers.
+  answerQuote: string | null;
+  // For the notices that help: the first condition offered and whether the seller asked about the concern.
+  offerQuote: string | null; asked: boolean;
+};
+// Private to the server, kept in the attempt's pedagogy state. `at` is the seller's message number, from 1.
+export type NegotiationProgress = {
+  messages: number; acknowledged: { quote: string; at: number } | null;
+  told: Partial<Record<NegotiationFact, { quote: string; at: number }>>;
+  offeredIds: string[]; mistakes: Array<NegotiationMistake & { at: number }>; notice: string | null;
+  // Set when the answer wins: the excerpt the result shows as the one that convinced the lead.
+  convinced: { quote: string; at: number } | null;
 };

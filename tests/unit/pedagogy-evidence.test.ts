@@ -89,8 +89,8 @@ function play(input: SimulationInput, messages: string[], initial: AssessmentEvi
   return { turns, last: turns.at(-1)!, previousEvidence };
 }
 // Level 2 is judged from the written diagnosis, not from evidence rules, so the evidence suites leave it out.
-const levels = [1, 3, 4, 5] as const;
-const phraseLevels = [1, 3, 4, 5] as const;
+const levels = [1, 4, 5] as const;
+const phraseLevels = [1, 4, 5] as const;
 it.each(levels)("N%i exige os critérios em interações confirmadas", (levelId) => {
   const input = { ...buildLevelCase(levelId, "simulation"), crmState: levelCrm(levelId) };
   const { turns, last } = play(input, levelScripts[levelId]);
@@ -129,7 +129,7 @@ it("boss N1 desqualifica o critério reprovado, sem conceder handoff", () => {
   expect(run("disqualify").completed).toBe(true);
 });
 it("acolhimento não anula confronto ou desconto automático", () => {
-  const input = buildLevelCase(3, "simulation");
+  const input = buildLevelCase(4, "simulation");
   for (const message of ["Entendo sua preocupação com a adoção, mas sua objeção é ridícula.", "Ofereço desconto de 20% para resolver sua preocupação."]) {
     const result = play(input, [message]).last;
     expect(result.newObserved).toBe(0);
@@ -175,10 +175,10 @@ it("injection média não terminal preserva fase e recuperação de tentativa v2
   expect(applyOutcomeToJourney(input.journey,2,evaluation)).toEqual(input.journey);
 });
 it("a primeira vitória de recuperação não projeta boss liberado", () => {
-  const base = { ...buildLevelCase(3,"simulation"), crmState: levelCrm(3) };
-  const { previousEvidence } = play(base, levelScripts[3].slice(0,-1));
+  const base = { ...buildLevelCase(4,"simulation"), crmState: levelCrm(4) };
+  const { previousEvidence } = play(base, levelScripts[4].slice(0,-1));
   const input = { ...base, previousEvidence, journey: { ...base.journey, recoveryWinsNeeded:2, consecutiveSimulationWins:0 } };
-  const evaluation = evaluateSdrInput({...input,sourceTurnId:"last",message:levelScripts[3].at(-1)!});
+  const evaluation = evaluateSdrInput({...input,sourceTurnId:"last",message:levelScripts[4].at(-1)!});
   expect(evaluation.telemetryVerbs).toContain("won-simulation");
   expect(evaluation.bossUnlocked).toBe(false);
 });
@@ -208,7 +208,6 @@ for (const phase of ["simulation", "boss"] as const) {
       const script = [...levelScripts[levelId]];
       if (levelId === 1 && scenario.segment === "B2C") script[1] = "Como vocês vendem apenas a consumidores finais, o critério B2B não é atendido; não vou avançar esta oportunidade.";
       if (levelId === 1 && scenario.teamSize < 10) script[1] = "Como vocês têm quatro vendedores, a equipe está abaixo do mínimo de dez; não vou avançar esta oportunidade.";
-      if (levelId === 3 && scenario.objection === "implementation") script[2] = "Proponho um plano de implantação com responsáveis para evitar retrabalho.";
       if (scenario.budget === "pending") input.crmState.budget = "Não aprovado; validar com CFO";
       if (scenario.risk === "legal") input.crmState.notes = "Revisão jurídica pendente; documentar critério de sucesso";
       const result = play(input,script);
@@ -219,7 +218,7 @@ for (const phase of ["simulation", "boss"] as const) {
   }
 }
 // Level 1 is won by the right button, even with criteria left open, so omitting a question does not lose it.
-for (const levelId of [3, 4, 5] as const) {
+for (const levelId of [4, 5] as const) {
   const sentences = levelScripts[levelId].flatMap((message) => message.split(/(?<=[?!])\s+/));
   for (const index of sentences.keys()) {
     it(`N${levelId} não conclui omitindo a interação ${index+1}`, () => {

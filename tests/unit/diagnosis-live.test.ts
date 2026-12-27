@@ -1,10 +1,6 @@
 // @vitest-environment node
 import "./support/ai-quota-mocks";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
-import { demoTenantConfig } from "@/constants/demo";
 import { LEVEL_ONE_BUYER_ROLES, LEVEL_ONE_CONSUMER_ROLES } from "@/constants/personas";
 import { MAX_SELLER_QUESTIONS } from "@/constants/pedagogy";
 import { reviewDiagnosis } from "@/helpers/game/diagnosis-review";
@@ -12,51 +8,17 @@ import { completedStages, conversationMoment, includesText } from "@/helpers/gam
 import { buildLeadIdentity, buildSimulationPersonaContext } from "@/helpers/game/personas";
 import { createPedagogyScenario, drawIcpSegment } from "@/helpers/game/scenarios";
 import { generateLeadCase, generateLeadReply, judgeDiagnosis } from "@/lib/ai/diagnosis";
-import type { Company } from "@/helpers/ai/diagnosis-prompts";
-import { classifyMessage } from "@/lib/ai/lead-conversation";
-import { buildAdminActor } from "./support/actors";
 import { SAMPLE_CASES } from "./support/diagnosis-samples";
+import { actor, admission, companies, options, paced, report, saved, sellerSays, type CompanyId } from "./support/live-measurement";
 import { useOnlyProvider } from "./support/live-usage";
 import { SELLER_QUESTION_SETS } from "./support/seller-questions";
 import type { LeadCase, PedagogyScenario } from "@/types/pedagogy";
-import type { SimulationHistoryMessage, TenantConfig } from "@/types/domain";
+import type { SimulationHistoryMessage } from "@/types/domain";
 import type { SimulationPersonaContext } from "@/types/simulation";
 
 // Stage 1 measurement with the real provider. Skipped unless RUN_DIAGNOSIS_LIVE=true; only the reports keep results.
 const LIVE = process.env.RUN_DIAGNOSIS_LIVE === "true";
-const REPORT_DIR = process.env.DIAGNOSIS_REPORT_DIR ?? "";
 const CASES_PER_COMPANY = Number(process.env.DIAGNOSIS_CASES ?? 10);
-const actor = buildAdminActor();
-const admission = (model: string) => ({ turnId: "live", attemptId: crypto.randomUUID(), model });
-const options = { actor, admitFallback: async (model: string) => admission(model) };
-
-type CompanyId = "real" | "demo" | "clinic";
-const CLINIC: Company & Pick<TenantConfig, "icpCriteria"> = {
-  market: "Odontologia", idealCustomerProfile: "Adultos que cuidam do sorriso e da saúde da boca",
-  productPainPoints: ["Dor de dente", "Dentes manchados", "Medo de ir ao dentista"], decisionCriteria: ["Preço", "Confiança no dentista"],
-  averageTicket: 900, icpCriteria: { segments: ["B2C"], size: null, redFlags: [] },
-};
-function companies(): Record<CompanyId, Company & Pick<TenantConfig, "icpCriteria">> {
-  // A missing file fails the run: measuring the demo twice would pass for three companies.
-  return { demo: demoTenantConfig, clinic: CLINIC, real: JSON.parse(readFileSync(process.env.DIAGNOSIS_COMPANY_FILE ?? "", "utf8")) };
-}
-
-// Calls start 2 s apart, across every concurrent group of work.
-let nextStart = 0;
-async function paced<T>(run: () => Promise<T>): Promise<T> {
-  const at = Math.max(Date.now(), nextStart);
-  nextStart = at + 2_000;
-  await new Promise((resolve) => setTimeout(resolve, at - Date.now()));
-  return run();
-}
-
-function report(name: string, data: unknown) {
-  if (!REPORT_DIR) return;
-  mkdirSync(REPORT_DIR, { recursive: true });
-  writeFileSync(path.join(REPORT_DIR, `${name}.json`), JSON.stringify(data, null, 2));
-}
-const saved = <T>(name: string): T => JSON.parse(readFileSync(path.join(REPORT_DIR, `${name}.json`), "utf8")) as T;
-
 type Generated = { company: CompanyId; index: number; requestFits: boolean; pain: string; leadCase: LeadCase; opening: string; scenario: PedagogyScenario; persona: SimulationPersonaContext; model: string; ms: number };
 type CaseRow = Partial<Generated> & { company: CompanyId; index: number; error?: string; repeated?: boolean };
 
@@ -85,12 +47,6 @@ const reply = (item: Generated, history: SimulationHistoryMessage[], message: st
 
 const usable = () => saved<CaseRow[]>("cases").filter((row): row is Generated => Boolean(row.leadCase));
 
-const sellerSchema = z.object({ message: z.string().trim().min(1).max(600) }).strict();
-async function sellerSays(system: string, history: SimulationHistoryMessage[]) {
-  const prompt = JSON.stringify(history.map(({ role, content }) => ({ de: role === "assistant" ? "cliente" : "você", texto: content })));
-  const result = await paced(() => classifyMessage({ schema: sellerSchema, system, prompt, sessionId: crypto.randomUUID() }, options));
-  return result.intents.message;
-}
 // The player sees the three stages on the panel, so the simulated seller knows them too.
 const SELLER = "Você é um vendedor iniciante no WhatsApp tentando entender do que o cliente precisa. Na tela você vê três assuntos a cobrir: como é hoje (o que ele tem, usa ou faz), o que atrapalha (quando o problema aparece e o que já tentou) e o que ele quer conseguir. Faça uma pergunta por vez, curta, sobre um assunto que ainda falta, sem repetir. Não pergunte preço, marca, dados pessoais nem agenda. Não ofereça nada. Responda só com o JSON.";
 const WRITER = "Você é o vendedor. Escreva em até 600 caracteres do que o cliente precisa e por quê, citando o que ele contou. Responda só com o JSON.";

@@ -2,7 +2,6 @@ import { ArrowRight, Circle, CircleCheck, CircleX } from "lucide-react";
 import type { ReactNode } from "react";
 import { LessonHeader } from "@/components/simulation/lesson-header";
 import { LevelCriteriaList } from "@/components/simulation/level-criteria-list";
-import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -11,7 +10,7 @@ import {
 } from "@/components/ui/card";
 import { ARENA_LEVEL_COUNT } from "@/constants/levels";
 import { SIMULATOR_MODULES } from "@/constants/simulator-modules";
-import { useLevelTwoMaterial, type LevelTwoMaterialState } from "@/hooks/use-level-two-material";
+import { useLevelTwoMaterial } from "@/hooks/use-level-two-material";
 import { cn } from "@/lib/utils";
 import type {
   LevelBriefing,
@@ -33,7 +32,6 @@ type SimulationBriefingProps = {
 
 const MISSION_LABEL = "Sua missão";
 const COMPANY_CONTEXT_LABEL = "Contexto da empresa";
-const COMPANY_EXAMPLE_LABEL = "Exemplo com a sua empresa";
 // Longer lists of goals split into two columns, so every level keeps a card of similar height.
 const SINGLE_COLUMN_GOALS = 4;
 
@@ -47,8 +45,8 @@ export function SimulationBriefing({
   onAdvance,
   backAction,
 }: SimulationBriefingProps) {
-  // Hooks run before the early return. Only level two has an example from the company material.
-  const material = useLevelTwoMaterial(level.id === 2);
+  // Nothing of it shows here: the company texts of the warmup are written while the seller reads, so the next step opens ready.
+  useLevelTwoMaterial(level.id === 2 || level.id === 3 ? level.id : null);
   if (!level.briefing) return null;
   const { steps, concepts } = level.briefing;
   return (
@@ -63,12 +61,9 @@ export function SimulationBriefing({
           <div className="flex flex-1 flex-col gap-4 px-(--card-spacing) pb-3">
             {/* Two columns use the width on desktop so the briefing fits without scrolling; tall screens get larger text and spacing. */}
             <div className="grid gap-x-16 gap-y-6 lg:grid-cols-2">
-              <div className="flex flex-col gap-6">
-                <BriefingBlock label={MISSION_LABEL}>
-                  <BriefingSteps steps={steps} />
-                </BriefingBlock>
-                <LevelTwoExample material={material} />
-              </div>
+              <BriefingBlock label={MISSION_LABEL}>
+                <BriefingSteps steps={steps} />
+              </BriefingBlock>
               <div className="flex flex-col gap-6">
                 {notice}
                 {fit && <LeadFit fit={fit} />}
@@ -98,27 +93,6 @@ export function SimulationBriefing({
         )}
       </Card>
     </section>
-  );
-}
-
-function LevelTwoExample({ material }: { material: LevelTwoMaterialState }) {
-  if (material.status === "idle") return null;
-  if (material.status === "loading") {
-    return (
-      <Alert>
-        <AlertDescription>Estamos preparando um exemplo com o contexto da sua empresa. O método acima vale enquanto isso.</AlertDescription>
-      </Alert>
-    );
-  }
-  const { example } = material.view;
-  return (
-    <BriefingBlock label={COMPANY_EXAMPLE_LABEL}>
-      <div className="flex flex-col gap-2 text-sm leading-6">
-        <p>O lead diz: “{example.opening}”</p>
-        <p><span className="font-medium">Pergunta que investiga:</span> “{example.investigatingQuestion}”</p>
-        <p><span className="font-medium">Oferta apressada:</span> “{example.rushedOffer}”</p>
-      </div>
-    </BriefingBlock>
   );
 }
 

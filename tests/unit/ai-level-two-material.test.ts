@@ -29,7 +29,7 @@ describe("level two company material generation", () => {
   });
 
   it("rejects malformed output and tries the next configured provider", async () => {
-    generate.mockResolvedValueOnce({ output: { ...companyMaterial, example: { ...companyMaterial.example, opening: "" } }, usage: { inputTokens: 100, outputTokens: 50 } });
+    generate.mockResolvedValueOnce({ output: { situations: { ...companyMaterial.situations, request: { ...companyMaterial.situations.request, leadQuote: "" } } }, usage: { inputTokens: 100, outputTokens: 50 } });
     const { generateLevelTwoMaterial } = await import("@/lib/ai/level-two-material");
     expect(await generateLevelTwoMaterial(demoTenantConfig)).toEqual({ ok: true, content: companyMaterial });
     expect(generate.mock.calls.map(([request]) => request.model)).toEqual(["primary", "fallback"]);

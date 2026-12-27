@@ -10,10 +10,12 @@ import {
 } from "@/constants/level-zero";
 import { WARMUPS, WARMUP_VERSION } from "@/constants/warmups";
 import {
+  CONDITION_MAX_CHARACTERS,
   DIAGNOSIS_IMPACT_RANGE,
   DIAGNOSIS_TEXT_MAX_CHARACTERS,
   DIAGNOSIS_UNIT_MAX_CHARACTERS,
   IDEAS_PER_REPLY,
+  NEGOTIATION_CONDITIONS,
   WRITTEN_DIAGNOSIS_MAX_CHARACTERS,
 } from "@/constants/pedagogy";
 import type { WarmupLevel } from "@/types/warmup";
@@ -163,6 +165,33 @@ export const attemptDiagnosisSchema = z
       .nullable(),
   })
   .strict();
+const negotiationStage = z.enum(["acknowledge", "reason", "answer"]);
+export const attemptNegotiationSchema = z
+  .object({
+    // An attempt opened before the terms existed has none.
+    offer: z.object({ product: z.string(), price: z.number().int().nonnegative(), payment: z.string().optional(), delivery: z.string().optional() }).strict(),
+    conditions: z.array(z.object({ id: z.string(), text: z.string() }).strict()),
+    fictional: z.boolean(),
+    stages: z.array(z.object({ id: negotiationStage, done: z.boolean() }).strict()).length(3),
+    hint: z.string().nullable(),
+    notice: z.string().nullable(),
+    result: z
+      .object({
+        objection: z.string(),
+        literal: z.boolean(),
+        reason: z.string(),
+        answer: z.string(),
+        quotes: z
+          .object({ acknowledge: z.string().nullable(), reason: z.string().nullable(), answer: z.string().nullable() })
+          .strict(),
+        mistakes: z.array(
+          z.object({ kind: z.enum(["early-discount", "confrontation", "promise"]), quote: z.string() }).strict(),
+        ),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
 export const attemptViewSchema = z
   .object({
     id: z.string().uuid(),
@@ -221,6 +250,7 @@ export const attemptViewSchema = z
       .strict()
       .nullable()
       .optional(),
+    negotiation: attemptNegotiationSchema.nullable().optional(),
   })
   .strict();
 
@@ -289,6 +319,24 @@ export const leadCaseSchema = z
     leadReplyText: z.string().trim().min(1).max(600),
     // Written last: the AI checks its own case, which no rule on words can do ("desktop" and "estação de trabalho").
     requestWouldHelp: z.boolean(),
+  })
+  .strict();
+const offerTermText = z.string().trim().max(240);
+// What the provider writes for a negotiation: another reading of the case says which condition answers it. `conditions` is empty when the company registered its own.
+export const negotiationCaseSchema = z
+  .object({
+    product: caseText,
+    price: z.number().int().nonnegative(),
+    // Empty when the company registered its conditions: the offer then takes its terms from them.
+    payment: offerTermText,
+    delivery: offerTermText,
+    routine: z.string().trim().min(1).max(600),
+    reason: caseText,
+    sign: caseText,
+    // After the reason: the invented ones are written to answer it.
+    conditions: z.array(z.object({ kind: caseText, text: z.string().trim().min(3).max(CONDITION_MAX_CHARACTERS) }).strict()).max(NEGOTIATION_CONDITIONS.max),
+    closing: z.object({ won: caseText, lost: caseText }).strict(),
+    leadReplyText: z.string().trim().min(1).max(600),
   })
   .strict();
 export const levelTwoIntentsSchema = z

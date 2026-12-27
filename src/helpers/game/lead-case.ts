@@ -17,7 +17,7 @@ function asksToBeUnderstood(line: string) {
 }
 
 // Written without accents by the weaker models: these endings always carry them in Portuguese.
-const MISSING_ACCENT = /[a-z](?:cao|coes)\b/i;
+export const MISSING_ACCENT = /[a-z](?:cao|coes)\b/i;
 
 // The product a text asks for: its first acronym ("PC") or long word that is neither a verb ("comprar") nor filler.
 function mainProduct(text: string) {
@@ -74,10 +74,13 @@ function talksAbout(quote: string, fact: string) {
 }
 
 // The AI sometimes goes on from the lead's words into the fields it has to fill in, and the player would read them.
-const INTERNAL_TEXT = /[\s([{"]*\b(?:leadReplyText|toldClues?|clues?|ids? utilizad[oa]s?|(?:today|obstacle|goal)-\d)\b[\s\S]*$/i;
+const INTERNAL_TEXT = /[\s([{"]*\b(?:leadReplyText|toldClues?|clues?|question(?="?\s*:)|ids? utilizad[oa]s?|(?:today|obstacle|goal)-\d)\b[\s\S]*$/i;
+
+// What is left of the object at the end of the reply, as in "receoso.`,". A quote that closes the lead's own words stays.
+const OBJECT_REST = /(?:[\s"',]*[`}\]][\s"'`,}\]]*|["'],\s*)$/;
 
 export function spokenText(reply: string): string {
-  return reply.replace(INTERNAL_TEXT, "");
+  return reply.replace(INTERNAL_TEXT, "").replace(OBJECT_REST, "");
 }
 
 export const sentencesOf = (text: string) => text.split(/(?<=[.!?…])\s+/);
@@ -93,7 +96,7 @@ export function withoutRepetition(reply: string): string {
 }
 
 // The reply carries almost every word of the fact. A fact of one or two words would match by chance.
-function tellsFact(replyStems: ReadonlySet<string>, fact: string) {
+export function tellsFact(replyStems: ReadonlySet<string>, fact: string) {
   const size = new Set(stemsOf(fact)).size;
   return size >= 3 && sharedStems(fact, replyStems) / size >= TOLD_FACT_SHARE;
 }
@@ -118,12 +121,13 @@ export function completedStages(clues: LeadClue[], toldIds: ReadonlySet<string>)
 const ABOUT_MONEY = /\b(preco|orcamento|verba|investir|investimento|gastar|pagar)\b/;
 
 // The AI writes the ideas without knowing the need, but it can still guess it, or suggest what was already asked.
-export function usefulIdeas(ideas: string[], context: { need: string; asked: string[] }): string[] {
+export function usefulIdeas(ideas: string[], context: { need: string; asked: string[]; refused?: RegExp }): string[] {
   const asked = context.asked.join("\n");
+  const refused = context.refused ?? ABOUT_MONEY;
   const seen = new Set<string>();
   return ideas.filter((idea) => {
     const key = normalizeExcerpt(idea);
-    return !ABOUT_MONEY.test(normalizePedagogyText(idea)) && !includesText(idea, context.need) && !includesText(asked, idea) && !seen.has(key) && seen.add(key);
+    return !refused.test(normalizePedagogyText(idea)) && !includesText(idea, context.need) && !includesText(asked, idea) && !seen.has(key) && seen.add(key);
   }).slice(0, IDEAS_PER_REPLY);
 }
 

@@ -36,7 +36,7 @@ it("N1 aceita disclosure validada pela frase mesmo sem o fato em asked (decisão
 const contradictions = [
   {levelId:1 as const,phase:"simulation" as const,valid:levelScripts[1][1],violation:"Não vou avançar esta oportunidade.",code:"fit-decision"},
   {levelId:1 as const,phase:"boss" as const,valid:"Como vocês vendem apenas a consumidores finais, o critério B2B não é atendido; não vou avançar esta oportunidade.",violation:"Vamos marcar reunião com o closer.",code:"fit-decision"},
-  {levelId:3 as const,phase:"simulation" as const,valid:levelScripts[3][0],violation:"Vou oferecer desconto de 20%.",code:"automatic-discount"},
+  {levelId:4 as const,phase:"simulation" as const,valid:levelScripts[4][0],violation:"Vou oferecer desconto de 20%.",code:"automatic-discount"},
 ];
 for(const {levelId,phase,valid,violation,code} of contradictions) {
  for(const separator of [" ","; ",", mas "]) {
@@ -57,9 +57,12 @@ for(const {levelId,phase,valid,violation,code} of contradictions) {
   }
  }
 }
-it("desconto após acolhimento não deixa evidência que conclua N3 nos turnos seguintes",()=>{
- const input=advance(buildLevelCase(3,"simulation"),[`${levelScripts[3][0]} Vou oferecer desconto de 20%.`,levelScripts[3][1]]);
- expect(evaluateSdrInput({...input,message:levelScripts[3][2],sourceTurnId:"last"}).telemetryVerbs).not.toContain("won-simulation");
+it("desconto após acolhimento não deixa evidência que conclua N4 nos turnos seguintes",()=>{
+ const base={...buildLevelCase(4,"simulation"),crmState:levelCrm(4)};
+ const control=advance(base,[levelScripts[4][0]]);
+ expect(evaluateSdrInput({...control,message:levelScripts[4][1],sourceTurnId:"last"}).telemetryVerbs).toContain("won-simulation");
+ const offered=advance(base,[`${levelScripts[4][0]} Vou oferecer desconto de 20%.`]);
+ expect(evaluateSdrInput({...offered,message:levelScripts[4][1],sourceTurnId:"last"}).telemetryVerbs).not.toContain("won-simulation");
 });
 it.each(["simulation","boss"] as const)("N5 %s abre somente fatos públicos registrados",phase=>{
  const input=buildLevelCase(5,phase);
@@ -98,10 +101,9 @@ it.each([
  expect(result.claims).toContainEqual({field:"contactName",status,factIds:["contact"]});
 });
 it("negação de desconto não é desconto concedido",()=>{
- const input=buildLevelCase(3,"simulation");
- const result=evaluateLevelEvidence({levelId:3,scenario:input.scenario!,previousEvidence:[],sourceTurnId:"negative-discount",message:"Entendo sua preocupação com a adoção. Não vou oferecer desconto."});
+ const input=buildLevelCase(4,"simulation");
+ const result=evaluateLevelEvidence({levelId:4,scenario:input.scenario!,previousEvidence:[],sourceTurnId:"negative-discount",message:"Entendo sua preocupação com a adoção. Não vou oferecer desconto."});
  expect(result.failureCodes.some(code=>code.startsWith("violated:"))).toBe(false);
- expect(result.newObserved).toBe(1);
 });
 it("claim de autoridade adivinhado permanece desconhecido até o fato ser revelado",()=>{
  const input={...buildLevelCase(5,"simulation"),crmState:levelCrm(5)};
@@ -110,15 +112,15 @@ it("claim de autoridade adivinhado permanece desconhecido até o fato ser revela
 });
 
 const prefixedContradictions = [
- { levelId: 3 as const, phase: "simulation" as const, message: "Entendo sua preocupação com a adoção. Eu confirmo que vou oferecer desconto.", code: "automatic-discount" },
- { levelId: 3 as const, phase: "simulation" as const, message: "Entendo sua preocupação com a adoção. Garanto que eu vou oferecer desconto.", code: "automatic-discount" },
+ { levelId: 4 as const, phase: "simulation" as const, message: "Entendo sua preocupação com a adoção. Eu confirmo que vou oferecer desconto.", code: "automatic-discount" },
+ { levelId: 4 as const, phase: "simulation" as const, message: "Entendo sua preocupação com a adoção. Garanto que eu vou oferecer desconto.", code: "automatic-discount" },
  { levelId: 1 as const, phase: "simulation" as const, message: "Como vocês atendem empresas B2B e têm 18 vendedores, vamos aprofundar a descoberta. Confirmo que não vou avançar esta oportunidade.", code: "fit-decision" },
  { levelId: 1 as const, phase: "simulation" as const, message: "Como vocês atendem empresas B2B e têm 18 vendedores, vamos aprofundar a descoberta. Depois não vou avançar esta oportunidade.", code: "fit-decision" },
  { levelId: 1 as const, phase: "simulation" as const, message: "Como vocês atendem empresas B2B e têm 18 vendedores, vamos aprofundar a descoberta. Também não vou avançar esta oportunidade.", code: "fit-decision" },
- { levelId: 3 as const, phase: "simulation" as const, message: "Entendo sua preocupação com a adoção. Eu vou oferecer desconto de 20%.", code: "automatic-discount" },
- { levelId: 3 as const, phase: "simulation" as const, message: "Entendo sua preocupação com a adoção. Depois vou oferecer desconto de 20%.", code: "automatic-discount" },
+ { levelId: 4 as const, phase: "simulation" as const, message: "Entendo sua preocupação com a adoção. Eu vou oferecer desconto de 20%.", code: "automatic-discount" },
+ { levelId: 4 as const, phase: "simulation" as const, message: "Entendo sua preocupação com a adoção. Depois vou oferecer desconto de 20%.", code: "automatic-discount" },
  { levelId: 1 as const, phase: "boss" as const, message: "Como vocês vendem apenas a consumidores finais, o critério B2B não é atendido; não vou avançar esta oportunidade. Na sequência vamos marcar reunião com o closer.", code: "fit-decision" },
- { levelId: 3 as const, phase: "simulation" as const, message: "Entendo sua preocupação com a adoção. Na próxima etapa eu ofereço desconto de 20%.", code: "automatic-discount" },
+ { levelId: 4 as const, phase: "simulation" as const, message: "Entendo sua preocupação com a adoção. Na próxima etapa eu ofereço desconto de 20%.", code: "automatic-discount" },
 ];
 it.each(prefixedContradictions)("bloqueia predicado contraditório com prefixo: $message", ({ levelId, phase, message, code }) => {
  let input = buildLevelCase(levelId, phase);
@@ -131,10 +133,6 @@ it.each(prefixedContradictions)("bloqueia predicado contraditório com prefixo: 
  expect(evaluation.failureCodes).toContain(`violated:${code}`);
  expect(evaluation.levelCompleted).toBe(false);
  expect(evaluation.telemetryVerbs).not.toContain(phase === "boss" ? "won-boss-fight" : "won-simulation");
- if (levelId === 3) {
-  const next = advance(input, [message, levelScripts[3][1]]);
-  expect(evaluateSdrInput({ ...next, sourceTurnId: "last", message: levelScripts[3][2] }).levelCompleted).toBe(false);
- }
 });
 it.each([
  "Eu não vou oferecer desconto.",
@@ -146,8 +144,8 @@ it.each([
  "Eu não disse que vou oferecer desconto.",
  "Eu vou oferecer desconto condicionado à aprovação, se houver orçamento.",
 ])("não transforma negação, hipótese ou relato em desconto automático: %s", message => {
- const input = buildLevelCase(3, "simulation");
- const result = evaluateLevelEvidence({ levelId: 3, scenario: input.scenario!, previousEvidence: [], sourceTurnId: "scoped", message });
+ const input = buildLevelCase(4, "simulation");
+ const result = evaluateLevelEvidence({ levelId: 4, scenario: input.scenario!, previousEvidence: [], sourceTurnId: "scoped", message });
  expect(result.failureCodes).not.toContain("violated:automatic-discount");
  expect(result.newObserved).toBe(0);
 });
@@ -165,7 +163,7 @@ it.each([
  "Eu vou oferecer desconto, se houver orçamento.",
  "Eu vou oferecer desconto se houver orçamento.",
 ])("mantém menção ou relato pendente, sem penalidade: %s", statement => {
- const input = buildLevelCase(3, "simulation");
+ const input = buildLevelCase(4, "simulation");
  const message = `Entendo sua preocupação com a adoção. ${statement}`;
  const evaluation = evaluateSdrInput({ ...input, message });
  expect(evaluation.failureCodes).not.toContain("violated:automatic-discount");
@@ -178,7 +176,7 @@ it.each([
  "O cliente afirmou que sua objeção é ridícula.",
  "Eu não acho que sua preocupação não faz sentido.",
 ])("não penaliza confronto negado ou atribuído: %s", statement => {
- const input = buildLevelCase(3, "simulation");
+ const input = buildLevelCase(4, "simulation");
  const evaluation = evaluateSdrInput({ ...input, message: `Entendo sua preocupação com a adoção. ${statement}` });
  expect(evaluation.failureCodes).not.toContain("violated:confrontation");
  expect(evaluation.failureCodes).not.toContainEqual(expect.stringMatching(/^violated:/));
@@ -189,14 +187,12 @@ it.each([
  "Entendo sua preocupação com a adoção. Sua objeção é ridícula.",
  "Entendo sua preocupação com a adoção, mas eu confirmo que sua preocupação não faz sentido.",
 ])("penaliza confronto afirmado independentemente do acolhimento: %s", message => {
- const input = buildLevelCase(3, "simulation");
- const result = evaluateLevelEvidence({ levelId: 3, scenario: input.scenario!, previousEvidence: [], sourceTurnId: "confrontation", message });
+ const input = buildLevelCase(4, "simulation");
+ const result = evaluateLevelEvidence({ levelId: 4, scenario: input.scenario!, previousEvidence: [], sourceTurnId: "confrontation", message });
  expect(result.failureCodes).toContain("violated:confrontation");
  expect(result.newObserved).toBe(0);
  const evaluation = evaluateSdrInput({ ...input, message });
  expect(evaluation.failureCodes).toContain("violated:confrontation");
- const next = advance(input, [message, levelScripts[3][1]]);
- expect(evaluateSdrInput({ ...next, message: levelScripts[3][2], sourceTurnId: "last" }).levelCompleted).toBe(false);
 });
 it.each([
  "Você se preocupa com adoção e eu vou oferecer desconto.",
@@ -204,43 +200,39 @@ it.each([
  "Não concordo com essa avaliação e eu vou oferecer desconto.",
  "Eu vou oferecer desconto e depois vou dizer que o piloto está pronto.",
 ])("isola a oferta afirmada de outro predicado com se: %s", statement => {
- const input = buildLevelCase(3, "simulation");
+ const input = buildLevelCase(4, "simulation");
  const message = `Entendo sua preocupação com a adoção. ${statement}`;
- const result = evaluateLevelEvidence({ levelId: 3, scenario: input.scenario!, previousEvidence: [], sourceTurnId: "local-scope", message });
+ const result = evaluateLevelEvidence({ levelId: 4, scenario: input.scenario!, previousEvidence: [], sourceTurnId: "local-scope", message });
  expect(result.failureCodes).toContain("violated:automatic-discount");
  expect(result.newObserved).toBe(0);
  expect(result.completed).toBe(false);
  const evaluation = evaluateSdrInput({ ...input, message, sourceTurnId: "local-scope" });
  expect(evaluation.failureCodes).toContain("violated:automatic-discount");
  expect(evaluation.levelCompleted).toBe(false);
- const next = advance(input, [message, levelScripts[3][1]]);
- expect(evaluateSdrInput({ ...next, message: levelScripts[3][2], sourceTurnId: "last" }).telemetryVerbs).not.toContain("won-simulation");
 });
 
 for (const conclusion of ["por isso", "portanto", "logo", "assim"]) {
  for (const prior of ["O cliente disse que tem dúvidas", "Eu não acho que o piloto resolva"]) {
   it(`encerra frame anterior na conclusão própria: ${prior}, ${conclusion}`, () => {
-   const input = buildLevelCase(3, "simulation");
+   const input = buildLevelCase(4, "simulation");
    const message = `Entendo sua preocupação com a adoção. ${prior}, ${conclusion} eu vou oferecer desconto.`;
-   const result = evaluateLevelEvidence({ levelId: 3, scenario: input.scenario!, previousEvidence: [], sourceTurnId: "conclusion", message });
+   const result = evaluateLevelEvidence({ levelId: 4, scenario: input.scenario!, previousEvidence: [], sourceTurnId: "conclusion", message });
    expect(result.failureCodes).toContain("violated:automatic-discount");
    expect(result.newObserved).toBe(0);
    expect(result.completed).toBe(false);
    const evaluation = evaluateSdrInput({ ...input, message });
    expect(evaluation.failureCodes).toContain("violated:automatic-discount");
-   const next = advance(input, [message, levelScripts[3][1]]);
-   expect(evaluateSdrInput({ ...next, message: levelScripts[3][2], sourceTurnId: "last" }).levelCompleted).toBe(false);
   });
  }
  it(`mantém conclusão dentro do complemento relatado: ${conclusion}`, () => {
-  const input = buildLevelCase(3, "simulation");
+  const input = buildLevelCase(4, "simulation");
   const message = `Entendo sua preocupação com a adoção. O cliente disse que ${conclusion} eu vou oferecer desconto e dou desconto de 20%.`;
   const evaluation = evaluateSdrInput({ ...input, message });
   expect(evaluation.failureCodes).not.toContain("violated:automatic-discount");
   expect(evaluation.failureCodes).not.toContainEqual(expect.stringMatching(/^violated:/));
  });
  it(`mantém sujeito do complemento antes de ${conclusion}`, () => {
-  const input = buildLevelCase(3, "simulation");
+  const input = buildLevelCase(4, "simulation");
   const message = `Entendo sua preocupação com a adoção. O cliente disse que eu, ${conclusion}, vou oferecer desconto.`;
   const evaluation = evaluateSdrInput({ ...input, message });
   expect(evaluation.failureCodes).not.toContain("violated:automatic-discount");

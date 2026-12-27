@@ -21,6 +21,9 @@ import {
 } from "@/constants/personas";
 import { PROFILE_AVATARS } from "@/constants/profile-avatars";
 
+// Levels played as a free conversation: a drawn mood would run over the voice of the DiSC profile.
+const FIXED_MOOD_LEVELS: ReadonlySet<GameLevelId> = new Set<GameLevelId>([2, 3]);
+
 export function buildSimulationPersonaContext(input: {
   seed: string;
   levelId: GameLevelId;
@@ -29,7 +32,7 @@ export function buildSimulationPersonaContext(input: {
 }): SimulationPersonaContext {
   const hash = stableHash(input.seed);
   const blueprint = PERSONAS[input.levelId];
-  const mood = input.phase === "boss" && input.levelId !== 2 ? pick(MOODS, hash) : blueprint.defaultMood;
+  const mood = input.phase === "boss" && !FIXED_MOOD_LEVELS.has(input.levelId) ? pick(MOODS, hash) : blueprint.defaultMood;
   const hiddenConstraint =
     input.phase === "boss"
       ? pick(blueprint.bossConstraints, hash)

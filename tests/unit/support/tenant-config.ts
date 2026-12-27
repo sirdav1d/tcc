@@ -11,4 +11,5 @@ export const tenantConfigPayload = {
     size: { label: "SDRs no time", minimum: 10 },
     redFlags: ["não usa CRM"],
   },
+  offerConditions: [] as string[],
 };

@@ -12,6 +12,18 @@ export type AttemptDiagnosis = {
     supports: import("./pedagogy").DiagnosisSupport[]; missed: string[]; comment: string;
   };
 };
+// What the browser may know about a Level 3 attempt: the offer and the conditions, never which one answers until it ends.
+export type AttemptNegotiation = {
+  offer: import("./pedagogy").NegotiationOffer; conditions: import("./pedagogy").OfferCondition[]; fictional: boolean;
+  stages: Array<{ id: "acknowledge" | "reason" | "answer"; done: boolean }>;
+  hint: string | null;
+  notice: string | null;
+  result: null | {
+    objection: string; literal: boolean; reason: string; answer: string;
+    quotes: { acknowledge: string | null; reason: string | null; answer: string | null };
+    mistakes: Array<{ kind: import("./pedagogy").NegotiationMistake["kind"]; quote: string }>;
+  };
+};
 export type AttemptView = {
   id: string; levelId: GameLevelId; phase: ArenaPhase;
   status: "active" | "completed" | "game_over" | "abandoned";
@@ -26,6 +38,7 @@ export type AttemptView = {
   decisionNotices?: { incomplete: number; mismatch: number } | null;
   diagnosis?: AttemptDiagnosis | null;
   diagnosisNotices?: { earlyOffer: number; earlySummary: number; incompleteSummary: number; wrongSummary: number; confrontation?: number } | null;
+  negotiation?: AttemptNegotiation | null;
 };
 export type LevelOneSeller = { name: string; company: string };
 export type SimulationClockSyncResult = {
@@ -59,10 +72,12 @@ export type SimulationPedagogyState = {
   claims: unknown[];
   // Level two conversation and diagnosis progress; the case itself stays in `scenario`.
   diagnosis?: import("./pedagogy").DiagnosisProgress;
+  negotiation?: import("./pedagogy").NegotiationProgress;
 };
 export type SimulationScenarioSnapshot = {
   schemaVersion: number; catalogVersion: number; seed: string; levelId: GameLevelId; phase: ArenaPhase;
-  tenantConfig: Omit<import("./domain").TenantConfig, "tenantId" | "salesFramework" | "updatedAt"> & { version: string };
+  // Attempts from before the conditions existed have no such key.
+  tenantConfig: Omit<import("./domain").TenantConfig, "tenantId" | "salesFramework" | "updatedAt" | "offerConditions"> & { version: string; offerConditions?: string[] };
   persona: SimulationPersonaContext | null; facts: Record<string, unknown>; criteria: unknown[]; revealRules: unknown[];
 };
 export type SimulationOpeningPreparation = { kind: "pending"; attempt: AttemptView; context: { scenarioSnapshot: SimulationScenarioSnapshot } } | { kind: "opened"; attempt: AttemptView };

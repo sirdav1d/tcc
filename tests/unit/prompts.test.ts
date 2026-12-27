@@ -22,6 +22,7 @@ describe("live AI model selection", () => {
     stubOpenRouterFallback();
     expect(getLiveAiModels().map(({ name }) => name)).toEqual([
       "nvidia/nemotron-3-ultra-550b-a55b",
+      "groq/qwen/qwen3.8-27b",
       "groq/openai/gpt-oss-20b",
       "groq/openai/gpt-oss-120b",
       "nvidia/qwen/qwen4-35b-a3b",
@@ -50,6 +51,7 @@ describe("live AI model selection", () => {
     stubOpenRouterFallback();
 
     expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
+      "groq/qwen/qwen3.8-27b",
       "groq/openai/gpt-oss-120b",
       "openrouter/openai/gpt-oss-20b:free",
       ...freeReserves,
@@ -72,6 +74,7 @@ describe("live AI model selection", () => {
     vi.stubEnv("AI_MAX_OUTPUT_TOKENS", "1200");
 
     expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
+      "groq/qwen/qwen3.8-27b",
       "groq/openai/gpt-oss-20b",
       "groq/openai/gpt-oss-120b",
       "openrouter/openai/gpt-oss-20b:free",
@@ -95,6 +98,7 @@ describe("live AI model selection", () => {
 
     expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
       DEFAULT_NVIDIA_MODEL,
+      "groq/qwen/qwen3.8-27b",
       "groq/openai/gpt-oss-20b",
       "groq/openai/gpt-oss-120b",
       "nvidia/qwen/qwen4-35b-a3b",

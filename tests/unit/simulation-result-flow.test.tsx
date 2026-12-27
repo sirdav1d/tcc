@@ -20,8 +20,8 @@ describe("continuation after terminal results", () => {
     let finish!: (response: Response) => void;
     const fetch = vi.fn(() => new Promise<Response>((resolve) => { finish = resolve; }));
     vi.stubGlobal("fetch", fetch);
-    const journey = buildJourney({ currentLevel: 3, phase: "boss" });
-    const attempt = buildAttempt({ levelId: 3, phase: "boss" });
+    const journey = buildJourney({ currentLevel: 4, phase: "boss" });
+    const attempt = buildAttempt({ levelId: 4, phase: "boss" });
     render(<SimulationWorkspace companyContext={companyContext} initialJourney={journey} initialAttempt={attempt} />);
     fireEvent.change(screen.getByLabelText("Mensagem ao lead"), { target: { value: "Qual é o impedimento?" } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
@@ -32,7 +32,7 @@ describe("continuation after terminal results", () => {
     result.journey = { ...journey, phase: "simulation", version: 1, recoveryWinsNeeded: 2 };
     await act(async () => finish(new Response(`event: final\ndata: ${JSON.stringify(result)}\n\n`)));
     fireEvent.click(screen.getByRole("button", { name: "Voltar à simulação" }));
-    const nextAttempt = buildAttempt({ id: "33333333-3333-4333-8333-333333333333", levelId: 3 });
+    const nextAttempt = buildAttempt({ id: "33333333-3333-4333-8333-333333333333", levelId: 4 });
     start.mockResolvedValue({ ok: true, attempt: nextAttempt });
     fireEvent.click(await screen.findByRole("button", { name: "Iniciar simulação" }));
     expect(await screen.findByLabelText("Mensagem ao lead")).toHaveProperty("value", "Pergunta ainda em elaboração");

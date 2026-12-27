@@ -62,7 +62,7 @@ function supabaseReadiness(env: EnvSource): ReadinessCheck {
 }
 
 function aiReadiness(env: EnvSource): ReadinessCheck {
-  const missingEnv = missing(env, ["NVIDIA_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "AI_GATEWAY_API_KEY"]);
+  const missingEnv = missing(env, ["NVIDIA_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY", "CLOUDFLARE_API_KEY", "CLOUDFLARE_ACCOUNT_ID", "AI_GATEWAY_API_KEY"]);
   const groqModel = getConfiguredGroqModelName(env);
   const groqStructuredOutputUnsupported =
     hasValue(env.GROQ_API_KEY) && isKnownUnsupportedGroqStructuredOutputModel(groqModel);
@@ -78,7 +78,7 @@ function aiReadiness(env: EnvSource): ReadinessCheck {
 
   return {
     id: "ai",
-    title: "IA via NVIDIA/Groq/OpenRouter/Vercel AI Gateway",
+    title: "IA via NVIDIA/Groq/Cloudflare/OpenRouter/Vercel AI Gateway",
     status: aiReadinessStatus(input),
     summary: buildAiSummary(input),
     missingEnv,

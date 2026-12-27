@@ -9,9 +9,10 @@ type EvaluationParts = {
   outcome: LevelTwoOutcome; modelUsed: string; usage: AiAttemptUsage;
 };
 
-// The evaluation of a level two turn. Its usage and outcome follow the rules every level shares.
-export function levelTwoEvaluation(input: Pick<SimulationInput, "journey" | "phase">, parts: EvaluationParts): SimulationEvaluation {
+// The evaluation of a turn judged by the AI (levels two and three). Its usage and outcome follow the rules every level shares.
+export function levelTwoEvaluation(input: Pick<SimulationInput, "journey" | "phase"> & { levelId?: 2 | 3 }, parts: EvaluationParts): SimulationEvaluation {
   const { usage, outcome } = parts;
+  const levelId = input.levelId ?? 2;
   return {
     ruleVersion: PEDAGOGY_RULE_VERSION,
     failureCodes: parts.failureCodes,
@@ -19,12 +20,12 @@ export function levelTwoEvaluation(input: Pick<SimulationInput, "journey" | "pha
     leadReplyText: parts.leadReplyText,
     ...(parts.ideas?.length ? { levelTwo: { vagueFactId: null, ideas: parts.ideas } } : {}),
     ...(parts.closingText ? { closingText: parts.closingText } : {}),
-    techniqueIdentified: PEDAGOGY_RUBRICS[2].technique,
+    techniqueIdentified: PEDAGOGY_RUBRICS[levelId].technique,
     feedback: parts.feedback,
     gameOver: outcome.gameOver,
     levelCompleted: outcome.levelCompleted,
     promptInjectionDetected: false,
-    ...levelOutcomeFlags({ ...input, levelId: 2 }, outcome),
+    ...levelOutcomeFlags({ ...input, levelId }, outcome),
     modelUsed: parts.modelUsed,
     promptTokens: usage.promptTokens,
     completionTokens: usage.completionTokens,

@@ -10,6 +10,7 @@ import { buildJourney, buildPersonaContext } from "./support/simulation";
 const SUPER = "nvidia/nemotron-3.5-super-vl-120b-a12b";
 const QWEN = "nvidia/qwen/qwen4-35b-a3b";
 const SUPER_FREE = "openrouter/nvidia/nemotron-3.5-super-vl:free";
+const GROQ_QWEN = "groq/qwen/qwen3.8-27b";
 const GROQ_SMALL = "groq/openai/gpt-oss-20b";
 const GROQ_LARGE = "groq/openai/gpt-oss-120b";
 const answer = { ok: true };
@@ -72,15 +73,15 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals();
 describe("automatic model routing", () => {
   it("tries another provider before the second model of the one that refused", async () => {
     const { order } = await load();
-    expect(order()).toEqual([SUPER, GROQ_SMALL, GROQ_LARGE, QWEN]);
+    expect(order()).toEqual([SUPER, GROQ_QWEN, GROQ_SMALL, GROQ_LARGE, QWEN]);
   });
 
   it("sends a model that ran out of capacity to the end of the line and brings it back after the pause", async () => {
     const { order, call, primary } = await load();
     stubFetch(async () => refusal(429));
     await expect(call(SUPER)).rejects.toThrow();
-    expect(order()).toEqual([GROQ_SMALL, GROQ_LARGE, QWEN, SUPER]);
-    expect(primary()).toBe(GROQ_SMALL);
+    expect(order()).toEqual([GROQ_QWEN, GROQ_SMALL, GROQ_LARGE, QWEN, SUPER]);
+    expect(primary()).toBe(GROQ_QWEN);
     vi.setSystemTime(Date.now() + AI_MODEL_PAUSE_MS);
     expect(order()[0]).toBe(SUPER);
   });
@@ -92,14 +93,14 @@ describe("automatic model routing", () => {
     vi.setSystemTime(Date.now() + 863_000);
     expect(order().at(-1)).toBe(GROQ_SMALL);
     vi.setSystemTime(Date.now() + 1_000);
-    expect(order()).toEqual([SUPER, GROQ_SMALL, GROQ_LARGE, QWEN]);
+    expect(order()).toEqual([SUPER, GROQ_QWEN, GROQ_SMALL, GROQ_LARGE, QWEN]);
   });
 
   it.each([404, 502])("also skips a model whose provider answers %i", async (status) => {
     const { order, call } = await load();
     stubFetch(async () => refusal(status));
     await expect(call(SUPER)).rejects.toThrow();
-    expect(order()[0]).toBe(GROQ_SMALL);
+    expect(order()[0]).toBe(GROQ_QWEN);
   });
 
   it("keeps the order when the provider refuses only that request", async () => {
@@ -115,14 +116,14 @@ describe("automatic model routing", () => {
     const { call } = await load();
     const { getJudgeAiModels, getPrimaryAiModelName } = await import("@/lib/ai/model");
     const judges = () => getJudgeAiModels().map(({ name }) => name);
-    expect(judges().slice(0, 3)).toEqual([SUPER, SUPER_FREE, GROQ_LARGE]);
+    expect(judges().slice(0, 4)).toEqual([SUPER, SUPER_FREE, GROQ_QWEN, GROQ_LARGE]);
     expect(judges().at(-1)).toBe(GROQ_SMALL);
     stubFetch(async () => refusal(429));
     await expect(call(SUPER)).rejects.toThrow();
     expect(judges()[0]).toBe(SUPER_FREE);
     expect(judges().at(-1)).toBe(SUPER);
     expect(getPrimaryAiModelName("diagnosis")).toBe(SUPER_FREE);
-    expect(getPrimaryAiModelName("message")).toBe(GROQ_SMALL);
+    expect(getPrimaryAiModelName("message")).toBe(GROQ_QWEN);
   });
 
   it("asks Groq for little reasoning, which would use up the reply's own token limit", async () => {
@@ -135,7 +136,7 @@ describe("automatic model routing", () => {
   it("answers with the next model in the same message", async () => {
     const { classify } = await load();
     stubFetch(async (_url, init) => modelOf(init).includes("super") ? refusal(429) : completion());
-    await expect(classify(SUPER)).resolves.toMatchObject({ intents: answer, model: GROQ_SMALL });
+    await expect(classify(SUPER)).resolves.toMatchObject({ intents: answer, model: GROQ_QWEN });
   });
 
   it("gives up on a model that hangs and answers with the next one", async () => {
@@ -144,7 +145,7 @@ describe("automatic model routing", () => {
     stubFetch((_url, init) => modelOf(init).includes("super")
       ? new Promise((_resolve, reject) => init.signal!.addEventListener("abort", () => reject(init.signal!.reason)))
       : Promise.resolve(completion()));
-    await expect(classify(SUPER)).resolves.toMatchObject({ model: GROQ_SMALL });
+    await expect(classify(SUPER)).resolves.toMatchObject({ model: GROQ_QWEN });
     expect(order().at(-1)).toBe(SUPER);
   });
 

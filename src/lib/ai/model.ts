@@ -3,7 +3,7 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createOpenRouter } from "@openrouter/ai-sdk-provider";
 import { createGateway, simulateStreamingMiddleware, wrapLanguageModel, type LanguageModelMiddleware } from "ai";
 
-import { AI_MAIN_MODEL_TIMEOUT_MS, AI_GATEWAY_FREE_MODELS, AI_GATEWAY_REASONING_MODELS, AI_GATEWAY_SCHEMA_IN_PROMPT_MODELS, DEFAULT_NVIDIA_MODEL, NVIDIA_API_BASE_URL, NVIDIA_FALLBACK_MODELS, DEFAULT_GROQ_MODEL, GROQ_FALLBACK_MODELS, DEFAULT_OPENROUTER_MODEL, OPENROUTER_FALLBACK_MODELS, OPENROUTER_REASONING_MODELS, DEFAULT_MAX_OUTPUT_TOKENS, STRONGEST_JUDGE_MODEL, WEAKEST_JUDGE_MODEL, UNSUPPORTED_GROQ_STRUCTURED_OUTPUT_MODELS } from "@/constants/ai";
+import { AI_MAIN_MODEL_TIMEOUT_MS, AI_GATEWAY_FREE_MODELS, AI_GATEWAY_REASONING_MODELS, AI_GATEWAY_SCHEMA_IN_PROMPT_MODELS, CLOUDFLARE_JUDGE_MODEL, CLOUDFLARE_LEAD_MODEL, DEFAULT_NVIDIA_MODEL, NVIDIA_API_BASE_URL, NVIDIA_FALLBACK_MODELS, DEFAULT_GROQ_MODEL, GROQ_FALLBACK_MODELS, GROQ_FIRST_RESERVE_MODEL, GROQ_FIRST_RESERVE_OUTPUT_TOKENS, GROQ_FIRST_RESERVE_TEMPERATURE, DEFAULT_OPENROUTER_MODEL, OPENROUTER_FALLBACK_MODELS, OPENROUTER_REASONING_MODELS, DEFAULT_MAX_OUTPUT_TOKENS, GOOD_JUDGE_MODELS, STRONGEST_JUDGE_MODEL, WEAK_JUDGE_MODELS, UNSUPPORTED_GROQ_STRUCTURED_OUTPUT_MODELS } from "@/constants/ai";
 import { availableFirst, routedFetch } from "@/lib/ai/model-routing";
 import type { TurnKind } from "@/types/simulation";
 
@@ -16,7 +16,7 @@ export function getLiveAiModels() {
   if (process.env.NVIDIA_API_KEY) candidates.push(nvidiaCandidate(nvidiaModel, AI_MAIN_MODEL_TIMEOUT_MS));
 
   if (process.env.GROQ_API_KEY) {
-    for (const modelName of new Set([getConfiguredGroqModelName(), ...GROQ_FALLBACK_MODELS])) {
+    for (const modelName of new Set([GROQ_FIRST_RESERVE_MODEL, getConfiguredGroqModelName(), ...GROQ_FALLBACK_MODELS])) {
       if (isKnownUnsupportedGroqStructuredOutputModel(modelName)) continue;
       const name = `groq/${modelName}`;
       candidates.push({
@@ -24,11 +24,13 @@ export function getLiveAiModels() {
         // Groq supports json_schema only without streaming.
         model: wrapLanguageModel({
           model: createGroq({ fetch: routedFetch(name) })(modelName),
-          middleware: [simulateStreamingMiddleware(), lowReasoning],
+          middleware: [simulateStreamingMiddleware(), modelName === GROQ_FIRST_RESERVE_MODEL ? firstReserveLimits : lowReasoning],
         }),
       });
     }
   }
+
+  if (hasCloudflare()) candidates.push(cloudflareCandidate(CLOUDFLARE_LEAD_MODEL));
 
   // After Groq: when NVIDIA refuses its main model, the other ones on the same key tend to be slow too.
   if (process.env.NVIDIA_API_KEY) candidates.push(...NVIDIA_FALLBACK_MODELS.filter((modelName) => modelName !== nvidiaModel).map((modelName) => nvidiaCandidate(modelName)));
@@ -63,18 +65,40 @@ export function getLiveAiModels() {
 // The reasoning counts against the output limit: at the default effort it left the reply cut in the middle, and Groq refused it.
 const lowReasoning: LanguageModelMiddleware = { transformParams: async ({ params }) => ({ ...params, reasoning: "low" }) };
 
-function nvidiaCandidate(modelName: string, timeoutMs?: number) {
-  const name = `nvidia/${modelName.replace(/^nvidia\//, "")}`;
-  const nvidia = createOpenAICompatible({
-    name: "nvidia",
-    apiKey: process.env.NVIDIA_API_KEY,
-    baseURL: NVIDIA_API_BASE_URL,
+const firstReserveLimits: LanguageModelMiddleware = {
+  transformParams: async ({ params }) => {
+    const requested = params.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS;
+    const { turn, leadCase } = GROQ_FIRST_RESERVE_OUTPUT_TOKENS;
+    // No reasoning option: by default it does not reason, and told not to, it wrote worse replies.
+    return { ...params, temperature: params.temperature ?? GROQ_FIRST_RESERVE_TEMPERATURE, maxOutputTokens: Math.min(requested, requested > DEFAULT_MAX_OUTPUT_TOKENS ? leadCase : turn) };
+  },
+};
+
+// NVIDIA and Cloudflare speak the same protocol, and their models think by default, which would take the output limit.
+function withoutThinking(name: string, options: { apiKey?: string; baseURL: string; timeoutMs?: number }) {
+  return createOpenAICompatible({
+    name: name.split("/")[0],
+    apiKey: options.apiKey,
+    baseURL: options.baseURL,
     supportsStructuredOutputs: true,
     includeUsage: true,
-    fetch: routedFetch(name, timeoutMs),
+    fetch: routedFetch(name, options.timeoutMs),
     transformRequestBody: (body) => ({ ...body, chat_template_kwargs: { enable_thinking: false } }),
   });
-  return { name, model: nvidia(modelName) };
+}
+
+function nvidiaCandidate(modelName: string, timeoutMs?: number) {
+  const name = `nvidia/${modelName.replace(/^nvidia\//, "")}`;
+  return { name, model: withoutThinking(name, { apiKey: process.env.NVIDIA_API_KEY, baseURL: NVIDIA_API_BASE_URL, timeoutMs })(modelName) };
+}
+
+const hasCloudflare = () => Boolean(process.env.CLOUDFLARE_API_KEY && process.env.CLOUDFLARE_ACCOUNT_ID);
+
+function cloudflareCandidate(modelName: string) {
+  const name = `cloudflare/${modelName}`;
+  const baseURL = `https://api.cloudflare.com/client/v4/accounts/${process.env.CLOUDFLARE_ACCOUNT_ID}/ai/v1`;
+  // Workers AI supports a schema only without streaming.
+  return { name, model: wrapLanguageModel({ model: withoutThinking(name, { apiKey: process.env.CLOUDFLARE_API_KEY, baseURL })(`@cf/${modelName}`), middleware: simulateStreamingMiddleware() }) };
 }
 
 function gatewayMiddleware(modelName: string): LanguageModelMiddleware {
@@ -91,8 +115,12 @@ function gatewayMiddleware(modelName: string): LanguageModelMiddleware {
 
 // A wrong verdict costs the player the attempt, so the diagnosis goes to the best judges first, even when they are slower.
 export function getJudgeAiModels() {
-  const rank = ({ name }: { name: string }) => name.includes(STRONGEST_JUDGE_MODEL) ? 0 : name.includes(WEAKEST_JUDGE_MODEL) ? 2 : 1;
-  return availableFirst(getLiveAiModels().toSorted((left, right) => rank(left) - rank(right)));
+  const isOneOf = (models: string[], name: string) => models.some((model) => name.includes(model));
+  // The ones nobody measured stay between the good and the weak.
+  const rank = ({ name }: { name: string }) => isOneOf([STRONGEST_JUDGE_MODEL], name) ? 0 : isOneOf(GOOD_JUDGE_MODELS, name) ? 1 : isOneOf(WEAK_JUDGE_MODELS, name) ? 3 : 2;
+  // As the lead this one hangs, so it only judges.
+  const judges = hasCloudflare() && !getLocalProvider() ? [...getLiveAiModels(), cloudflareCandidate(CLOUDFLARE_JUDGE_MODEL)] : getLiveAiModels();
+  return availableFirst(judges.toSorted((left, right) => rank(left) - rank(right)));
 }
 
 export function getPrimaryAiModelName(kind?: TurnKind) {

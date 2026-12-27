@@ -24,7 +24,7 @@ export const getTenantConfig = cache(async (actor: CurrentActor): Promise<Tenant
   const { data, error } = await supabase
     .from("tenant_config")
     .select(
-      "id, tenant_id, sales_framework, ideal_customer_profile, product_pain_points, common_objections, average_ticket, market, decision_criteria, icp_criteria, updated_at"
+      "id, tenant_id, sales_framework, ideal_customer_profile, product_pain_points, common_objections, average_ticket, market, decision_criteria, icp_criteria, offer_conditions, updated_at"
     )
     .eq("tenant_id", actor.tenant.id)
     .maybeSingle<TenantConfigRow>();

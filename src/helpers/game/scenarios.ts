@@ -165,8 +165,10 @@ export function needsLeadOpening(
 export function needsLevelOneIntroduction(
   attempt: Pick<AttemptView, "levelId" | "status" | "messages">,
 ): boolean {
+  // Level three opens on the objection itself, with no introduction before it.
   return (
     LEAD_OPENED_LEVELS.has(attempt.levelId) &&
+    attempt.levelId !== 3 &&
     attempt.status === "active" &&
     attempt.messages.length > 0 &&
     !attempt.messages.some((message) => message.role === "user")
@@ -189,7 +191,6 @@ function scenarioVariant(
 
 function bossStakes(boss: boolean, approved: boolean) {
   return {
-    objection: boss ? ("implementation" as const) : ("adoption" as const),
     risk: boss ? ("legal" as const) : ("none" as const),
     budget: approved ? ("approved" as const) : ("pending" as const),
   };
@@ -259,10 +260,7 @@ export function scenarioOpening(scenario: PedagogyScenario): string {
     0: "Vamos revisar os fundamentos.",
     1: "Tenho interesse em conhecer a solução.",
     2: "Nosso onboarding leva 90 dias e isso está me preocupando.",
-    3:
-      scenario.objection === "adoption"
-        ? "Tenho receio de ninguém usar a solução."
-        : "O concorrente cobra menos; temo o custo de retrabalho na implantação.",
+    3: "Quero entender melhor a proposta.",
     4: "Cuido da escolha da solução. Estamos avaliando reduzir a rampagem da equipe.",
     5: "Já discutimos reduzir a rampagem de 90 para 60 dias. Vamos confirmar as condições para preparar o próximo passo.",
   };

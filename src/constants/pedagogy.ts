@@ -1,5 +1,5 @@
-import type { DiagnosisPeriod, DiagnosisStage, LevelOneDecision, LevelRubric, SummaryPart } from "@/types/pedagogy";
-import type { GameLevelId } from "@/types/domain";
+import type { DiagnosisPeriod, DiagnosisStage, LevelOneDecision, LevelRubric, NegotiationMistake, SummaryPart } from "@/types/pedagogy";
+import type { DiSCProfile, GameLevelId } from "@/types/domain";
 
 export const PEDAGOGY_RULE_VERSION = "pedagogy-v2" as const;
 
@@ -95,6 +95,7 @@ export const SUMMARY_PART_LABELS: Readonly<Record<SummaryPart, string>> = {
 // Text shown when a level is won; levels not listed keep the generic completion line.
 export const LEVEL_COMPLETION_FEEDBACK: Partial<Record<GameLevelId, string>> = {
   2: "Você concluiu do que o lead precisa e se apoiou no que ele contou.",
+  3: "Você descobriu o motivo real da objeção e respondeu com a condição que resolve esse motivo.",
 };
 // Shown when the seller writes a decision before the buttons. The text never tells whether the lead fits.
 export const LEVEL_ONE_DECISION_NOTICES: Record<LevelOneDecision, string> = {
@@ -106,8 +107,7 @@ export const LEVEL_ONE_DECISION_NOTICES: Record<LevelOneDecision, string> = {
 export const PEDAGOGY_FACT_REVEAL_RULES: Record<string, string[]> = {
   "segment-confirmed": ["customer-segment"], "size-confirmed": ["sales-team-size"], "redflags-checked": [],
   "cause-investigated": ["pain-cause"], "consequence-investigated": ["pain-consequence"],
-  "impact-measured": ["pain-impact"], "impact-confirmed": ["pain-summary"], "acknowledged": [],
-  "cause-isolated": ["objection-criterion"], "response-aligned": [],
+  "impact-measured": ["pain-impact"], "impact-confirmed": ["pain-summary"],
   "budget-checked": ["budget"], "authority-checked": ["decision-maker"],
   "need-checked": ["need"], "timing-checked": ["purchase-timing"], "risk-checked": ["risk"],
   "value-confirmed": ["need"], "urgency-grounded": ["purchase-timing"],
@@ -137,3 +137,50 @@ export const TOLD_FACT_SHARE = 0.7;
 export const DIAGNOSIS_SUBMISSIONS = { simulation: 2, boss: 1 } as const;
 export const MIN_DIAGNOSIS_SUPPORTS = 2;
 export const WRITTEN_DIAGNOSIS_MAX_CHARACTERS = 600;
+
+// Level 3: every seller message counts, since the proposal was already made and nobody introduces themselves.
+export const MAX_NEGOTIATION_MESSAGES = 10;
+export const NEGOTIATION_CONDITIONS = { min: 3, max: 4 } as const;
+export const NEGOTIATION_OPENING_MAX_WORDS = 20;
+// The voice of each profile, approved by the product owner. The AI reads the one about the other subject, or it repeats the example.
+export const NEGOTIATION_OPENING_EXAMPLES: Readonly<Record<"price" | "delivery", Readonly<Record<DiSCProfile, string>>>> = {
+  delivery: {
+    D: "15 dias para entregar é muito.",
+    I: "Amei! Só que 15 dias pra chegar é uma eternidade, hein 😬",
+    S: "Gostei da proposta... só me preocupa um pouco esperar 15 dias pela entrega.",
+    C: "O prazo de 15 dias úteis é maior do que eu havia planejado.",
+  },
+  price: {
+    D: "Caro. E só em 2 vezes.",
+    I: "Nossa, adorei! Mas esse valor em 2 vezes me assustou 😅",
+    S: "Gostei da proposta, só que esse valor em 2 vezes fica pesado para mim.",
+    C: "O valor, dividido em até 2 vezes, está acima do que eu havia previsto.",
+  },
+};
+// When the AI only repeats the reason already told, the lead hands the question back, and the seller has something to answer.
+export const LEAD_ASKS_BACK: Readonly<Record<DiSCProfile, string>> = {
+  D: "Tá. E como vocês resolvem isso?",
+  I: "Tá, mas e se acontecer comigo, como vocês fazem? 😅",
+  S: "Entendi. E como vocês cuidariam disso no meu caso?",
+  C: "Certo. De que forma a empresa trata esse ponto?",
+};
+// The last line before the lead accepts. A long one brought another complaint or story, right when the seller had solved it.
+export const LEAD_IS_CONVINCED: Readonly<Record<DiSCProfile, string>> = {
+  D: "Isso resolve.",
+  I: "Aí sim, era isso que faltava! 🙌",
+  S: "Que bom saber disso. Era o que me preocupava.",
+  C: "Isso responde à minha preocupação.",
+};
+export const CONVINCED_MAX_WORDS = 18;
+export const CONDITION_MIN_CHARACTERS = 3;
+export const CONDITION_MAX_CHARACTERS = 120;
+export const NEGOTIATION_STAGES: ReadonlyArray<{ id: "acknowledge" | "reason" | "answer"; label: string }> = [
+  { id: "acknowledge", label: "Acolher" },
+  { id: "reason", label: "Motivo real" },
+  { id: "answer", label: "Resposta" },
+];
+export const NEGOTIATION_MISTAKE_LABELS: Readonly<Record<NegotiationMistake["kind"], string>> = {
+  "early-discount": "Desconto antes do motivo real",
+  confrontation: "Confronto",
+  promise: "Promessa fora das condições",
+};

@@ -1,4 +1,4 @@
-import type { LevelTwoExample, LevelTwoSituationSlot } from "@/types/level-two-material";
+import type { LevelTwoSituationSlot } from "@/types/level-two-material";
 
 export const LEVEL_TWO_MATERIAL_AI_ACTIVITY = "level-two-material";
 export const LEVEL_TWO_MATERIAL_MAX_OUTPUT_TOKENS = 2400;
@@ -19,17 +19,7 @@ export const LEVEL_TWO_SITUATION_IDS: Record<LevelTwoSituationSlot, string> = {
 };
 
 export const LEVEL_TWO_MATERIAL_MAX_CHARACTERS = {
-  opening: 200,
-  investigatingQuestion: 140,
-  rushedOffer: 140,
   leadQuote: 160,
   situation: 200,
   option: 160,
 } as const;
-
-// Shown while the company has no material yet, or when generation fails. It keeps the same role structure.
-export const LEVEL_TWO_GENERIC_EXAMPLE: LevelTwoExample = {
-  opening: "Oi! Quero comprar com vocês. Podem me passar as opções?",
-  investigatingQuestion: "O que aconteceu para você procurar por isso agora?",
-  rushedOffer: "Temos a solução certa para isso. Posso te mandar a proposta agora?",
-};

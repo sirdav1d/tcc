@@ -23,8 +23,9 @@ type WarmupProps = {
 };
 
 export function WarmupWorkspace(props: WarmupProps) {
-  // Level two situations come from the company material; the other levels keep their fixed warmup.
-  const material = useLevelTwoMaterial(props.journey.currentLevel === 2);
+  // Levels two and three situations come from the company material; the other levels keep their fixed warmup.
+  const level = props.journey.currentLevel;
+  const material = useLevelTwoMaterial(level === 2 || level === 3 ? level : null);
   if (material.status === "loading") return <WarmupPreparing levelId={props.journey.currentLevel} backAction={props.backAction} />;
   return <WarmupCard {...props} situations={material.status === "ready" ? material.view.questions : undefined} />;
 }

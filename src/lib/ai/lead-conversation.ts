@@ -1,6 +1,7 @@
 import "server-only";
 import { generateText, Output } from "ai";
 import type { z } from "zod";
+import { LEAD_CASE_DEADLINE_MS } from "@/constants/ai";
 import { runGuardedAiAttempt } from "@/lib/ai/guarded-attempt";
 import { getAiMaxOutputTokens, getLiveAiModels } from "@/lib/ai/model";
 import { startingWith } from "@/lib/ai/model-routing";
@@ -18,7 +19,7 @@ type Admit = (model: string) => Promise<AiTurnAdmission>;
 export type ClassifyOptions = {
   actor?: CurrentActor;
   preadmitted?: AiTurnAdmission;
-  admitFallback: Admit;
+  admitFallback?: Admit;
   abortSignal?: AbortSignal;
   models?: Candidate[];
 };
@@ -28,6 +29,7 @@ export type ReplyOptions = {
   revealedFactIds: string[];
   admitReply: Admit;
   abortSignal?: AbortSignal;
+  temperature?: number;
   onPartial?: LeadTextRequest["onPartial"];
 };
 
@@ -52,6 +54,12 @@ export async function firstModelThatSucceeds<T>(
   throw new Error("Lead AI unavailable");
 }
 
+// Each call has its own limit, but a long line of slow models would still hold the opening for minutes.
+export function caseDeadline(): () => void {
+  const giveUpAt = Date.now() + LEAD_CASE_DEADLINE_MS;
+  return () => { if (Date.now() > giveUpAt) throw new Error("Lead case out of time"); };
+}
+
 type LeadTextRequest = {
   actor?: CurrentActor;
   sessionId?: string;
@@ -60,6 +68,7 @@ type LeadTextRequest = {
   system: string;
   prompt: string;
   maxOutputTokens?: number;
+  temperature?: number;
   onPartial?: (partial: { leadReplyText?: string }) => void | Promise<void>;
 };
 
@@ -83,6 +92,7 @@ export async function streamLeadText<
         schema,
         signal,
         maxOutputTokens: request.maxOutputTokens,
+        temperature: request.temperature,
         onPartial: request.onPartial,
       }),
   );
@@ -112,6 +122,7 @@ export function streamFirstLeadReply<S extends z.ZodType<{ leadReplyText: string
       abortSignal: options.abortSignal,
       system: request.system,
       prompt: request.prompt,
+      temperature: options.temperature,
       onPartial: options.onPartial,
     });
     return complete(reply);
@@ -129,7 +140,7 @@ export async function classifyMessage<S extends z.ZodType>(
     async (candidate, index) =>
       classifyWith(candidate, request, {
         ...options,
-        preadmitted: index === 0 ? options.preadmitted : await options.admitFallback(candidate.name),
+        preadmitted: index === 0 ? options.preadmitted : await options.admitFallback?.(candidate.name),
       }),
     options.preadmitted?.model,
     options.models,
@@ -139,11 +150,11 @@ export async function classifyMessage<S extends z.ZodType>(
 // For optional extras: the next model is tried only while the short deadline, shared by all of them, lasts.
 export async function classifyQuickly<S extends z.ZodType>(
   request: StructuredRequest<S> & { timeoutMs: number; temperature: number },
-  options: { actor?: CurrentActor; admit: Admit },
+  options: { actor?: CurrentActor; admit: Admit; models?: ClassifyOptions["models"] },
 ): Promise<z.output<S>> {
   const deadline = AbortSignal.timeout(request.timeoutMs);
   const { intents } = await firstModelThatSucceeds(deadline, async (candidate) =>
-    classifyWith(candidate, { ...request, deadline }, { actor: options.actor, preadmitted: await options.admit(candidate.name) }));
+    classifyWith(candidate, { ...request, deadline }, { actor: options.actor, preadmitted: await options.admit(candidate.name) }), undefined, options.models);
   return intents;
 }
 

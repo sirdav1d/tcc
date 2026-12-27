@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { acceptedClues, caseIsPlayable, completedStages, conversationMoment, withoutRepetition } from "@/helpers/game/lead-case";
+import { acceptedClues, caseIsPlayable, completedStages, conversationMoment, spokenText, withoutRepetition } from "@/helpers/game/lead-case";
 import { caseOpening as opening, leadCase } from "./support/lead-case";
 
 describe("caso do lead", () => {
@@ -64,6 +64,15 @@ describe("caso do lead", () => {
     expect(withoutRepetition(`${said} Tenho um notebook com tela de 14 polegadas e placa de vídeo integrada.`)).toBe(said);
     const different = "Uso um notebook antigo. Ele trava quando abro o jogo com os amigos.";
     expect(withoutRepetition(different)).toBe(different);
+  });
+  it("não mostra ao jogador o campo interno que a IA escreve dentro da fala", () => {
+    expect(spokenText("question: O vendedor sugeriu parcelar.")).toBe("");
+    expect(spokenText("Boa ideia! \"question\": o prazo")).toBe("Boa ideia!");
+    expect(spokenText("Sempre erro question tag em inglês.")).toBe("Sempre erro question tag em inglês.");
+  });
+  it("tira o resto do objeto que a IA às vezes deixa no fim da fala, e mantém a pontuação de quem escreve", () => {
+    for (const rest of ["`,", "\"}", "`", "\",", " \" }"]) expect(spokenText(`Isso me deixa receoso.${rest}`)).toBe("Isso me deixa receoso.");
+    for (const text of ["Ele disse \"depois eu vejo\"", "Olha, é caro mesmo,", "Tá bom 😅", "Fica caro (e longe)"]) expect(spokenText(text)).toBe(text);
   });
   it("só aceita a pista cujo trecho está na fala", () => {
     const reply = "Comprei em 2019, já veio com 16 GB.";

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { demoTenantConfig } from "@/constants/demo";
 import { WARMUPS } from "@/constants/warmups";
+import { buildLevelTwoMaterialView } from "@/helpers/game/level-two-material";
 import { buildAdminActor } from "./support/actors";
 import { companyMaterial } from "./support/level-two-material";
 
@@ -14,6 +15,7 @@ vi.mock("@/lib/ai/level-two-material", () => ({ generateLevelTwoMaterial: mocks.
 
 const config = { ...demoTenantConfig, updatedAt: "2026-12-20T10:00:00.000Z" };
 const genericQuestions = WARMUPS[2];
+const companyQuestions = buildLevelTwoMaterialView(companyMaterial).questions;
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -30,21 +32,21 @@ describe("loadLevelTwoMaterialAction", () => {
     await loadLevelTwoMaterialAction();
     expect(mocks.actor).toHaveBeenCalledWith("sdr");
     expect(mocks.read).toHaveBeenCalledWith(expect.objectContaining({ tenant: buildAdminActor().tenant }));
-    expect(mocks.readMaterial).toHaveBeenCalledWith(buildAdminActor().tenant.id);
+    expect(mocks.readMaterial).toHaveBeenCalledWith(buildAdminActor().tenant.id, 2);
   });
 
   it("generates the first material of a company and stores it under the context version", async () => {
     const { loadLevelTwoMaterialAction } = await import("@/actions/level-two-material");
     const view = await loadLevelTwoMaterialAction();
-    expect(view).toMatchObject({ source: "company", example: companyMaterial.example });
+    expect(view).toMatchObject({ source: "company", questions: companyQuestions });
     expect(mocks.generate).toHaveBeenCalledWith(config, expect.objectContaining({ demoMode: false }));
-    expect(mocks.saveMaterial).toHaveBeenCalledWith({ tenantId: buildAdminActor().tenant.id, configVersion: config.updatedAt, content: companyMaterial });
+    expect(mocks.saveMaterial).toHaveBeenCalledWith({ tenantId: buildAdminActor().tenant.id, levelId: 2, configVersion: config.updatedAt, content: companyMaterial });
   });
 
   it("reuses the stored material while the company context has the same version", async () => {
     mocks.readMaterial.mockResolvedValue({ configVersion: config.updatedAt, content: companyMaterial });
     const { loadLevelTwoMaterialAction } = await import("@/actions/level-two-material");
-    expect(await loadLevelTwoMaterialAction()).toMatchObject({ source: "company", example: companyMaterial.example });
+    expect(await loadLevelTwoMaterialAction()).toMatchObject({ source: "company", questions: companyQuestions });
     expect(mocks.generate).not.toHaveBeenCalled();
     expect(mocks.saveMaterial).not.toHaveBeenCalled();
   });
@@ -58,7 +60,7 @@ describe("loadLevelTwoMaterialAction", () => {
   });
 
   it("regenerates a stored material that no longer matches the material contract", async () => {
-    mocks.readMaterial.mockResolvedValue({ configVersion: config.updatedAt, content: { example: "texto solto" } });
+    mocks.readMaterial.mockResolvedValue({ configVersion: config.updatedAt, content: { ...companyMaterial, example: { opening: "Texto do briefing antigo." } } });
     const { loadLevelTwoMaterialAction } = await import("@/actions/level-two-material");
     expect(await loadLevelTwoMaterialAction()).toMatchObject({ source: "company" });
     expect(mocks.generate).toHaveBeenCalledTimes(1);
@@ -85,7 +87,7 @@ describe("loadLevelTwoMaterialAction", () => {
     mocks.saveMaterial.mockRejectedValue(new Error("database private details"));
     const { loadLevelTwoMaterialAction } = await import("@/actions/level-two-material");
     const view = await loadLevelTwoMaterialAction();
-    expect(view).toMatchObject({ source: "company", example: companyMaterial.example });
+    expect(view).toMatchObject({ source: "company", questions: companyQuestions });
     expect(JSON.stringify(view)).not.toContain("database private details");
   });
 

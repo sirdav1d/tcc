@@ -75,6 +75,7 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
       concepts: [
         { term: "Diagnóstico", definition: "A conclusão do que o lead precisa, com o porquê." },
         { term: "Apoio", definition: "Uma fala do lead que comprova a conclusão, citada com as palavras dele." },
+        { term: "Fato inventado", definition: "Uma informação sobre o lead que ele não contou. Um diagnóstico com fato inventado não é aprovado." },
       ],
     },
     warmup: [
@@ -95,18 +96,18 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
   3: {
     id: 3,
     title: "Nível 3: A Negociação",
-    focus: "Acolher, isolar e contornar objeções",
+    focus: "Acolher a objeção, descobrir o motivo real e responder com uma condição da empresa",
     purpose:
-      "Objeções aparecem em toda venda. Este módulo treina acolher a preocupação, descobrir a causa real e responder sem desconto automático nem confronto.",
+      "Toda venda tem objeções. Aqui você acolhe a preocupação do lead, descobre o motivo real por trás dela e responde com uma condição que a empresa oferece.",
     objective:
-      "Tratar objeções sem confronto, isolando a causa real antes de apresentar resposta.",
+      "Tratar a objeção do lead: acolher a preocupação, descobrir o motivo real e responder com a condição que o resolve.",
     briefing: {
       expectedBehavior:
-        "Acolha sem confrontar, isole a causa da objeção e só então responda ao critério que o lead confirmou.",
+        "Reconheça a preocupação do lead sem discutir. Descubra o motivo real por trás da objeção. Depois responda com a condição da empresa que resolve esse motivo.",
       steps: [
-        { title: "Acolha", description: "Mostre que entendeu a preocupação, sem discutir." },
+        { title: "Acolha", description: "Mostre que você entendeu a preocupação do lead, sem discutir." },
         { title: "Investigue", description: "Pergunte o que está por trás da objeção." },
-        { title: "Responda", description: "Responda ao motivo real da objeção, sem oferecer desconto logo de cara." },
+        { title: "Responda", description: "Responda com a condição da empresa que resolve o motivo real, sem oferecer desconto logo de cara." },
       ],
       concepts: [
         { term: "Objeção", definition: "O motivo que o lead dá para não avançar, como preço, prazo ou risco." },
@@ -124,9 +125,9 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     hasBossFight: true,
     boss: {
       title: "Desafio de Objeção",
-      bias: "Lead que pressiona agressivamente em preço.",
-      failureTrap: "Força o SDR a conceder desconto ou entrar em atrito.",
-      successSignal: "SDR reconhece pressão, isola critério e reposiciona valor.",
+      bias: "Lead que levanta uma objeção e esconde o motivo real por trás dela.",
+      failureTrap: "Oferece desconto antes de descobrir o motivo real, ou discute a preocupação do lead.",
+      successSignal: "Vendedor acolhe a preocupação, descobre o motivo real e responde com uma condição da empresa.",
     },
   },
   4: {

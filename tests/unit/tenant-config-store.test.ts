@@ -18,6 +18,7 @@ const payload = {
   market: "SaaS B2B",
   decisionCriteria: ["ROI", "segurança", "tempo de implantação"],
   icpCriteria: { segments: ["B2B" as const], size: null, redFlags: [] },
+  offerConditions: [] as string[],
 };
 
 const persistedRow = {
@@ -31,6 +32,7 @@ const persistedRow = {
   market: payload.market,
   decision_criteria: payload.decisionCriteria,
   icp_criteria: payload.icpCriteria,
+  offer_conditions: payload.offerConditions,
   updated_at: "2026-06-29T00:00:00.000Z",
 };
 
@@ -53,7 +55,7 @@ describe("tenant config store", () => {
     expect(rpc).toHaveBeenCalledExactlyOnceWith("save_tenant_config_with_audit", {
       p_tenant_id: actor.tenant.id,
       p_user_id: actor.supabaseUserId,
-      p_config: { sales_framework: "BANT", ideal_customer_profile: "", product_pain_points: [], common_objections: [], average_ticket: 0, market: "", decision_criteria: [], icp_criteria: null },
+      p_config: { sales_framework: "BANT", ideal_customer_profile: "", product_pain_points: [], common_objections: [], average_ticket: 0, market: "", decision_criteria: [], icp_criteria: null, offer_conditions: [] },
     });
   });
 
@@ -100,6 +102,7 @@ describe("tenant config store", () => {
         market: payload.market,
         decision_criteria: payload.decisionCriteria,
         icp_criteria: payload.icpCriteria,
+        offer_conditions: payload.offerConditions,
       },
     });
   });

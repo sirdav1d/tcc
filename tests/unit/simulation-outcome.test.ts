@@ -80,7 +80,7 @@ describe("simulation outcome authority", () => {
     const base = { currentLevel: 1, phase: "simulation", consecutiveSimulationWins: 1 } as const;
     expect(getUnlockProgress(buildJourney({ ...base, bossFightsUnlocked: { ...buildJourney().bossFightsUnlocked, 1: true } }), 1)).toBeNull();
     expect(getUnlockProgress(buildJourney({ ...base, recoveryWinsNeeded: 1 }), 1)).toBeNull();
-    expect(getUnlockProgress(buildJourney({ ...base, currentLevel: 3 }), 3)).toBeNull();
+    expect(getUnlockProgress(buildJourney({ ...base, currentLevel: 4 }), 4)).toBeNull();
   });
 });
 

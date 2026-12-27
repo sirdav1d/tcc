@@ -6,6 +6,8 @@ import { LEVEL_ZERO_CARD_LABELS, LEVEL_ZERO_FLASHCARDS } from "@/constants/level
 import { PEDAGOGY_RUBRICS } from "@/constants/pedagogy";
 import { buildAttempt } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
+import { buildAttemptNegotiation, finishedNegotiation } from "./support/attempt-negotiation";
+import { negotiationLossRule } from "@/helpers/game/level-three-progress";
 import type { AttemptView } from "@/types/simulation";
 
 function resultProps() {
@@ -256,5 +258,54 @@ describe("level two review", () => {
   it("explains a timed-out challenge without criteria to tick", () => {
     render(<SimulationResult {...resultProps()} feedback="" attempt={buildAttempt({ levelId: 2, phase: "boss", status: "game_over", terminationReason: "time_expired", diagnosis: diagnosis({ result: null }) })} />);
     expect(screen.getByRole("alert").textContent).toContain("O diagnóstico não foi enviado a tempo.");
+  });
+});
+
+describe("level three review", () => {
+  const lead = { name: "Bianca Souza", role: null, disc: null };
+  const allDone = [{ id: "acknowledge" as const, done: true }, { id: "reason" as const, done: true }, { id: "answer" as const, done: true }];
+  const won = (overrides: Partial<NonNullable<AttemptView["negotiation"]>> = {}) => buildAttemptNegotiation({ stages: allDone, result: finishedNegotiation, ...overrides });
+
+  it("o resultado mostra o motivo, a condição, os trechos e os erros", () => {
+    const negotiation = won({ result: { ...finishedNegotiation, mistakes: [{ kind: "promise", quote: "Garantia de 5 anos." }] } });
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 3, status: "completed", lead, negotiation })} />);
+    const region = within(screen.getByRole("region", { name: "Avaliação da tentativa" }));
+    expect(region.getByText("Meu último notebook quebrou em um ano.")).toBeTruthy();
+    expect(region.getByText(finishedNegotiation.answer)).toBeTruthy();
+    expect(within(region.getByRole("list", { name: "Trechos das etapas" })).getAllByRole("listitem")).toHaveLength(3);
+    expect(within(region.getByRole("list", { name: "Erros da conversa" })).getByText(/Garantia de 5 anos\./)).toBeTruthy();
+    expect(region.queryByRole("list", { name: "Etapas que faltaram" })).toBeNull();
+  });
+
+  it("lista as etapas que faltaram quando a partida acabou sem convencer", () => {
+    const negotiation = won({ stages: [{ id: "acknowledge", done: true }, { id: "reason", done: false }, { id: "answer", done: false }] });
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 3, status: "game_over", lead, negotiation, messages: [{ id: "u", role: "user", content: "Oi." }] })} />);
+    expect(within(screen.getByRole("list", { name: "Etapas que faltaram" })).getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("explica a derrota pela regra que faltou, e não a repete quando o tempo acabou", () => {
+    const attempt = buildAttempt({ levelId: 3, phase: "boss", status: "game_over", lead, negotiation: won({ result: { ...finishedNegotiation, mistakes: [{ kind: "early-discount", quote: "Consigo 5% agora." }] } }) });
+    const rule = negotiationLossRule(attempt);
+    expect(rule).not.toBeNull();
+    const { unmount } = render(<SimulationResult {...resultProps()} attempt={attempt} />);
+    expect(screen.getByRole("region", { name: "Avaliação da tentativa" }).textContent).toContain(rule!);
+    unmount();
+    const timed = buildAttempt({ ...attempt, terminationReason: "time_expired" });
+    render(<SimulationResult {...resultProps()} attempt={timed} />);
+    expect(screen.getByRole("alert").textContent).toContain("Bianca");
+    expect(screen.getByRole("region", { name: "Avaliação da tentativa" }).textContent).not.toContain(rule!);
+  });
+
+  it("o tempo esgotado diz que faltou convencer o lead, usando o nome dele na frase", () => {
+    const attempt = buildAttempt({ levelId: 3, phase: "boss", status: "game_over", terminationReason: "time_expired", lead, negotiation: won() });
+    render(<SimulationResult {...resultProps()} attempt={attempt} />);
+    expect(screen.getByRole("alert").textContent).toContain("Bianca");
+    expect(screen.queryByRole("list", { name: "Erros da conversa" })).toBeNull();
+  });
+
+  it("o resultado funciona numa partida antiga, sem o caso", () => {
+    render(<SimulationResult {...resultProps()} attempt={buildAttempt({ levelId: 3, status: "game_over", negotiation: null })} />);
+    expect(screen.getByText(resultProps().feedback)).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Trechos das etapas" })).toBeNull();
   });
 });

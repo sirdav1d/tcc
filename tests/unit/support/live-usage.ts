@@ -9,11 +9,11 @@ export function isRetryableUsageLimit(error: { status?: number; body?: string; m
 }
 
 // Shared by the live suites, which stay skipped unless their RUN_* flag is set.
-export const PROVIDER_KEYS = { nvidia: "NVIDIA_API_KEY", groq: "GROQ_API_KEY", openrouter: "OPENROUTER_API_KEY" };
+export const PROVIDER_KEYS = { nvidia: "NVIDIA_API_KEY", groq: "GROQ_API_KEY", openrouter: "OPENROUTER_API_KEY", cloudflare: "CLOUDFLARE_API_KEY" };
 type LiveProvider = keyof typeof PROVIDER_KEYS;
 export const CALLS_PER_CASE = Number(process.env.LIVE_CALLS_PER_CASE ?? 2);
 // Groq counts tokens per minute, and each lead reply sends about 1,400.
-const PAUSE_MS = { nvidia: 2_500, groq: 13_000, openrouter: 2_500 };
+const PAUSE_MS = { nvidia: 2_500, groq: 13_000, openrouter: 2_500, cloudflare: 1_000 };
 
 export function pause(provider: LiveProvider) {
   return new Promise((resolve) => setTimeout(resolve, PAUSE_MS[provider]));

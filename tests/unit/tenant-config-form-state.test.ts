@@ -27,6 +27,11 @@ describe("company context form availability", () => {
     expect(getTenantConfigFormState({ ...empty, draft: { ...EMPTY_TENANT_CONFIG_DRAFT, market: "Tecnologia" } })).toMatchObject({ canDelete: true, canSave: false });
   });
 
+  it("enables saving when only the offered conditions change", () => {
+    expect(getTenantConfigFormState({ ...baseline, draft: { ...tenantConfigPayload, offerConditions: ["Garantia de 1 ano"] } }))
+      .toMatchObject({ canSave: true, isComplete: true });
+  });
+
   it("is incomplete while icpCriteria is null", () => {
     expect(getTenantConfigFormState({ ...baseline, draft: { ...tenantConfigPayload, icpCriteria: null } }))
       .toMatchObject({ isComplete: false, canSave: false });

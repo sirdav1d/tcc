@@ -2,24 +2,26 @@
 
 import { useEffect, useState } from "react";
 import { loadLevelTwoMaterialAction } from "@/actions/level-two-material";
-import { buildLevelTwoMaterialView } from "@/helpers/game/level-two-material";
-import type { LevelTwoMaterialView } from "@/types/level-two-material";
+import { buildGenericMaterialView } from "@/helpers/game/level-two-material";
+import type { LevelTwoMaterialView, MaterialLevelId } from "@/types/level-two-material";
 
 export type LevelTwoMaterialState = { status: "idle" } | { status: "loading" } | { status: "ready"; view: LevelTwoMaterialView };
 
 const IDLE: LevelTwoMaterialState = { status: "idle" };
 const LOADING: LevelTwoMaterialState = { status: "loading" };
 
-// Only level two loads the company material. Other levels keep their fixed warmup and briefing.
-export function useLevelTwoMaterial(enabled: boolean): LevelTwoMaterialState {
-  const [loaded, setLoaded] = useState<LevelTwoMaterialState>(LOADING);
+// Only levels two and three load company material. Other levels keep their fixed warmup and briefing.
+export function useLevelTwoMaterial(levelId: MaterialLevelId | null): LevelTwoMaterialState {
+  const [loaded, setLoaded] = useState<{ levelId: MaterialLevelId; view: LevelTwoMaterialView } | null>(null);
   useEffect(() => {
-    if (!enabled) return;
+    if (levelId === null) return;
     let active = true;
-    const ready = (view: LevelTwoMaterialView) => { if (active) setLoaded({ status: "ready", view }); };
-    loadLevelTwoMaterialAction().then(ready, () => ready(buildLevelTwoMaterialView(null)));
+    const ready = (view: LevelTwoMaterialView) => { if (active) setLoaded({ levelId, view }); };
+    loadLevelTwoMaterialAction(levelId).then(ready, () => ready(buildGenericMaterialView(levelId)));
     return () => { active = false; };
-  }, [enabled]);
-  if (!enabled) return IDLE;
-  return loaded;
+  }, [levelId]);
+  if (levelId === null) return IDLE;
+  // A view of the other level is never shown while this level loads.
+  if (loaded?.levelId !== levelId) return LOADING;
+  return { status: "ready", view: loaded.view };
 }
