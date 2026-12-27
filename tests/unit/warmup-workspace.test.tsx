@@ -2,12 +2,16 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { WarmupWorkspace } from "@/components/simulation/warmup-workspace";
+import { loadLevelTwoMaterialAction } from "@/actions/level-two-material";
 import { WARMUPS } from "@/constants/warmups";
+import { buildLevelTwoMaterialView } from "@/helpers/game/level-two-material";
 import type { UserJourney } from "@/types/domain";
 import { buildJourney } from "./support/simulation";
+import { companyMaterial } from "./support/level-two-material";
 
 const submit = vi.hoisted(() => vi.fn());
 vi.mock("@/actions/game", () => ({ submitWarmupAction: submit }));
+vi.mock("@/actions/level-two-material", () => ({ loadLevelTwoMaterialAction: vi.fn(() => new Promise(() => {})) }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 afterEach(() => vi.resetAllMocks());
 
@@ -109,4 +113,13 @@ it("shows sellers the finished warmup and lets managers answer it again", async 
   expect(button("Avançar")).toBeNull();
   await answerAll();
   expect(button("Avançar")).toBeTruthy();
+});
+
+it("waits for the company situations of level two before the seller answers them", async () => {
+  const view = buildLevelTwoMaterialView(companyMaterial);
+  vi.mocked(loadLevelTwoMaterialAction).mockResolvedValue(view);
+  const levelTwo = buildJourney({ currentLevel: 2, phase: "warmup", version: 3 });
+  render(<WarmupWorkspace journey={levelTwo} onJourneyChanged={vi.fn()} />);
+  expect(screen.queryByRole("radiogroup")).toBeNull();
+  expect(await screen.findByRole("radio", { name: companyMaterial.situations.request.options.accept })).toBeTruthy();
 });

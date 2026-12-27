@@ -15,8 +15,9 @@ vi.mock("@/lib/supabase/mutation-store", () => ({ clearTenantConfig: mocks.clear
 vi.mock("@/lib/supabase/ai-usage", () => ({ recordLevelZeroExampleUsage: vi.fn(), recordTenantConfigUsage: mocks.usage }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 
-const { salesFramework: _framework, ...draft } = tenantConfigPayload;
+const { salesFramework: _framework, ...payload } = tenantConfigPayload;
 void _framework;
+const draft = { ...payload, offerConditions: null };
 const messages = [{ role: "user", content: "O valor médio correto é 12000 reais." }];
 const actor = buildAdminActor();
 

@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { useCrmSync } from "@/hooks/use-crm-sync";
-import { buildAttempt } from "./support/attempt";
+import { buildAttempt, buildLevelFiveAttempt } from "./support/attempt";
 import type { AttemptView } from "@/types/simulation";
 const initial=buildAttempt();
 function confirmed(version:number,patch:Record<string,string>):AttemptView{return buildAttempt({crmVersion:version,crm:{...initial.crm,...patch}});}
@@ -86,4 +86,12 @@ it("waits for an in-flight ACK before allowing conflict resolution",async()=>{
  act(()=>result.current.resolveConflict("pain","local"));expect(result.current.conflicts).toEqual(["pain"]);
  await act(async()=>{resolve({ok:true,attempt:confirmed(1,{pain:"Local"})});await expect(pending).rejects.toThrow();});expect(result.current.crm.pain).toBe("Local");
  act(()=>result.current.resolveConflict("pain","local"));expect(result.current.conflicts).toEqual([]);
+});
+it("stops trying to save an edit the server no longer takes because the report was approved",async()=>{
+ const approved=buildLevelFiveAttempt("handoff","schedule",{id:initial.id});
+ const save=vi.fn().mockResolvedValue({ok:false,code:"state-conflict",attempt:approved});const {result}=renderHook(()=>useCrmSync(initial,save));
+ act(()=>result.current.updateField("pain","Escrito em outra aba"));
+ await act(async()=>{await expect(result.current.flush()).rejects.toThrow();});
+ await act(async()=>{await expect(result.current.flush()).rejects.toThrow();});
+ expect(save).toHaveBeenCalledTimes(1);expect(result.current.crm.pain).toBe("Escrito em outra aba");
 });

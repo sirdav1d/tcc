@@ -9,7 +9,7 @@ import type { TenantConfigMessage } from "@/types/tenant-config";
 describe("configuration conversation boundaries", () => {
   it("starts provisioned placeholder companies with missing information instead of fabricated defaults", () => {
     const draft = createTenantConfigDraft({ ...demoTenantConfig, idealCustomerProfile: "Empresas B2B; complete o onboarding para personalizar o simulador." });
-    expect(Object.values(draft)).toEqual([null, null, null, null, null, null, null]);
+    expect(Object.values(draft)).toEqual(Array(8).fill(null));
     expect(toSavableTenantConfig(draft)).toBeNull();
   });
 

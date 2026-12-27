@@ -99,13 +99,13 @@ begin
     'Finished level 1 attempt hides the lead role');
 end $$;
 
--- Attempts created before the opening keep their running clock; only level 1 inserts are paused.
+-- Attempts created before the opening keep their running clock; only the levels the lead opens are paused.
 do $$
 declare
   v_tenant uuid := '00000000-0000-4000-8000-000000000001';
   v_seller uuid := '00000000-0000-4000-8000-000000000003';
   v_legacy uuid := '00000000-0000-4000-8000-000000000101';
-  v_level_two uuid := '00000000-0000-4000-8000-000000000102';
+  v_level_zero uuid := '00000000-0000-4000-8000-000000000102';
 begin
   insert into public.simulation_sessions(id, tenant_id, user_id, level_id, phase, status, schema_version, clock_started_at, clock_paused)
     values (v_legacy, v_tenant, v_seller, 1, 'simulation', 'active', 2, now(), false);
@@ -120,10 +120,28 @@ begin
     (select state_version from public.simulation_sessions where id = v_legacy), 'Oi de novo', 'fixture-model', 60000) ->> 'kind' = 'reserved',
     'Legacy level 1 attempt refused the next seller turn');
 
-  -- The admin holds this attempt because the seller already has an active one.
+  -- The server dies in the middle of that turn: its AI call and its message stay open past their deadlines.
+  update public.ai_generation_attempts set expires_at = now() - interval '5 minutes' where user_id = v_seller and state = 'active';
+  update public.simulation_turns set expires_at = now() - interval '5 minutes' where session_id = v_legacy and status = 'reserved';
+  perform public.sync_simulation_clock(v_tenant, v_seller, v_legacy);
+  perform pg_temp.check(public.reserve_simulation_turn(v_tenant, v_seller, v_legacy, gen_random_uuid(),
+    (select state_version from public.simulation_sessions where id = v_legacy), 'Tem alguém aí?', 'fixture-model', 60000) ->> 'code' = 'state-conflict',
+    'The database now frees an abandoned call by itself: releaseAbandonedAiAttempt may be removed');
+  -- What releaseAbandonedAiAttempt does (src/lib/supabase/ai-attempts.ts), then the message again.
+  perform public.cancel_uninvoked_ai_attempt(v_tenant, v_seller, a.id) from public.ai_generation_attempts a
+    where a.user_id = v_seller and a.tenant_id = v_tenant and a.state in ('active', 'uncertain') and a.expires_at < now() - interval '30 seconds'
+      and a.related_session_id = v_legacy;
+  perform public.sync_simulation_clock(v_tenant, v_seller, v_legacy);
+  perform pg_temp.check(public.reserve_simulation_turn(v_tenant, v_seller, v_legacy, gen_random_uuid(),
+    (select state_version from public.simulation_sessions where id = v_legacy), 'Tem alguém aí?', 'fixture-model', 60000) ->> 'kind' = 'reserved',
+    'The conversation stayed blocked after its abandoned call was released');
+  perform pg_temp.check((select jsonb_array_length(private.simulation_attempt_view(v_legacy, v_seller, v_tenant) -> 'messages')) = 2,
+    'The interrupted message reached the conversation');
+
+  -- Level 0 has no conversation to wait for. The admin holds this attempt because the seller already has an active one.
   insert into public.simulation_sessions(id, tenant_id, user_id, level_id, phase, status, schema_version, clock_started_at, clock_paused)
-    values (v_level_two, v_tenant, '00000000-0000-4000-8000-000000000002', 2, 'simulation', 'active', 2, now(), false);
-  perform pg_temp.check(not (select clock_paused from public.simulation_sessions where id = v_level_two), 'Level 2 attempt started paused');
+    values (v_level_zero, v_tenant, '00000000-0000-4000-8000-000000000002', 0, 'simulation', 'active', 2, now(), false);
+  perform pg_temp.check(not (select clock_paused from public.simulation_sessions where id = v_level_zero), 'Level 0 attempt started paused');
 
   perform pg_temp.check(has_function_privilege('service_role', 'public.prepare_simulation_opening(uuid,uuid,uuid)', 'execute')
     and has_function_privilege('service_role', 'public.commit_simulation_opening(uuid,uuid,uuid,jsonb,jsonb,jsonb)', 'execute')

@@ -25,6 +25,7 @@ export type TenantConfigRow = {
   market: string;
   decision_criteria: unknown;
   icp_criteria: unknown;
+  offer_conditions?: unknown;
   updated_at: string;
 };
 

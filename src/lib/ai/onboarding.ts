@@ -1,10 +1,10 @@
 import "server-only";
 import { generateText, Output } from "ai";
 import {
-  TENANT_CONFIG_AI_ERROR, TENANT_CONFIG_AI_MAX_OUTPUT_TOKENS, TENANT_CONFIG_AI_TIMEOUT_MS, TENANT_CONFIG_REVIEW_MESSAGE,
+  TENANT_CONFIG_AI_ERROR, TENANT_CONFIG_AI_MAX_OUTPUT_TOKENS, TENANT_CONFIG_AI_TIMEOUT_MS, TENANT_CONFIG_MAX_MESSAGE_LENGTH,
 } from "@/constants/tenant-config";
 import { buildTenantConfigConversationInstructions } from "@/helpers/ai/onboarding-prompt";
-import { toSavableTenantConfig } from "@/helpers/tenant-config/brief";
+import { fitOfferConditions, formatTenantConfigReply } from "@/helpers/tenant-config/format";
 import { runGuardedAiAttempt } from "@/lib/ai/guarded-attempt";
 import { AiUsageError } from "@/lib/ai/usage-error";
 import type { CurrentActor } from "@/types/auth";
@@ -35,8 +35,18 @@ export async function generateTenantConfigTurn(input: {
         return { value: result.output, usage: result.usage };
       });
       usage.push(attempt.usage);
-      const { draft, deferredFields, reply } = tenantConfigExtractionSchema.parse(attempt.value);
-      return { ok: true, draft, deferredFields, reply: toSavableTenantConfig(draft) ? TENANT_CONFIG_REVIEW_MESSAGE : reply, usage };
+      const { draft: extracted, deferredFields, reply } = tenantConfigExtractionSchema.parse(attempt.value);
+      const { conditions, refusal } = fitOfferConditions(extracted.offerConditions);
+      const draft = { ...extracted, offerConditions: conditions };
+      const shown = formatTenantConfigReply({ baseline: input.baseline, baselineDeferredFields: input.baselineDeferredFields, draft, deferredFields, reply });
+      return {
+        ok: true,
+        draft,
+        deferredFields,
+        // The next turn sends this reply back, and a longer one would be refused there.
+        reply: (refusal ? `${refusal} ${shown}` : shown).slice(0, TENANT_CONFIG_MAX_MESSAGE_LENGTH),
+        usage,
+      };
     } catch (error) {
       if (error instanceof AiUsageError) throw error;
     }

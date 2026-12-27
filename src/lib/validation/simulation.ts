@@ -9,6 +9,12 @@ import {
   LEVEL_ZERO_METHODOLOGY_CARDS,
 } from "@/constants/level-zero";
 import { WARMUPS, WARMUP_VERSION } from "@/constants/warmups";
+import {
+  CONDITION_MAX_CHARACTERS,
+  IDEAS_PER_REPLY,
+  NEGOTIATION_CONDITIONS,
+  WRITTEN_DIAGNOSIS_MAX_CHARACTERS,
+} from "@/constants/pedagogy";
 import type { WarmupLevel } from "@/types/warmup";
 
 export const submitWarmupSchema = z
@@ -98,8 +104,10 @@ export const simulationMessagePayloadSchema = z
     requestId: z.string().uuid(),
     expectedStateVersion: z.number().int().nonnegative(),
     message: z.string().trim().min(1).max(MAX_SIMULATION_MESSAGE_LENGTH),
+    kind: z.enum(["message", "diagnosis", "qualify", "disqualify", "offer", "schedule"]).optional(),
   })
-  .strict();
+  .strict()
+  .refine((value) => value.kind !== "diagnosis" || value.message.length <= WRITTEN_DIAGNOSIS_MAX_CHARACTERS, { path: ["message"] });
 export const startSimulationAttemptSchema = z
   .object({
     requestId: z.string().uuid(),
@@ -125,15 +133,89 @@ export const crmPatchSchema = z
   })
   .strict();
 
-export const attemptChecklistItemSchema = z
+const attemptChecklistItemSchema = z
   .object({
-    id: z.string().regex(/^(?:segment|size|red-flag:[0-2])$/),
+    id: z.string().regex(/^(?:segment|size|red-flag:[0-2]|cause|consequence|impact|summary)$/),
     label: z.string(),
     state: z.enum(["pending", "answered", "verified-ok", "verified-blocking"]),
     answer: z.string().nullable().optional(),
   })
   .strict();
 
+// Without a consequence in the case, the database still lists the old third stage, which the matches no longer have. The browser parses again
+// what the server has already parsed.
+const diagnosisStages = z.array(z.object({ id: z.enum(["today", "obstacle", "impact", "goal"]), done: z.boolean() }).strict()).min(2).max(3)
+  .transform((stages) => stages.flatMap(({ id, done }) => (id === "goal" ? [] : [{ id, done }])));
+const attemptDiagnosisSchema = z
+  .object({
+    moment: z.enum(["conversation", "ready", "closed"]),
+    questions: z.number().int().nonnegative(),
+    stages: diagnosisStages,
+    hints: z.array(z.object({ topic: z.string(), question: z.string() }).strict()),
+    submissionsLeft: z.number().int().nonnegative(),
+    notice: z.string().nullable(),
+    draft: z.string().nullable(),
+    result: z
+      .object({
+        need: z.string(), reason: z.string(), diagnosis: z.string(),
+        supports: z.array(z.object({ diagnosisQuote: z.string(), leadQuote: z.string() }).strict()),
+        missed: z.array(z.string()), comment: z.string(),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+const negotiationStage = z.enum(["acknowledge", "reason", "answer"]);
+// An attempt opened before the terms existed has none.
+const negotiationOfferSchema = z.object({ product: z.string(), price: z.number().int().nonnegative(), payment: z.string().optional(), delivery: z.string().optional() }).strict();
+const attemptHandoffSchema = z
+  .object({
+    reportsLeft: z.number().int().nonnegative(),
+    notice: z.string().nullable(),
+    result: z
+      .object({
+        crm: z.array(z.object({ field: z.enum(["contactName", "budget", "authority", "pain", "timing", "notes"]), verdict: z.enum(["right", "wrong", "not-said"]) }).strict()),
+        report: z.string().nullable(), wrongTimes: z.number().int().nonnegative(), meeting: z.string().nullable(),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+const attemptSaleSchema = z
+  .object({
+    moment: z.enum(["profile", "problem", "offer", "handoff"]),
+    gate: z.enum(["decide", "send-offer", "report", "schedule"]).nullable(),
+    offer: negotiationOfferSchema.nullable(),
+    slots: z.array(z.object({ id: z.string(), label: z.string() }).strict()).nullable().optional(),
+    handoff: attemptHandoffSchema.nullable().optional(),
+  })
+  .strict();
+export const attemptNegotiationSchema = z
+  .object({
+    offer: negotiationOfferSchema,
+    conditions: z.array(z.object({ id: z.string(), text: z.string() }).strict()),
+    fictional: z.boolean(),
+    // Level 5 gives no help while it runs, so the view brings no stage.
+    stages: z.array(z.object({ id: negotiationStage, done: z.boolean() }).strict()).refine(({ length }) => length === 0 || length === 3),
+    hint: z.string().nullable(),
+    notice: z.string().nullable(),
+    result: z
+      .object({
+        objection: z.string(),
+        literal: z.boolean(),
+        reason: z.string(),
+        answer: z.string(),
+        quotes: z
+          .object({ acknowledge: z.string().nullable(), reason: z.string().nullable(), answer: z.string().nullable() })
+          .strict(),
+        mistakes: z.array(
+          z.object({ kind: z.enum(["early-discount", "confrontation", "promise"]), quote: z.string() }).strict(),
+        ),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
 export const attemptViewSchema = z
   .object({
     id: z.string().uuid(),
@@ -179,6 +261,21 @@ export const attemptViewSchema = z
       .strict()
       .nullable()
       .optional(),
+    diagnosis: attemptDiagnosisSchema.nullable().optional(),
+    diagnosisNotices: z
+      .object({
+        earlyOffer: z.number().int().nonnegative(),
+        earlySummary: z.number().int().nonnegative(),
+        incompleteSummary: z.number().int().nonnegative(),
+        wrongSummary: z.number().int().nonnegative(),
+        // Absent until migration 20261223230000 runs.
+        confrontation: z.number().int().nonnegative().optional(),
+      })
+      .strict()
+      .nullable()
+      .optional(),
+    negotiation: attemptNegotiationSchema.nullable().optional(),
+    sale: attemptSaleSchema.nullable().optional(),
   })
   .strict();
 
@@ -205,13 +302,63 @@ export const levelOneIntentsSchema = z
   .strict();
 const disclosedFactIdSchema = z
   .string()
-  .regex(/^(?:customer-segment|sales-team-size|red-flag:[0-2])$/);
+  .regex(/^(?:customer-segment|sales-team-size|red-flag:[0-2]|pain-cause|pain-consequence|pain-impact)$/);
+const caseText = z.string().trim().min(1).max(240);
+const leadClueSchema = z.object({ fact: caseText, topic: caseText, question: caseText }).strict();
+// Each stage has one decisive clue by construction: asking the model to mark it left stages without any.
+const stageClues = z.object({ key: leadClueSchema, extra: leadClueSchema }).strict();
+// What the provider writes for a case: the server assigns ids and stages, and decides whether the request fits.
+export const leadCaseSchema = z
+  .object({
+    complaint: caseText,
+    request: caseText,
+    routine: z.string().trim().min(1).max(600),
+    clues: z.object({ today: stageClues, obstacle: stageClues, impact: stageClues }).strict(),
+    need: caseText,
+    reason: caseText,
+    closing: z.object({ ready: caseText, closed: caseText }).strict(),
+    leadReplyText: z.string().trim().min(1).max(600),
+    // Written last: the AI checks its own case, which no rule on words can do ("desktop" and "estação de trabalho").
+    requestWouldHelp: z.boolean(),
+  })
+  .strict();
+const offerTermText = z.string().trim().max(240);
+// What the provider writes for a negotiation: another reading of the case says which condition answers it. `conditions` is empty when the company registered its own.
+export const negotiationCaseSchema = z
+  .object({
+    product: caseText,
+    price: z.number().int().nonnegative(),
+    // Empty when the company registered its conditions: the offer then takes its terms from them.
+    payment: offerTermText,
+    delivery: offerTermText,
+    routine: z.string().trim().min(1).max(600),
+    reason: caseText,
+    sign: caseText,
+    // After the reason: the invented ones are written to answer it.
+    conditions: z.array(z.object({ kind: caseText, text: z.string().trim().min(3).max(CONDITION_MAX_CHARACTERS) }).strict()).max(NEGOTIATION_CONDITIONS.max),
+    closing: z.object({ won: caseText, lost: caseText }).strict(),
+    leadReplyText: z.string().trim().min(1).max(600),
+  })
+  .strict();
+// What the provider writes for a sale, in the order of the conversation: the server already has the facts, the numbers and the conditions.
+export const saleVoiceSchema = z
+  .object({
+    leadReplyText: caseText,
+    routine: caseText,
+    problem: caseText,
+    impact: caseText,
+    product: caseText,
+    objection: caseText,
+    closing: z.object({ won: caseText, lost: caseText }).strict(),
+  })
+  .strict();
 export const simulationEvaluationSchema = z
   .object({
     ruleVersion: z.enum(["pedagogy-v2", "attempt-v2-unconfigured"]).optional(),
     failureCodes: z.array(z.string()).optional(),
     evidenceIds: z.array(z.string()).optional(),
     leadReplyText: z.string(),
+    closingText: z.string().optional(),
     techniqueIdentified: z.enum([
       "triagem",
       "investigacao_de_dor",
@@ -239,6 +386,7 @@ export const simulationEvaluationSchema = z
     totalTokens: z.number().int().nonnegative().optional(),
     estimatedCostUsd: z.number().nonnegative().optional(),
     aiFallbackReason: z.literal("live-ai-provider-or-schema-error").optional(),
+    // Only in evaluations stored before levels 4 and 5 became a conversation.
     aiFailureModels: z.array(z.string()).optional(),
     intents: levelOneIntentsSchema.optional(),
     disclosedFactIds: z.array(disclosedFactIdSchema).max(5).optional(),
@@ -260,6 +408,14 @@ export const simulationEvaluationSchema = z
           .enum(["incomplete", "mismatch"])
           .nullable()
           .optional(),
+        earlyDecision: z.enum(["qualify", "disqualify"]).optional(),
+      })
+      .strict()
+      .optional(),
+    levelTwo: z
+      .object({
+        vagueFactId: z.string().min(1).nullable(),
+        ideas: z.array(z.string()).max(IDEAS_PER_REPLY).optional(),
       })
       .strict()
       .optional(),

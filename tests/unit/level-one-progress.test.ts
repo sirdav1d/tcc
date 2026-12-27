@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildLevelOneIntroduction, buildLevelOneProgress, criterionView, levelOneSupport } from "@/helpers/game/level-one-progress";
+import { LEVEL_TWO_INTRODUCTION_QUESTION } from "@/constants/pedagogy";
 import type { AttemptChecklistItem } from "@/types/simulation";
 
 const checklist: AttemptChecklistItem[] = [
@@ -23,35 +24,9 @@ describe("buildLevelOneProgress", () => {
     expect(buildLevelOneProgress(checklist, null).currentStep?.factId).toBe("segment");
   });
 
-  it("marks the decision ready when every applicable criterion is verified", () => {
-    const items = checklist.map((item) => ({ ...item, state: "verified-ok" as const }));
-    expect(buildLevelOneProgress(items, null)).toMatchObject({ currentStep: null, decisionReady: true });
-  });
-
   it("traz um exemplo de pergunta para cada critério pendente", () => {
     for (const id of ["customer-segment", "sales-team-size", "red-flag:0"])
       expect(buildLevelOneProgress(checklist, id).currentStep?.example).toMatch(/\?$/);
-  });
-
-  it("vai direto para a decisão quando uma red flag se confirma, mesmo com critérios pendentes", () => {
-    const items = checklist.map((item) => item.id === "red-flag:0" ? { ...item, state: "verified-blocking" as const } : item);
-    const progress = buildLevelOneProgress(items, null, "guided");
-    expect(progress).toMatchObject({ currentStep: null, decisionReady: true });
-  });
-
-  it("dá um exemplo de desqualificação próprio para cada impedimento conhecido e cita a condição nos outros", () => {
-    const example = (label: string) => buildLevelOneProgress([{ id: "red-flag:0", label, state: "verified-blocking" }], null).decisionExamples!.disqualify;
-    const known = ["Orçamento abaixo de R$ 800", "Entrega em menos de 48 horas", "Revenda ou distribuidor"];
-    const examples = known.map(example);
-    expect(new Set(examples).size).toBe(known.length);
-    known.forEach((label, index) => expect(examples[index]).not.toContain(label));
-    expect(example("CNPJ irregular")).toContain("CNPJ irregular");
-  });
-
-  it("libera o jogador das outras perguntas quando um impedimento já apareceu", () => {
-    const blocking = checklist.map((item) => item.id === "red-flag:0" ? { ...item, state: "verified-blocking" as const } : item);
-    const complete = checklist.map((item) => ({ ...item, state: "verified-ok" as const }));
-    expect(buildLevelOneProgress(blocking, null).decisionInstruction).not.toBe(buildLevelOneProgress(complete, null).decisionInstruction);
   });
 
   it("avisa que é preciso perguntar de novo só no critério que ficou sem resposta clara", () => {
@@ -60,11 +35,6 @@ describe("buildLevelOneProgress", () => {
     const first = buildLevelOneProgress(items, null).currentStep!;
     expect(asked.instruction).toContain(first.instruction);
     expect(asked.instruction).not.toBe(first.instruction);
-  });
-
-  it("não dá exemplos de decisão no desafio", () => {
-    const items = checklist.map((item) => ({ ...item, state: "answered" as const }));
-    expect(buildLevelOneProgress(items, null, "assisted")).toMatchObject({ currentStep: null, decisionReady: true, decisionExamples: null });
   });
 });
 
@@ -84,7 +54,11 @@ describe("levelOneSupport", () => {
     ["simulation", "active", null, "guided"], ["boss", "active", 240_001, "independent"], ["boss", "active", 240_000, "assisted"],
     ["boss", "active", null, "independent"], ["simulation", "completed", null, "ended"], ["boss", "game_over", 0, "ended"],
   ] as const)("%s %s com %s ms restantes usa o apoio %s", (phase, status, remainingMs, support) => {
-    expect(levelOneSupport({ phase, status, bossTimeLimitMs: 480_000 }, remainingMs)).toBe(support);
+    expect(levelOneSupport({ levelId: 1, phase, status, bossTimeLimitMs: 480_000 }, remainingMs)).toBe(support);
+  });
+
+  it.each([2, 3, 4] as const)("no Nível %i o desafio não dá apoio, qualquer que seja o tempo restante", (levelId) => {
+    for (const remainingMs of [480_000, 240_000, 1]) expect(levelOneSupport({ levelId, phase: "boss", status: "active", bossTimeLimitMs: 480_000 }, remainingMs)).toBe("independent");
   });
 });
 
@@ -98,5 +72,12 @@ describe("buildLevelOneIntroduction", () => {
     [{ leadName: "Renata", seller: { name: "David", company: "Loja 2.0 Tech" } }, "Oi, Renata! Aqui é David, da Loja 2.0 Tech. "],
   ])("monta a apresentação sem as partes ausentes", (input, start) => {
     expect(buildLevelOneIntroduction(input)).toBe(`${start}Para te indicar a melhor opção, posso fazer algumas perguntas rápidas?`);
+  });
+
+  it("termina a apresentação do Nível 2 com a pergunta sobre o problema", () => {
+    const seller = { name: "David", company: "Cernify" };
+    const levelOne = buildLevelOneIntroduction({ leadName: "Renata", seller });
+    const levelTwo = buildLevelOneIntroduction({ leadName: "Renata", seller, levelId: 2 });
+    expect(levelTwo).toBe(`${levelOne.slice(0, levelOne.indexOf("Para "))}${LEVEL_TWO_INTRODUCTION_QUESTION}`);
   });
 });

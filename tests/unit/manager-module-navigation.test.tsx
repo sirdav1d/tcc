@@ -9,7 +9,7 @@ vi.mock("@/actions/game", () => ({ setPhaseAction: change }));
 beforeEach(() => change.mockReset());
 
 function setup() {
-  const journey = buildJourney({ currentLevel: 4, phase: "simulation", version: 3 });
+  const journey = buildJourney({ currentLevel: 5, phase: "simulation", version: 3 });
   const snapshot = { journey, attempt: buildAttempt(), draft: { sessionId: "draft", fields: {} }, message: "" };
   const read = vi.fn(() => snapshot);
   const active = { read, hydrate: vi.fn(), prepareDeparture: vi.fn(async () => {}), isBusy: vi.fn(() => false) };
@@ -20,10 +20,18 @@ function setup() {
 }
 
 describe("manager module navigation", () => {
+  it("opens the module at its top, however far down the catalog was", () => {
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    const state = setup();
+    act(() => state.result.current.openModule(5, state.origin));
+    expect(scrollTo).toHaveBeenCalledWith(0, 0);
+    scrollTo.mockRestore();
+  });
+
   it("can return to the current streaming attempt without starting another operation", () => {
     const state = setup();
     state.active.isBusy.mockReturnValue(true);
-    act(() => state.result.current.openModule(4, state.origin));
+    act(() => state.result.current.openModule(5, state.origin));
     expect(state.result.current.isCatalogOpen).toBe(false);
     expect(change).not.toHaveBeenCalled();
   });
@@ -31,7 +39,7 @@ describe("manager module navigation", () => {
   it("blocks switching modules during a conversation operation", () => {
     const state = setup();
     state.active.isBusy.mockReturnValue(true);
-    act(() => state.result.current.openModule(5, state.origin));
+    act(() => state.result.current.openModule(4, state.origin));
     expect(state.result.current.isCatalogOpen).toBe(true);
     expect(state.result.current.error).toBeTruthy();
     expect(state.active.prepareDeparture).not.toHaveBeenCalled();
@@ -43,11 +51,11 @@ describe("manager module navigation", () => {
     state.active.prepareDeparture.mockImplementation(async () => {
       state.active.read.mockReturnValue({ ...state.snapshot, journey: { ...state.snapshot.journey, version: 9 } });
     });
-    const next = { ...state.snapshot.journey, currentLevel: 5, phase: "briefing", version: 10 };
+    const next = { ...state.snapshot.journey, currentLevel: 4, phase: "briefing", version: 10 };
     change.mockResolvedValue({ ok: true, journey: next });
-    await act(async () => state.result.current.openModule(5, state.origin));
+    await act(async () => state.result.current.openModule(4, state.origin));
     await waitFor(() => expect(state.result.current.pending).toBe(false));
-    expect(change).toHaveBeenCalledWith({ action: "set-phase", levelId: 5, phase: "briefing", expectedJourneyVersion: 9, adminOverride: true });
+    expect(change).toHaveBeenCalledWith({ action: "set-phase", levelId: 4, phase: "briefing", expectedJourneyVersion: 9, adminOverride: true });
     expect(state.onChanged).toHaveBeenCalledWith(next);
     expect(state.result.current.isCatalogOpen).toBe(false);
   });
@@ -56,7 +64,7 @@ describe("manager module navigation", () => {
     const state = setup();
     const next = { ...state.snapshot.journey, version: 8 };
     change.mockResolvedValue({ ok: false, error: "Conflito de versão", journey: next });
-    await act(async () => state.result.current.openModule(5, state.origin));
+    await act(async () => state.result.current.openModule(4, state.origin));
     await waitFor(() => expect(state.result.current.pending).toBe(false));
     expect(state.onChanged).toHaveBeenCalledWith(next);
     expect(state.result.current.isCatalogOpen).toBe(true);

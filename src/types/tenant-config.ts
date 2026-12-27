@@ -11,6 +11,8 @@ export type TenantConfigDraft = {
   averageTicket: number | null;
   decisionCriteria: string[] | null;
   icpCriteria: IcpCriteria | null;
+  // Optional: null means nobody answered yet, and the context is complete without it.
+  offerConditions: string[] | null;
 };
 
 export type TenantConfigMessage = { role: "user" | "assistant"; content: string };

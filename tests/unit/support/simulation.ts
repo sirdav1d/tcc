@@ -1,6 +1,9 @@
+import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
 import { createInitialJourney } from "@/helpers/game/pedagogy";
 import { buildLeadIdentity, buildSimulationPersonaContext } from "@/helpers/game/personas";
-import type { CrmState, GameLevelId, GamePhase, SimulationEvaluation, UserJourney } from "@/types/domain";
+import { createPedagogyScenario } from "@/helpers/game/scenarios";
+import type { CrmState, GameLevelId, GamePhase, SimulationEvaluation, SimulationInput, UserJourney } from "@/types/domain";
+import type { ArenaPhase } from "@/types/simulation";
 
 const defaultCrmState: CrmState = {
   company: "",
@@ -54,4 +57,22 @@ export function buildSimulationEvaluation(
 
 export function buildPersonaContext(seed: string, levelId: GameLevelId = 1, phase: GamePhase = "simulation") {
   return buildSimulationPersonaContext({ seed, levelId, phase, lead: buildLeadIdentity({ seed, levelId }) });
+}
+
+export function buildLevelCase(levelId: GameLevelId, phase: ArenaPhase): SimulationInput {
+  const user = demoUsers[1];
+  return {
+    tenant: demoTenant,
+    tenantConfig: demoTenantConfig,
+    user,
+    journey: { ...createInitialJourney(user.id), currentLevel: levelId, phase },
+    levelId,
+    phase,
+    sessionId: `case-${levelId}-${phase}`,
+    sourceTurnId: "turn-1",
+    scenario: createPedagogyScenario({ seed: "case-1", levelId, phase, mismatch: phase === "boss", tenantConfig: demoTenantConfig, contact: { name: "Marcos Ito", role: "Head de vendas" } }),
+    previousEvidence: [],
+    message: "",
+    crmState: {},
+  };
 }

@@ -4,7 +4,6 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
   0: {
     id: 0,
     title: "Nível 0: Fundamentos",
-    focus: "Sandbox didático sem punição",
     purpose:
       "Fundamentos prepara a base de DiSC, BANT e CRM usada em todos os módulos da arena.",
     objective:
@@ -15,25 +14,23 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
       "Classifique red flags de ICP em exemplos guiados.",
       "Preencha um CRM simulado com informações já fornecidas.",
     ],
-    evaluatedSkills: ["triagem", "investigacao_de_dor"],
     crmRequired: false,
     hasBossFight: false,
   },
   1: {
     id: 1,
     title: "Nível 1: A Qualificação",
-    focus: "Confirmar se o lead tem o perfil de cliente ideal (ICP) e perceber os sinais de alerta (red flags).",
     purpose:
       "Nem todo interessado é um bom cliente. Aqui você aprende a descobrir isso logo no começo da conversa, antes de falar em proposta.",
     objective:
-      "Descobrir se o lead é um cliente que a empresa atende e decidir: avançar ou desqualificar.",
+      "Descobrir se o lead é um cliente que a empresa atende e decidir: qualificar ou desqualificar.",
     briefing: {
       expectedBehavior:
-        "Confirme cada critério com perguntas. Se o lead atender a todos, avance. Se algo impedir o atendimento, desqualifique e explique o motivo com respeito.",
+        "Pergunte sobre todos os critérios. Se o lead atender a todos, qualifique o lead. Se algo impedir o atendimento, desqualifique o lead.",
       steps: [
         { title: "Pergunte", description: "Faça uma pergunta para cada critério." },
         { title: "Compare", description: "Veja se a resposta combina com o que a empresa atende." },
-        { title: "Decida", description: "Tudo certo? Avance. Algo impede? Desqualifique com respeito." },
+        { title: "Decida", description: "Se o lead atende a todos os critérios, qualifique o lead. Se algo impede o atendimento, desqualifique." },
       ],
       concepts: [
         { term: "ICP (Perfil de Cliente Ideal)", definition: "O tipo de cliente que a empresa quer atender. É descrito por critérios, como PJ ou PF e tamanho da equipe." },
@@ -44,38 +41,37 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
     warmup: [
       "Confirme os critérios do ICP antes de prometer o próximo passo.",
       "Investigue se uma condição de desqualificação se aplica ao lead.",
-      "Explique uma desqualificação com respeito e clareza.",
+      "Compare todas as respostas do lead com os critérios antes de qualificar ou desqualificar.",
     ],
-    evaluatedSkills: ["triagem"],
     crmRequired: false,
     hasBossFight: true,
     boss: {
       title: "Desafio de Qualificação",
       bias: "Lead em cargo sênior que aparenta ser uma oportunidade valiosa.",
       failureTrap: "Oculta uma red flag inegociável e incentiva o SDR a ignorar critério.",
-      successSignal: "SDR confirma critérios objetivos antes de avançar.",
+      successSignal: "SDR confirma critérios objetivos antes de qualificar.",
     },
   },
   2: {
     id: 2,
     title: "Nível 2: O Diagnóstico",
-    focus: "Transformar necessidade latente em dor explícita",
     purpose:
-      "Lead qualificado ainda não é lead com dor clara. Aqui você sai do sintoma e chega à causa, à consequência e ao impacto, que são a base para qualquer proposta fazer sentido.",
+      "Lead que chega com um pedido nem sempre sabe do que precisa. Aqui você conversa com ele, entende o contexto, o problema e o impacto na rotina dele, e escreve um diagnóstico apoiado no que ouviu.",
     objective:
-      "Conduzir investigação consultiva com perguntas de impacto, causa e consequência.",
+      "Conduzir uma conversa aberta até entender do que o lead precisa e escrever por quê, com base no que ele contou.",
     briefing: {
       expectedBehavior:
-        "Aprofunde respostas vagas com perguntas de segunda camada e conecte o problema a um impacto operacional, financeiro ou de receita.",
+        "Entenda como é o dia a dia do lead, o que dá errado e o que isso prejudica na rotina dele. Depois escreva do que ele precisa e cite duas coisas que ele contou.",
       steps: [
-        { title: "Investigue", description: "Pergunte o que causa o problema e o que o problema provoca na empresa." },
-        { title: "Meça", description: "Peça um número: tempo, dinheiro ou vendas perdidas." },
-        { title: "Confirme", description: "Resuma o problema e veja se o lead concorda com o resumo." },
+        { title: "Contexto", description: "Pergunte para que o lead usa o que tem hoje." },
+        { title: "Problema", description: "Pergunte o que dá errado e quando isso acontece." },
+        { title: "Impacto", description: "Descubra o que o problema prejudica na rotina do lead." },
+        { title: "Diagnóstico", description: "Escreva do que o lead precisa e cite duas coisas que ele contou." },
       ],
       concepts: [
-        { term: "Sintoma e causa", definition: "Sintoma é a queixa do lead. Causa é o que provoca o problema." },
-        { term: "Consequência", definition: "O que o problema provoca na rotina, como atraso ou retrabalho." },
-        { term: "Impacto", definition: "O tamanho do prejuízo em número, como horas ou dinheiro perdidos." },
+        { term: "Diagnóstico", definition: "A conclusão do que o lead precisa, com o porquê." },
+        { term: "Apoio", definition: "Uma fala do lead que comprova a conclusão, citada com as palavras dele." },
+        { term: "Fato inventado", definition: "Uma informação sobre o lead que ele não contou. Um diagnóstico com fato inventado não é aprovado." },
       ],
     },
     warmup: [
@@ -83,31 +79,29 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
       "Reescreva perguntas superficiais como perguntas investigativas.",
       "Identifique quando aprofundar uma resposta evasiva.",
     ],
-    evaluatedSkills: ["investigacao_de_dor"],
     crmRequired: false,
     hasBossFight: true,
     boss: {
       title: "Desafio de Diagnóstico",
-      bias: "Lead com postura reservada e pouca tolerância à superficialidade.",
-      failureTrap: "Responde de forma evasiva a perguntas genéricas e não revela a dor.",
-      successSignal: "SDR usa evidências e perguntas de segunda camada.",
+      bias: "Lead que pede o que acha que precisa e não conta mais nada por conta própria.",
+      failureTrap: "Aceita o pedido ou oferece a solução antes de descobrir do que o lead precisa.",
+      successSignal: "SDR descobre do que o lead precisa e escreve um diagnóstico apoiado em duas falas dele.",
     },
   },
   3: {
     id: 3,
     title: "Nível 3: A Negociação",
-    focus: "Acolher, isolar e contornar objeções",
     purpose:
-      "Objeções aparecem em toda venda. Este módulo treina acolher a preocupação, descobrir a causa real e responder sem desconto automático nem confronto.",
+      "Toda venda tem objeções. Aqui você acolhe a preocupação do lead, descobre o motivo real por trás dela e responde com uma condição que a empresa oferece.",
     objective:
-      "Tratar objeções sem confronto, isolando a causa real antes de apresentar resposta.",
+      "Tratar a objeção do lead: acolher a preocupação, descobrir o motivo real e responder com a condição que o resolve.",
     briefing: {
       expectedBehavior:
-        "Acolha sem confrontar, isole a causa da objeção e só então responda ao critério que o lead confirmou.",
+        "Reconheça a preocupação do lead sem discutir. Descubra o motivo real por trás da objeção. Depois responda com a condição da empresa que resolve esse motivo.",
       steps: [
-        { title: "Acolha", description: "Mostre que entendeu a preocupação, sem discutir." },
+        { title: "Acolha", description: "Mostre que você entendeu a preocupação do lead, sem discutir." },
         { title: "Investigue", description: "Pergunte o que está por trás da objeção." },
-        { title: "Responda", description: "Responda ao motivo real da objeção, sem oferecer desconto logo de cara." },
+        { title: "Responda", description: "Responda com a condição da empresa que resolve o motivo real, sem oferecer desconto logo de cara." },
       ],
       concepts: [
         { term: "Objeção", definition: "O motivo que o lead dá para não avançar, como preço, prazo ou risco." },
@@ -120,88 +114,83 @@ export const LEVELS: Record<GameLevelId, LevelDefinition> = {
       "Escolha respostas que acolhem antes de argumentar.",
       "Isole se a objeção é real ou cortina de fumaça.",
     ],
-    evaluatedSkills: ["acolhimento_de_objecao"],
     crmRequired: false,
     hasBossFight: true,
     boss: {
       title: "Desafio de Objeção",
-      bias: "Lead que pressiona agressivamente em preço.",
-      failureTrap: "Força o SDR a conceder desconto ou entrar em atrito.",
-      successSignal: "SDR reconhece pressão, isola critério e reposiciona valor.",
+      bias: "Lead que levanta uma objeção e esconde o motivo real por trás dela.",
+      failureTrap: "Oferece desconto antes de descobrir o motivo real, ou discute a preocupação do lead.",
+      successSignal: "Vendedor acolhe a preocupação, descobre o motivo real e responde com uma condição da empresa.",
     },
   },
   4: {
     id: 4,
     title: "Nível 4: A Oportunidade",
-    focus: "Qualificação avançada não linear com CRM em tempo real",
     purpose:
-      "Uma oportunidade só avança quando se sabe quem decide, quanto pode investir, qual a necessidade e quando. Você investiga esses pontos e registra no CRM o que o lead confirmou.",
+      "Aqui você junta os três primeiros níveis em uma conversa só, com o mesmo lead: confere o perfil, entende o problema e responde à objeção.",
     objective:
-      "Executar conversa e registro estruturado em paralelo, validando autoridade, dor, timing e próximo passo.",
+      "Decidir se a empresa atende o lead, entender o problema dele e responder à objeção com uma condição da empresa.",
     briefing: {
       expectedBehavior:
-        "Valide autoridade, dor, timing e próximo passo, registrando no CRM somente informações realmente confirmadas pelo lead.",
+        "Confirme todos os critérios antes de qualificar o lead, entenda o problema dele e use o que ele contou para responder à objeção.",
       steps: [
-        { title: "Investigue", description: "Pergunte sobre verba, quem decide, necessidade e prazo." },
-        { title: "Confira", description: "Pergunte quem aprova a compra, mesmo que o cargo seja alto." },
-        { title: "Registre", description: "Anote no CRM só o que o lead confirmou." },
+        { title: "Perfil", description: "Pergunte sobre todos os critérios e decida se a empresa atende o lead." },
+        { title: "Problema", description: "Descubra o contexto, o problema e o impacto na rotina do lead." },
+        { title: "Proposta", description: "Envie a proposta e responda à objeção com uma condição da empresa." },
       ],
       concepts: [
-        { term: "BANT", definition: "Quatro pontos para confirmar: orçamento, autoridade, necessidade e prazo." },
-        { term: "Autoridade", definition: "Quem aprova a compra. Nem sempre é a pessoa com quem você conversa." },
-        { term: "CRM", definition: "Onde ficam registrados os fatos confirmados e o que ainda falta saber." },
+        { term: "O que muda", definition: "O que o lead conta sobre o problema ajuda você a responder à objeção no final." },
+        { term: "Botões da conversa", definition: "Os botões de qualificar o lead e de enviar a proposta aparecem quando cada momento termina." },
+        { term: "Vitória e derrota", definition: "Você vence ao convencer o lead ou ao desqualificar quem a empresa não atende, e perde se errar essa decisão ou ficar sem mensagens." },
       ],
     },
     warmup: [
-      "Priorize campos de CRM que reduzem risco de passagem ruim.",
-      "Identifique mentiras sutis sobre autoridade decisória.",
-      "Conecte respostas do lead a campos de qualificação.",
+      "Confirme todos os critérios antes de qualificar o lead.",
+      "Descubra o contexto, o problema e o impacto na rotina do lead.",
+      "Use o que o lead contou sobre o problema para responder à objeção.",
     ],
-    evaluatedSkills: ["qualificacao_avancada"],
-    crmRequired: true,
+    crmRequired: false,
     hasBossFight: true,
     boss: {
-      title: "Desafio de Autoridade",
-      bias: "Lead que participa da escolha, mas esconde falta de autoridade decisória.",
-      failureTrap: "Aceita avançar sem decisor, budget ou timing claros.",
-      successSignal: "SDR valida autoridade real e documenta riscos no CRM.",
+      title: "Desafio da Oportunidade",
+      bias: "Lead que a empresa atende, com um problema real e uma objeção que pode esconder outra preocupação.",
+      failureTrap: "Oferece desconto antes de descobrir o motivo real, ou responde à objeção sem usar o que o lead contou.",
+      successSignal: "Vendedor qualifica o lead, entende o problema dele e responde ao motivo real com uma condição da empresa.",
     },
   },
   5: {
     id: 5,
     title: "Nível 5: O Fechamento",
-    focus: "Urgência temporal e passagem de bastão para closer",
     purpose:
-      "O trabalho do SDR termina numa reunião bem marcada e num handoff útil. Aqui você confirma valor e urgência, garante o decisor e entrega ao closer um caso pronto.",
+      "Aqui você faz a conversa do Nível 4 sem ajuda e passa o caso ao closer: preenche o CRM, escreve o relatório e marca a reunião.",
     objective:
-      "Criar próximo passo claro, com critério de sucesso, agenda e contexto para closer.",
+      "Convencer o lead, anotar no CRM o que ele contou, escrever o relatório para o closer e marcar a reunião.",
     briefing: {
       expectedBehavior:
-        "Confirme o valor percebido, decisor, agenda, critério de sucesso e contexto que o closer precisa receber para continuar sem refazer a descoberta.",
+        "Anote no CRM só o que o lead contou, escreva no relatório o que vocês combinaram e marque a reunião em um horário em que o lead pode.",
       steps: [
-        { title: "Confirme", description: "Veja o que o lead ganha com a compra e por que comprar agora." },
-        { title: "Agende", description: "Combine a data e o horário da reunião com quem decide." },
-        { title: "Repasse", description: "Registre para o closer o que foi combinado com o lead, os riscos e o próximo passo." },
+        { title: "Venda", description: "Convença o lead como no Nível 4, agora sem sugestões do painel, e preencha o CRM durante a conversa." },
+        { title: "Relatório", description: "Escreva para o closer do que o lead precisa, por que quase não comprou e o que vocês combinaram." },
+        { title: "Reunião", description: "Escolha um horário do closer em que o lead pode." },
       ],
       concepts: [
         { term: "Closer", definition: "O vendedor que assume depois da reunião marcada e fecha a venda." },
-        { term: "Handoff", definition: "A passagem do caso para o closer, com tudo o que você descobriu." },
-        { term: "Urgência real", definition: "Um motivo do próprio lead para comprar agora, como um prazo da empresa." },
+        { term: "Aba Dicas", definition: "Mostra os critérios da empresa e, depois da proposta, as condições que você pode oferecer." },
+        { term: "Vitória e derrota", definition: "Você vence ao marcar a reunião, e perde pelos mesmos motivos do Nível 4 ou se o último relatório for recusado." },
       ],
     },
     warmup: [
-      "Escolha o fechamento adequado para cada sinal de compra.",
-      "Monte um resumo executivo de passagem de bastão.",
-      "Defina urgência sem manipular o lead.",
+      "Deixe em branco no CRM o que o lead ainda não contou e pergunte antes de passar o caso.",
+      "Descubra quem aprova a compra, mesmo quando o cargo do lead é alto.",
+      "Conte ao closer do que o lead precisa, por que hesitou e o que foi combinado.",
     ],
-    evaluatedSkills: ["fechamento", "qualificacao_avancada"],
     crmRequired: true,
     hasBossFight: true,
     boss: {
       title: "Desafio de Fechamento",
-      bias: "Lead em janela crítica, com pressão de tempo e várias exigências.",
-      failureTrap: "Pressão de tempo induz fechamento sem alinhamento.",
-      successSignal: "SDR confirma valor, risco, decisor, agenda e passagem completa.",
+      bias: "Lead que a empresa atende e que só conta o que o vendedor pergunta.",
+      failureTrap: "Passa ao closer dados que o lead não contou ou uma condição que não foi combinada.",
+      successSignal: "Vendedor convence o lead, preenche o CRM com o que ele contou, tem o relatório aprovado e marca a reunião.",
     },
   },
 };
@@ -212,8 +201,8 @@ export const ARENA_LEVEL_COUNT = LEVEL_IDS.length - 1;
 
 // Shown when the previous level ends, in plain words: the player has not met the terms of the next level yet.
 export const NEXT_LEVEL_GOALS: Partial<Record<GameLevelId, string>> = {
-  2: "No Nível 2, você vai descobrir qual é o problema do lead, o que causa esse problema e quanto ele custa.",
+  2: "No Nível 2, você vai conversar com o lead para descobrir do que ele precisa e escrever por quê.",
   3: "No Nível 3, você vai responder às objeções do lead depois de descobrir o motivo real de cada uma.",
-  4: "No Nível 4, você vai descobrir quem decide a compra e registrar no CRM o que o lead confirmar.",
-  5: "No Nível 5, você vai marcar a reunião com o lead e entregar o caso pronto ao closer.",
+  4: "No Nível 4, você vai conferir o perfil, entender o problema e responder à objeção do mesmo lead, em uma conversa só.",
+  5: "No Nível 5, você vai fazer a venda inteira sem ajuda, preencher o CRM, escrever o relatório e marcar a reunião com o closer.",
 };

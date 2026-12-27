@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_NVIDIA_MODEL, DEFAULT_OPENROUTER_MODEL } from "@/constants/ai";
+import { DEFAULT_NVIDIA_MODEL, DEFAULT_OPENROUTER_MODEL, OPENROUTER_FALLBACK_MODELS } from "@/constants/ai";
+import { SIMULATION_HISTORY_CHARACTER_BUDGET } from "@/constants/simulation";
+import { recentHistory } from "@/helpers/ai/prompts";
 import {
   getAiMaxOutputTokens,
   getLiveAiModels,
@@ -8,6 +10,7 @@ import {
 } from "@/lib/ai/model";
 
 describe("live AI model selection", () => {
+  const freeReserves = [DEFAULT_OPENROUTER_MODEL, ...OPENROUTER_FALLBACK_MODELS].map((model) => `openrouter/${model}`);
   beforeEach(() => vi.stubEnv("NVIDIA_API_KEY", ""));
   afterEach(() => {
     vi.unstubAllEnvs();
@@ -21,31 +24,39 @@ describe("live AI model selection", () => {
     stubOpenRouterFallback();
     expect(getLiveAiModels().map(({ name }) => name)).toEqual([
       "nvidia/nemotron-3-ultra-550b-a55b",
+      "groq/qwen/qwen3.8-27b",
       "groq/openai/gpt-oss-20b",
+      "groq/openai/gpt-oss-120b",
+      "nvidia/qwen/qwen4-35b-a3b",
       "openrouter/openai/gpt-oss-20b:free",
+      ...freeReserves,
     ]);
     expect(getPrimaryAiModelName()).toBe("nvidia/nemotron-3-ultra-550b-a55b");
     expect(hasLiveAiCredentials()).toBe(true);
   });
 
-  it("selects only the free OpenRouter fallback when the primary provider is absent", () => {
+  it("selects only the free OpenRouter fallbacks when the primary provider is absent", () => {
     vi.stubEnv("GROQ_API_KEY", "");
     stubOpenRouterFallback();
 
     expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
       "openrouter/openai/gpt-oss-20b:free",
+      ...freeReserves,
     ]);
     expect(getPrimaryAiModelName()).toBe("openrouter/openai/gpt-oss-20b:free");
     expect(hasLiveAiCredentials()).toBe(true);
   });
 
-  it("skips an incompatible primary model and retains the compatible free fallback", () => {
+  it("skips an incompatible primary model and retains the compatible reserves", () => {
     vi.stubEnv("GROQ_API_KEY", "groq-test-key");
     vi.stubEnv("GROQ_MODEL", "llama-3.3-70b-versatile");
     stubOpenRouterFallback();
 
     expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
+      "groq/qwen/qwen3.8-27b",
+      "groq/openai/gpt-oss-120b",
       "openrouter/openai/gpt-oss-20b:free",
+      ...freeReserves,
     ]);
   });
 
@@ -65,8 +76,11 @@ describe("live AI model selection", () => {
     vi.stubEnv("AI_MAX_OUTPUT_TOKENS", "1200");
 
     expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
+      "groq/qwen/qwen3.8-27b",
       "groq/openai/gpt-oss-20b",
+      "groq/openai/gpt-oss-120b",
       "openrouter/openai/gpt-oss-20b:free",
+      ...freeReserves,
     ]);
     expect(getAiMaxOutputTokens()).toBe(1200);
 
@@ -86,33 +100,21 @@ describe("live AI model selection", () => {
 
     expect(getLiveAiModels().map((candidate) => candidate.name)).toEqual([
       DEFAULT_NVIDIA_MODEL,
+      "groq/qwen/qwen3.8-27b",
       "groq/openai/gpt-oss-20b",
-      `openrouter/${DEFAULT_OPENROUTER_MODEL}`,
+      "groq/openai/gpt-oss-120b",
+      "nvidia/qwen/qwen4-35b-a3b",
+      ...freeReserves,
     ]);
   });
 });
 
-it("keeps the previous confirmed question for a short reply and only includes revealed summary", async () => {
- const {buildSimulationUserPrompt}=await import("@/helpers/ai/prompts");
- const {buildSimulationEvaluation}=await import("./support/simulation");
- const prompt=buildSimulationUserPrompt({message:"Sim, dez.",deterministicEvaluation:buildSimulationEvaluation(),
- confirmedHistory:[{role:"assistant",content:"Quantas pessoas trabalham na equipe?"}],revealedSummary:JSON.stringify({teamSize:10})});
- expect(prompt).toContain("Quantas pessoas trabalham na equipe?");expect(prompt).toContain("Sim, dez.");expect(prompt).toContain('"teamSize":10');
-});
-
-it("sends the authoritative evaluation context without any patience state", async () => {
-  const { buildSimulationUserPrompt } = await import("@/helpers/ai/prompts");
-  const { buildSimulationEvaluation } = await import("./support/simulation");
-  const prompt = buildSimulationUserPrompt({
-    message: "Qual impacto isso gera hoje?",
-    deterministicEvaluation: buildSimulationEvaluation({ gameOver: true }),
-  });
-  const contextLine = prompt.split("\n").find((line) => line.startsWith("{") && line.includes('"techniqueIdentified"'));
-  const context = JSON.parse(contextLine ?? "{}");
-
-  expect(context).toMatchObject({ techniqueIdentified: "investigacao_de_dor", gameOver: true });
-  expect(context).not.toHaveProperty("patienceDelta");
-  expect(context).not.toHaveProperty("currentPatience");
+it("keeps the newest messages in order and drops the ones past the history budget", () => {
+  const question = { role: "assistant" as const, content: "Quantas pessoas trabalham na equipe?" };
+  const answer = { role: "user" as const, content: "Sim, dez." };
+  const old = { role: "user" as const, content: "a".repeat(SIMULATION_HISTORY_CHARACTER_BUDGET) };
+  expect(recentHistory([question, answer])).toEqual([question, answer]);
+  expect(recentHistory([old, question, answer])).toEqual([question, answer]);
 });
 
 function stubOpenRouterFallback() {

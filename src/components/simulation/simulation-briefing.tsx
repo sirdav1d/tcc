@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/card";
 import { ARENA_LEVEL_COUNT } from "@/constants/levels";
 import { SIMULATOR_MODULES } from "@/constants/simulator-modules";
+import { useLevelTwoMaterial } from "@/hooks/use-level-two-material";
 import { cn } from "@/lib/utils";
 import type {
   LevelBriefing,
@@ -44,6 +45,8 @@ export function SimulationBriefing({
   onAdvance,
   backAction,
 }: SimulationBriefingProps) {
+  // Nothing of it shows here: the company texts of the warmup are written while the seller reads, so the next step opens ready.
+  useLevelTwoMaterial(level.id === 2 || level.id === 3 ? level.id : null);
   if (!level.briefing) return null;
   const { steps, concepts } = level.briefing;
   return (

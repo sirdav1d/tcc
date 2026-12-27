@@ -47,6 +47,10 @@ describe("simulation validation", () => {
     ).toBe(false);
   });
 
+  it.each([["qualify", true], ["disqualify", true], ["offer", true], ["schedule", true], ["advance", false]] as const)("accepts the turn kind %s: %s", (kind, accepted) => {
+    expect(simulationMessagePayloadSchema.safeParse({ sessionId, requestId: sessionId, expectedStateVersion: 0, message: "Texto", kind }).success).toBe(accepted);
+  });
+
   it("rejects CRM fields longer than the shared safety limit", () => {
     expect(
       crmStateSchema.safeParse({ authority: "a".repeat(MAX_CRM_FIELD_LENGTH + 1) })
@@ -101,6 +105,22 @@ describe("simulation validation", () => {
     }
   );
 
+  it("accepts the Level 2 vague fact and disclosed diagnosis facts in an evaluation", () => {
+    const evaluation = buildSimulationEvaluation({
+      levelTwo: { vagueFactId: "pain-cause" },
+      disclosedFactIds: ["pain-cause", "pain-consequence", "pain-impact"],
+    });
+
+    expect(simulationEvaluationSchema.safeParse(evaluation).success).toBe(true);
+  });
+
+  it("requires the assessment metadata of the current rules and rejects an unknown rule version", () => {
+    const evaluation = buildSimulationEvaluation({ ruleVersion: "pedagogy-v2", failureCodes: [], evidenceIds: [] });
+    expect(simulationEvaluationSchema.safeParse(evaluation).success).toBe(true);
+    expect(simulationEvaluationSchema.safeParse({ ...evaluation, evidenceIds: undefined }).success).toBe(false);
+    expect(simulationEvaluationSchema.safeParse({ ...evaluation, ruleVersion: "LLM-certified" }).success).toBe(false);
+  });
+
   it("accepts the prompt-injection termination reason and rejects any other", () => {
     const evaluation = buildSimulationEvaluation({ gameOver: true });
 
@@ -145,6 +165,28 @@ describe("simulation validation", () => {
       });
 
       expect(attemptViewSchema.safeParse(view).success).toBe(true);
+    });
+
+    it("accepts a Level 2 attempt with diagnosis checklist items and notices", () => {
+      const view = buildAttempt({
+        levelId: 2,
+        checklist: [
+          { id: "cause", label: "Causa", state: "verified-ok" },
+          { id: "consequence", label: "Consequência", state: "answered", answer: "Forma fila." },
+          { id: "impact", label: "Impacto", state: "pending" },
+          { id: "summary", label: "Resumo", state: "pending" },
+        ],
+        diagnosisNotices: { earlyOffer: 1, earlySummary: 0, incompleteSummary: 0, wrongSummary: 0 },
+      });
+
+      expect(attemptViewSchema.safeParse(view).success).toBe(true);
+      expect(attemptViewSchema.safeParse({ ...view, diagnosisNotices: { ...view.diagnosisNotices, confrontation: 1 } }).success).toBe(true);
+    });
+
+    it("rejects a checklist item id outside the known criteria", () => {
+      const view = buildAttempt({ levelId: 2, checklist: [{ id: "budget", label: "Verba", state: "pending" }] });
+
+      expect(attemptViewSchema.safeParse(view).success).toBe(false);
     });
 
     it("rejects a termination reason outside the known reasons", () => {

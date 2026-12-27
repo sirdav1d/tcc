@@ -1,5 +1,4 @@
 import "server-only";
-import { generateText, Output } from "ai";
 import { z } from "zod";
 import {
   buildLevelOneIntentPrompt,
@@ -13,11 +12,20 @@ import {
   validatedDisclosureFactIds,
   withCurrentReplyQuote,
 } from "@/helpers/game/icp-evidence";
-import { runGuardedAiAttempt } from "@/lib/ai/guarded-attempt";
-import { getAiMaxOutputTokens, getLiveAiModels } from "@/lib/ai/model";
-import { streamStructuredOutput } from "@/lib/ai/stream-structured-output";
-import { AiUsageError } from "@/lib/ai/usage-error";
+import {
+  classifyMessage,
+  firstModelThatSucceeds,
+  RepeatedReply,
+  streamFirstLeadReply,
+  streamLeadText,
+  type ClassifyOptions,
+  type ReplyOptions,
+} from "@/lib/ai/lead-conversation";
 import { levelOneIntentsSchema } from "@/lib/validation/simulation";
+import { claimsNoHurry, isNoAnswer, linesOfLead, repeatsLead } from "@/helpers/game/lead-line";
+import { deniesPurchase } from "@/helpers/game/opportunity-record";
+import { missesNumber } from "@/helpers/game/opportunity-reserve";
+import { askedStages, asksAboutProblem } from "@/helpers/game/seller-question";
 import type { AiAttemptUsage } from "@/types/ai-usage";
 import type { CurrentActor } from "@/types/auth";
 import type { SimulationInput } from "@/types/domain";
@@ -26,10 +34,7 @@ import type {
   LevelOneIntents,
   PedagogyScenario,
 } from "@/types/pedagogy";
-import type {
-  AiTurnAdmission,
-  SimulationPersonaContext,
-} from "@/types/simulation";
+import type { SimulationPersonaContext } from "@/types/simulation";
 
 // Groq only accepts schemas where every field is required, so optional values use catch, which keeps the field required.
 const disclosureSchema = z
@@ -56,80 +61,6 @@ const replySchema = z
     purchase: purchaseSchema,
   })
   .strict();
-type Candidate = ReturnType<typeof getLiveAiModels>[number];
-type Admit = (model: string) => Promise<AiTurnAdmission>;
-type ClassifyOptions = {
-  actor?: CurrentActor;
-  preadmitted?: AiTurnAdmission;
-  admitFallback: Admit;
-  abortSignal?: AbortSignal;
-};
-type ReplyOptions = {
-  actor?: CurrentActor;
-  personaContext: SimulationPersonaContext;
-  revealedFactIds: string[];
-  admitReply: Admit;
-  abortSignal?: AbortSignal;
-  onPartial?: (partial: { leadReplyText?: string }) => void | Promise<void>;
-};
-
-// Level 1 has no deterministic fallback: provider errors move to the next model and exhaustion rejects.
-async function firstModelThatSucceeds<T>(
-  signal: AbortSignal | undefined,
-  attempt: (candidate: Candidate, index: number) => Promise<T>,
-) {
-  for (const [index, candidate] of getLiveAiModels().entries()) {
-    try {
-      return await attempt(candidate, index);
-    } catch (error) {
-      if (error instanceof AiUsageError || signal?.aborted) throw error;
-      console.error("Level one AI call failed.", {
-        model: candidate.name,
-        errorName: error instanceof Error ? error.name : typeof error,
-      });
-    }
-  }
-  throw new Error("Level one AI unavailable");
-}
-
-type LeadTextRequest = {
-  actor?: CurrentActor;
-  sessionId?: string;
-  preadmitted?: AiTurnAdmission;
-  abortSignal?: AbortSignal;
-  system: string;
-  prompt: string;
-  onPartial?: ReplyOptions["onPartial"];
-};
-
-async function streamLeadText(candidate: Candidate, request: LeadTextRequest) {
-  const attempt = await runGuardedAiAttempt(
-    {
-      actor: request.actor,
-      model: candidate.name,
-      activity: "simulation",
-      sessionId: request.sessionId,
-      abortSignal: request.abortSignal,
-      preadmitted: request.preadmitted,
-    },
-    async (signal) =>
-      streamStructuredOutput({
-        candidate,
-        system: request.system,
-        prompt: request.prompt,
-        schema: replySchema,
-        signal,
-        onPartial: request.onPartial,
-      }),
-  );
-  // The failure is raised only after the attempt was settled with the usage the provider reported.
-  if ("error" in attempt.value) throw attempt.value.error;
-  return {
-    ...replySchema.parse(attempt.value.value),
-    usage: attempt.usage,
-    model: candidate.name,
-  };
-}
 
 function scenarioIcp(input: SimulationInput) {
   const icp = input.scenario?.icp;
@@ -146,43 +77,16 @@ export async function classifyLevelOneIntents(
     message: input.message,
     history: input.confirmedHistory ?? [],
   });
-  return firstModelThatSucceeds(
-    options.abortSignal,
-    async (candidate, index) => {
-      const preadmitted =
-        index === 0
-          ? options.preadmitted
-          : await options.admitFallback(candidate.name);
-      const attempt = await runGuardedAiAttempt(
-        {
-          actor: options.actor,
-          model: candidate.name,
-          activity: "simulation",
-          sessionId: input.sessionId,
-          abortSignal: options.abortSignal,
-          preadmitted,
-        },
-        async (signal) => {
-          const result = await generateText({
-            model: candidate.model,
-            output: Output.object({ schema: levelOneIntentsSchema }),
-            system,
-            prompt,
-            maxOutputTokens: getAiMaxOutputTokens(),
-            temperature: 0,
-            maxRetries: 0,
-            abortSignal: signal,
-          });
-          return { value: result.output, usage: result.usage };
-        },
-      );
-      return {
-        intents: levelOneIntentsSchema.parse(attempt.value),
-        usage: attempt.usage,
-        model: candidate.name,
-      };
-    },
+  return classifyMessage(
+    { schema: levelOneIntentsSchema, system, prompt, sessionId: input.sessionId },
+    { ...options, inSale: Boolean(input.scenario?.sale) },
   );
+}
+
+// The AI often gives the answer and forgets to list it. The quote is looked for in the reply, as one that is not there.
+function withForgotten(disclosures: LevelOneDisclosure[], requestedFactIds: string[]): LevelOneDisclosure[] {
+  const listed = new Set(disclosures.map(({ factId }) => factId));
+  return [...disclosures, ...requestedFactIds.filter((factId) => !listed.has(factId)).map((factId) => ({ factId, state: "unclear" as const, quote: factId }))];
 }
 
 export async function generateLevelOneReply(
@@ -214,20 +118,17 @@ export async function generateLevelOneReply(
     history: input.confirmedHistory ?? [],
     message: input.message,
     requestedFactIds,
+    complaint: scenario.sale && asksAboutProblem(input.message) ? scenario.leadCase?.complaint : undefined,
+    routine: scenario.sale && askedStages(input.message).has("today") ? scenario.leadCase?.routine : undefined,
   });
-  return firstModelThatSucceeds(options.abortSignal, async (candidate) => {
-    const result = await streamLeadText(candidate, {
-      actor: options.actor,
-      sessionId: input.sessionId,
-      preadmitted: await options.admitReply(candidate.name),
-      abortSignal: options.abortSignal,
-      system,
-      prompt,
-      onPartial: options.onPartial,
-    });
+  const history = input.confirmedHistory ?? [];
+  const heard = [input.message, ...history.map(({ content }) => content)];
+  const inSale = Boolean(scenario.sale);
+  return streamFirstLeadReply(replySchema, input.sessionId, { ...options, inSale }, { system, prompt }, (result) => {
+    if (deniesPurchase(result.leadReplyText, scenario, heard)) throw new Error("Lead reply denies the case");
     const listed = withCurrentReplyQuote(
       scenarioWithIcp.icp,
-      result.disclosures,
+      inSale ? withForgotten(result.disclosures, requestedFactIds) : result.disclosures,
       result.leadReplyText,
       requestedFactIds,
     );
@@ -238,7 +139,7 @@ export async function generateLevelOneReply(
             intents: input.intents,
             disclosures: listed,
             leadReplyText: result.leadReplyText,
-          })
+          }).filter((factId) => !inSale || !missesNumber(result.leadReplyText, factId, scenarioWithIcp.icp))
         : [],
     );
     const inferred = purchaseUseAnswers(
@@ -263,6 +164,9 @@ export async function generateLevelOneReply(
       ]),
     );
     const disclosed = new Set(disclosedFactIds);
+    // A reply that owes an answer gives way to the written one, so in a sale only the others are refused.
+    const isFinal = !inSale || requestedFactIds.some((factId) => !disclosed.has(factId));
+    if (!isFinal && (claimsNoHurry(result.leadReplyText, scenario) || isNoAnswer(result.leadReplyText, { message: input.message, history }))) throw new Error("Lead reply strays from the case");
     const feedbackOnlyFactIds = [
       ...new Set(
         disclosures
@@ -279,13 +183,16 @@ export async function generateLevelOneReply(
           .map((disclosure) => disclosure.factId),
       ),
     ];
-    return {
+    const reply = {
       ...result,
       disclosures,
       disclosedFactIds,
       feedbackOnlyFactIds,
       ttfbMs: result.usage.ttfbMs,
     };
+    const asksAgain = requestedFactIds.length > 0 || asksAboutProblem(input.message);
+    if (!isFinal && !asksAgain && repeatsLead(result.leadReplyText, linesOfLead(history))) throw new RepeatedReply(reply);
+    return reply;
   });
 }
 
@@ -302,7 +209,7 @@ export async function generateLevelOneOpening(
     scenario: input.scenario,
   });
   return firstModelThatSucceeds(undefined, (candidate) =>
-    streamLeadText(candidate, {
+    streamLeadText(candidate, replySchema, {
       actor: options.actor,
       sessionId: input.sessionId,
       system,

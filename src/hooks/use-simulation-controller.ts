@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { SIMULATION_STREAM_FAILURE_MESSAGE } from "@/constants/simulation";
+import {
+  SIMULATION_CRM_FAILURE_MESSAGE,
+  SIMULATION_OPENING_FAILURE_MESSAGE,
+  SIMULATION_STREAM_FAILURE_MESSAGE,
+  SIMULATION_UNSENT_REPORT_MESSAGE,
+} from "@/constants/simulation";
 import {
   restartSimulationAttemptAction,
   syncSimulationClockAction,
@@ -10,6 +15,7 @@ import {
   requestSimulationOpening,
   sendSimulationTurn,
 } from "@/lib/simulation/http-client";
+import { isCrmClosed } from "@/helpers/game/crm-events";
 import { needsLeadOpening } from "@/helpers/game/scenarios";
 import { simulationTurnRejectionSchema } from "@/lib/validation/simulation";
 import { aiUsageErrorPayloadSchema } from "@/lib/validation/ai-usage";
@@ -18,23 +24,20 @@ import { useSimulationStream } from "@/hooks/use-simulation-stream";
 import { useCrmSync } from "@/hooks/use-crm-sync";
 import type { UserJourney } from "@/types/domain";
 import type { ArchivedCrmDraft } from "@/types/simulation-ui";
-import type { AttemptView } from "@/types/simulation";
+import type { AttemptView, TurnKind } from "@/types/simulation";
 
 export function useSimulationController(
   initialJourney: UserJourney,
   initialAttempt: AttemptView,
   preserveDraft: (draft: ArchivedCrmDraft) => void,
   onJourneyChanged: (journey: UserJourney) => void,
-  initialInput = "",
 ) {
-  const session = useSimulationSession(
-    initialJourney,
-    initialAttempt,
-    initialInput,
-  );
+  const session = useSimulationSession(initialJourney, initialAttempt);
   const crm = useCrmSync(initialAttempt);
   const submitting = useRef(false);
+  const conflicted = useRef(false);
   const [pending, setPending] = useState(false);
+  const [reporting, setReporting] = useState(false);
   const [opening, setOpening] = useState<{
     sessionId: string;
     name: string;
@@ -56,6 +59,7 @@ export function useSimulationController(
     return true;
   }
   function rejectTurn(attempt: AttemptView | null) {
+    conflicted.current = true;
     session.rejectRequest();
     hydrate(attempt);
   }
@@ -94,7 +98,18 @@ export function useSimulationController(
         "interrupted",
       );
   }
-  async function submitMessage(message = session.input) {
+  // The server judges with the CRM it has, so an edit goes before the turn. A closed CRM takes none, and must not hold the turn.
+  async function saveCrm() {
+    if (isCrmClosed(session.attempt)) return true;
+    try {
+      await crm.flush();
+      return true;
+    } catch {
+      stream.failStream(SIMULATION_CRM_FAILURE_MESSAGE);
+      return false;
+    }
+  }
+  async function submitTurn(message: string, kind: TurnKind) {
     if (
       submitting.current ||
       !message.trim() ||
@@ -105,9 +120,9 @@ export function useSimulationController(
     setPending(true);
     const controller = stream.start();
     try {
-      await crm.flush();
+      if (!(await saveCrm())) return;
       controller.signal.throwIfAborted();
-      const request = session.prepareRequest(message);
+      const request = session.prepareRequest(message, kind);
       session.showPending(request);
       const response = await sendSimulationTurn(request, controller.signal);
       await consumeStream(response);
@@ -117,10 +132,32 @@ export function useSimulationController(
         "interrupted",
       );
     } finally {
+      session.restoreInput();
       stream.clearController(controller);
       submitting.current = false;
       setPending(false);
     }
+  }
+  function submitMessage(message = session.input) {
+    return submitTurn(message, "message");
+  }
+  function submitDiagnosis(text: string) {
+    return submitTurn(text, "diagnosis");
+  }
+  // The turn of a button that takes the place of the field. A conflict here means an earlier click was already stored: the attempt
+  // moved on, or ended, without this page.
+  async function submitGate(kind: Exclude<TurnKind, "message">, message: string) {
+    conflicted.current = false;
+    await submitTurn(message, kind);
+    if (conflicted.current) await synchronize();
+  }
+  // The CRM is judged with the report, so it stays as it was when the report left.
+  async function submitReport(text: string) {
+    setReporting(true);
+    await submitGate("diagnosis", text);
+    setReporting(false);
+    // The drawer now shows what happened to the report of another tab, which is not an answer to this one.
+    if (conflicted.current) stream.failStream(SIMULATION_UNSENT_REPORT_MESSAGE);
   }
   async function openConversation() {
     if (submitting.current || !needsLeadOpening(session.attempt)) return;
@@ -135,10 +172,7 @@ export function useSimulationController(
       );
       await consumeStream(response);
     } catch {
-      stream.failStream(
-        "A mensagem do lead não chegou. Atualize a conversa para tentar de novo.",
-        "interrupted",
-      );
+      stream.failStream(SIMULATION_OPENING_FAILURE_MESSAGE, "interrupted");
       session.hydrate(session.attempt);
     } finally {
       stream.clearController(controller);
@@ -185,8 +219,8 @@ export function useSimulationController(
     }
   }
   async function prepareDeparture() {
-    if (session.attempt.status === "active") await crm.flush();
-    else preserveDraft(crm.getDraft());
+    if (isCrmClosed(session.attempt)) preserveDraft(crm.getDraft());
+    else await crm.flush();
   }
   async function restart() {
     if (submitting.current) return;
@@ -219,6 +253,7 @@ export function useSimulationController(
     crm,
     stream,
     pending,
+    reporting,
     lead:
       session.attempt.lead ??
       (opening?.sessionId === session.attempt.id
@@ -226,6 +261,9 @@ export function useSimulationController(
         : null),
     openConversation,
     submitMessage,
+    submitDiagnosis,
+    submitGate,
+    submitReport,
     synchronize,
     restart,
     prepareDeparture,

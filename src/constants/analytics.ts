@@ -5,6 +5,7 @@ export const ANALYTICS_DEFAULT_DAYS = 7;
 export const ANALYTICS_GAP_LABELS: Record<string, string> = {
   "automatic-discount": "Desconto automático", confrontation: "Confronto",
   "segment-confirmed": "Segmento", "size-confirmed": "Porte", "redflags-checked": "Red flags", "fit-decision": "Decisão",
+  "need-concluded": "Conclusão do diagnóstico", "need-supported": "Apoio no que o lead disse",
   "cause-investigated": "Causa da dor", "consequence-investigated": "Consequência",
   "impact-measured": "Medida de impacto", "impact-confirmed": "Confirmação de impacto",
   acknowledged: "Acolhimento", "cause-isolated": "Causa da objeção", "response-aligned": "Resposta alinhada",

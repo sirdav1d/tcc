@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { splitSseEventBlocks } from "@/helpers/sse";
 import { createLeadReplyEventEmitter, createSseStream } from "@/lib/simulation/stream-events";
+import { AiUsageError } from "@/lib/ai/usage-error";
 
 describe("splitSseEventBlocks", () => {
   it("recognizes CRLF event boundaries without losing an unfinished event", () => {
@@ -114,6 +115,25 @@ describe("createSseStream", () => {
     expect(await readStream(stream)).toBe(
       'event: error\ndata: {"error":"Não foi possível concluir a simulação. Tente novamente."}\n\n'
     );
+  });
+
+  it("emits the caller's failure message for a common error", async () => {
+    const stream = createSseStream(async () => {
+      throw new Error("provider timeout");
+    }, "Mensagem da abertura.");
+
+    expect(await readStream(stream)).toBe('event: error\ndata: {"error":"Mensagem da abertura."}\n\n');
+  });
+
+  it("keeps the usage error message over the caller's failure message", async () => {
+    const usageError = new AiUsageError("ai-limit-reached");
+    const stream = createSseStream(async () => {
+      throw usageError;
+    }, "Mensagem da abertura.");
+    const body = await readStream(stream);
+
+    expect(body).toContain(JSON.stringify(usageError.message));
+    expect(body).not.toContain("Mensagem da abertura.");
   });
 
   it("preserves prior deltas before a terminal public error event", async () => {

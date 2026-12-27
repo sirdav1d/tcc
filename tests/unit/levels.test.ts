@@ -19,14 +19,6 @@ describe("LEVELS briefings", () => {
   });
 
   it("keeps CRM requirements centralized in the level definitions", () => {
-    expect([1, 2, 3].map((id) => LEVELS[id as 1 | 2 | 3].crmRequired)).toEqual([
-      false,
-      false,
-      false,
-    ]);
-    expect([4, 5].map((id) => LEVELS[id as 4 | 5].crmRequired)).toEqual([
-      true,
-      true,
-    ]);
+    expect(([1, 2, 3, 4, 5] as const).filter((id) => LEVELS[id].crmRequired)).toEqual([5]);
   });
 });

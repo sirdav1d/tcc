@@ -6,12 +6,9 @@ import { demoTenantConfig } from "@/constants/demo";
 import { DEFAULT_NVIDIA_MODEL } from "@/constants/ai";
 import { EMPTY_TENANT_CONFIG_DRAFT } from "@/constants/tenant-config";
 import { buildLevelZeroMaterial } from "@/helpers/game/level-zero-examples";
-import { evaluateSdrInput } from "@/helpers/game/pedagogy";
 import { generateLevelZeroExamples } from "@/lib/ai/level-zero-examples";
 import { getLiveAiModels, getPrimaryAiModelName } from "@/lib/ai/model";
 import { generateTenantConfigTurn } from "@/lib/ai/onboarding";
-import { simulateLeadResponse } from "@/lib/ai/simulator";
-import { comparisonScenarios, createComparisonInput } from "./support/ai-model-comparison";
 import { briefingText } from "./support/level-zero-examples";
 
 const enabled = process.env.RUN_NVIDIA_PRIMARY_LIVE === "true";
@@ -92,23 +89,5 @@ describe.skipIf(!enabled)("NVIDIA primary (opt-in; consumes provider quota)", ()
     expect(result.draft.productPainPoints?.length).toBeGreaterThan(0);
     expect(result.draft.commonObjections?.length).toBeGreaterThan(0);
     expect(result.deferredFields).toEqual([]);
-  }, 45000);
-
-  it("streams a simulated conversation while preserving server-owned progression", async () => {
-    const { input, personaContext } = createComparisonInput(comparisonScenarios[0]);
-    const deterministic = evaluateSdrInput(input);
-    const partials: string[] = [];
-    const start = Date.now();
-    const result = await simulateLeadResponse(input, {
-      personaContext, abortSignal: AbortSignal.timeout(25000),
-      onPartial: ({ leadReplyText }) => { if (leadReplyText) partials.push(leadReplyText); },
-    });
-    samples.push({ flow: "simulation", elapsedMs: Date.now() - start, partialCount: partials.length, result });
-    expect(result.modelUsed).toBe(getPrimaryAiModelName());
-    expect(result.aiFallbackReason).toBeUndefined();
-    expect(result.usageAccounted).toBe(true);
-    expect(result.totalTokens).toBeGreaterThan(0);
-    expect(partials.length).toBeGreaterThan(0);
-    expect(result.levelCompleted).toBe(deterministic.levelCompleted);
   }, 45000);
 });

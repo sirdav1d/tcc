@@ -6,7 +6,9 @@ it("never admits a paid OpenRouter candidate", () => {
   vi.stubEnv("NVIDIA_API_KEY", "");
   vi.stubEnv("GROQ_API_KEY", ""); vi.stubEnv("OPENROUTER_API_KEY", "synthetic");
   vi.stubEnv("OPENROUTER_MODEL", "vendor/paid");
-  expect(getLiveAiModels()).toEqual([]);
+  const names = getLiveAiModels().map(({ name }) => name);
+  expect(names).not.toContain("openrouter/vendor/paid");
+  expect(names.every((name) => name.endsWith(":free"))).toBe(true);
 });
 it("rejects client authority even with a valid v2 request", async () => {
   const response = await POST(new Request("https://app.test/api/simulations/message", { method: "POST", body: JSON.stringify({

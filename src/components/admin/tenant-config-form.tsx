@@ -47,7 +47,6 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Message, MessageAvatar, MessageContent } from "@/components/ui/message";
-import { Separator } from "@/components/ui/separator";
 import {
   COMPANY_CONTEXT_DELETE_LABEL,
   COMPANY_CONTEXT_SAVE_LABEL,
@@ -57,6 +56,7 @@ import {
 } from "@/constants/tenant-config";
 import { sellerInitials } from "@/helpers/sellers";
 import { formatTenantConfigValue } from "@/helpers/tenant-config/brief";
+import { offerConditionsNote } from "@/helpers/tenant-config/format";
 import { useTenantConfigForm } from "@/hooks/use-tenant-config-form";
 import { cn } from "@/lib/utils";
 import type {
@@ -167,6 +167,7 @@ function ConfigSummary({
               <ConfigSummaryField
                 field={field}
                 key={field}
+                note={field === "offerConditions" ? offerConditionsNote(model.draft.offerConditions) : null}
                 value={model.draft[field]}
               />
             ))}
@@ -207,9 +208,11 @@ function ConfigSummary({
 
 function ConfigSummaryField({
   field,
+  note,
   value,
 }: {
   field: keyof TenantConfigDraft;
+  note: string | null;
   value: TenantConfigDraft[keyof TenantConfigDraft];
 }) {
   const isComplete = value !== null;
@@ -233,6 +236,9 @@ function ConfigSummaryField({
       >
         {formatTenantConfigValue(value)}
       </dd>
+      {note ? (
+        <dd className="pl-6.5 text-[13px] leading-[1.45] text-muted-foreground">{note}</dd>
+      ) : null}
     </div>
   );
 }
@@ -267,9 +273,10 @@ function ConfigConversation({
         </CardTitle>
       </CardHeader>
       <CardContent className="flex min-h-0 flex-1 flex-col">
-        {model.briefing ? <ConfigBriefing paragraphs={model.briefing} /> : null}
-        {model.briefing && hasConversation ? <Separator /> : null}
-        {!model.briefing || hasConversation ? (
+        {/* The briefing gives its place to the conversation; the summary beside it still shows the company's data. */}
+        {model.briefing && !hasConversation ? (
+          <ConfigBriefing paragraphs={model.briefing} />
+        ) : (
           <Conversation
             className="min-h-0"
             initial="instant"
@@ -291,10 +298,13 @@ function ConfigConversation({
                 <ConfigMessage {...message} manager={manager} key={index} />
               ))}
               {model.isSending ? (
+                <ConfigMessage role="user" content={model.input.trim()} manager={manager} />
+              ) : null}
+              {model.isSending ? (
                 <Message role="status">
                   <ConfigAvatar role="assistant" />
                   <MessageContent>
-                    <Bubble size="lg" variant="secondary">
+                    <Bubble size="lg" variant="outline">
                       <BubbleContent className="flex items-center gap-2 text-muted-foreground">
                         <LoaderCircle aria-hidden className="size-4 animate-spin" />
                        Pensando...
@@ -306,7 +316,7 @@ function ConfigConversation({
             </ConversationContent>
             <ConversationScrollButton aria-label="Ver mensagens mais recentes" />
           </Conversation>
-        ) : null}
+        )}
       </CardContent>
       <ConfigComposer model={model} inputRef={inputRef} />
     </Card>
@@ -377,7 +387,7 @@ function ConfigMessage({
       <MessageContent>
         <Bubble
           size="lg"
-          variant={fromManager ? "default" : "secondary"}
+          variant={fromManager ? "tinted" : "outline"}
           align={fromManager ? "end" : "start"}
         >
           <BubbleContent className={cn(fromManager && "whitespace-pre-wrap")}>
@@ -461,7 +471,8 @@ function ConfigComposer({
                 ? "Descreva o que deseja alterar no contexto..."
                 : "Escreva sua resposta..."
             }
-            value={model.input}
+            // The message being sent is already in the conversation; it comes back here if sending fails.
+            value={model.isSending ? "" : model.input}
           />
         </PromptInputBody>
         <PromptInputFooter className="justify-end px-3 pb-3">

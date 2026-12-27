@@ -15,6 +15,33 @@ create table auth.users(id uuid primary key, email text, raw_user_meta_data json
 create table auth.sessions(id uuid primary key default gen_random_uuid(), user_id uuid references auth.users(id));
 create table auth.refresh_tokens(user_id text);
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;`;
+const levelTwoBefore = `
+insert into public.tenants(id, name) values ('00000000-0000-4000-8000-000000000001', 'Company');
+-- The deferred auth trigger creates the public profiles from this managed metadata at commit.
+insert into auth.users(id, email, raw_app_meta_data) values
+  ('00000000-0000-4000-8000-000000000002', 'admin@example.test', '{"cernify_tenant_id":"00000000-0000-4000-8000-000000000001","cernify_role":"sdr"}'),
+  ('00000000-0000-4000-8000-000000000003', 'seller@example.test', '{"cernify_tenant_id":"00000000-0000-4000-8000-000000000001","cernify_role":"sdr"}');
+insert into public.tenant_config(tenant_id, ideal_customer_profile, market, product_pain_points, icp_criteria)
+  values ('00000000-0000-4000-8000-000000000001', 'Empresas B2B', 'Computadores', '["Editar vídeo"]', '{"segments":["B2B"],"size":null,"redFlags":[]}');
+insert into public.user_journey(tenant_id, user_id, current_level, phase, consecutive_simulation_wins, recovery_wins_needed)
+  values ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003', 2, 'simulation', 2, 1);
+-- Before the migration a level 2 attempt runs with its clock going, a confirmed turn and a pending turn, and no case is stored.
+insert into public.simulation_sessions(id, tenant_id, user_id, level_id, phase, status, schema_version, clock_started_at, clock_paused)
+  values ('00000000-0000-4000-8000-000000000201', '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003', 2, 'simulation', 'active', 2, now(), false);
+insert into public.simulation_turns(session_id, tenant_id, user_id, request_id, ordinal, payload_hash, status, message, response, evaluation, result, committed_at)
+  values ('00000000-0000-4000-8000-000000000201', '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003', gen_random_uuid(), 1, 'fixture', 'committed', 'Qual o problema?', 'Oi', '{}', '{}', now());
+insert into public.simulation_turns(id, session_id, user_id, tenant_id, request_id, ordinal, payload_hash, status, message, expected_journey_version, expected_state_version, crm_version, crm_snapshot, expires_at)
+  values (gen_random_uuid(), '00000000-0000-4000-8000-000000000201', '00000000-0000-4000-8000-000000000003', '00000000-0000-4000-8000-000000000001', gen_random_uuid(), 2, 'fixture', 'reserved', 'Ainda pendente', 1, 0, 0, '{}', now() + interval '1 hour');
+insert into public.simulation_sessions(id, tenant_id, user_id, level_id, phase, status, schema_version, clock_started_at, clock_paused)
+  values ('00000000-0000-4000-8000-000000000202', '00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', 5, 'simulation', 'active', 2, now(), false);
+`;
+// Checked before the later migrations, because each one closes the unfinished attempts of its own level.
+const otherLevelUntouched = `
+do $$ begin
+  if not exists(select 1 from public.simulation_sessions where id = '00000000-0000-4000-8000-000000000202' and status = 'active') then
+    raise exception 'Level 5 attempt was closed by the level 2 migration';
+  end if;
+end $$;`;
 const fixture = `
 begin;
 create function pg_temp.check(p_condition boolean, p_message text) returns void language plpgsql as $$
@@ -159,7 +186,7 @@ begin
   v_attempt := public.sync_simulation_clock('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003', v_session) -> 'attempt';
   perform pg_temp.check((v_attempt #>> '{checklist,1,id}') = 'size'
     and (v_attempt #>> '{checklist,1,state}') = 'verified-blocking', 'Observed failing size was not marked blocking');
-  update public.simulation_sessions set level_id = 2 where id = v_session;
+  update public.simulation_sessions set level_id = 3 where id = v_session;
   v_attempt := public.sync_simulation_clock('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000003', v_session) -> 'attempt';
   perform pg_temp.check(jsonb_array_length(v_attempt->'checklist') = 0, 'Non-N1 attempt should expose an empty checklist');
   update public.simulation_sessions set level_id = 1 where id = v_session;
@@ -216,6 +243,24 @@ begin
   v_view := private.simulation_attempt_view(v_session, v_admin, v_tenant);
   perform pg_temp.check(v_view #> '{checklist,0,answer}' = 'null' and v_view #>> '{checklist,0,state}' = 'verified-ok', 'Attempt without quotes broke the checklist');
 end $$;
+
+-- A manager who opens another level starts it from zero; changing only the stage keeps the count.
+do $$
+declare
+  v_tenant uuid := '00000000-0000-4000-8000-000000000001';
+  v_admin uuid := '00000000-0000-4000-8000-000000000002';
+  v_version integer;
+begin
+  insert into public.user_journey(tenant_id, user_id, current_level, phase, consecutive_simulation_wins, recovery_wins_needed)
+    values (v_tenant, v_admin, 3, 'simulation', 1, 1) returning version into v_version;
+  perform public.transition_journey_v2(v_tenant, v_admin, v_version, 3, 'briefing', true);
+  select version into v_version from public.user_journey where user_id = v_admin;
+  perform pg_temp.check(exists(select 1 from public.user_journey where user_id = v_admin and phase = 'briefing'
+    and consecutive_simulation_wins = 1 and recovery_wins_needed = 1), 'Changing the stage reset the wins of the level');
+  perform public.transition_journey_v2(v_tenant, v_admin, v_version, 2, 'simulation', true);
+  perform pg_temp.check(exists(select 1 from public.user_journey where user_id = v_admin and current_level = 2
+    and consecutive_simulation_wins = 0 and recovery_wins_needed = 0), 'Another level inherited the wins of the previous one');
+end $$;
 rollback;
 \\echo icp-criteria-verified`;
 let directory = "";
@@ -233,7 +278,7 @@ describe.skipIf(!available)("ICP criteria database contract", () => {
     execFileSync(path.join(binaries!, "initdb"), ["-D", path.join(directory, "data"), "-A", "trust", "--no-locale", "-E", "UTF8"], { stdio: "pipe" });
     execFileSync(path.join(binaries!, "pg_ctl"), ["-D", path.join(directory, "data"), "-l", path.join(directory, "postgres.log"), "-o", `-h '' -k ${directory}`, "-w", "start"], { stdio: "pipe" });
     started = true;
-    runScript("cluster.sql", ["create role anon;", "create role authenticated;", "create role service_role;", "create database opening;"]);
+    runScript("cluster.sql", ["create role anon;", "create role authenticated;", "create role service_role;", "create database opening;", "create database diagnosis;"]);
   }, 20000);
   afterAll(() => {
     if (started) execFileSync(path.join(binaries!, "pg_ctl"), ["-D", path.join(directory, "data"), "-m", "immediate", "-w", "stop"], { stdio: "pipe" });
@@ -249,5 +294,13 @@ describe.skipIf(!available)("ICP criteria database contract", () => {
     const opening = path.resolve("tests/unit/support/level-one-opening.sql");
     const output = runScript("opening.sql", [authBootstrap, ...migrations.map(include), `\\i '${opening}'`], "opening");
     expect(output).toContain("level-one-opening-verified");
+  }, 60000);
+  it("opens level 2 with the lead opening and closes the unfinished level 2 attempts", () => {
+    const include = (file: string) => `\\i '${path.join(migrationsFolder, file)}'`;
+    const migration = "20261223190000_level_two_diagnosis.sql";
+    const opening = path.resolve("tests/unit/support/level-two-opening.sql");
+    const before = migrations.filter((file) => file < migration).map(include);
+    const output = runScript("diagnosis.sql", [authBootstrap, ...before, levelTwoBefore, include(migration), otherLevelUntouched, ...migrations.filter((file) => file > migration).map(include), `\\i '${opening}'`], "diagnosis");
+    expect(output).toContain("level-two-opening-verified");
   }, 60000);
 });

@@ -5,9 +5,9 @@ import { Drawer, DrawerClose, DrawerContent, DrawerFooter, DrawerHeader, DrawerT
 import { Button } from "@/components/ui/button";
 import { LEVEL_ZERO_FOUNDATIONS_SUMMARY } from "@/constants/level-zero";
 import { LEVELS } from "@/constants/levels";
+import type { GameLevelId } from "@/types/domain";
 
 export function FoundationsDrawer({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const qualificationConcepts = LEVELS[1].briefing?.concepts ?? [];
   return <Drawer direction="bottom" open={open} onOpenChange={onOpenChange}>
     <DrawerContent className="h-[75dvh] max-h-[75dvh] data-[vaul-drawer-direction=bottom]:max-h-[75dvh]">
       <DrawerHeader className="pt-6 pb-8">
@@ -17,12 +17,8 @@ export function FoundationsDrawer({ open, onOpenChange }: { open: boolean; onOpe
         {/* Balanced columns, so the summary fits the drawer on desktop without scrolling. */}
         <div className="mx-auto grid w-full max-w-3xl gap-x-16 gap-y-6 px-5 pb-2 lg:max-w-6xl lg:grid-cols-2">
           <div className="flex flex-col gap-6">
-            <section aria-labelledby="foundations-qualification-title" className="flex flex-col gap-2">
-              <h3 id="foundations-qualification-title" className="font-heading font-semibold">Qualificação</h3>
-              <ul className="flex flex-col gap-1">
-                {qualificationConcepts.map(({ term, definition }) => <li key={term} className="text-sm leading-6"><strong>{term}:</strong> {definition}</li>)}
-              </ul>
-            </section>
+            <LevelConcepts levelId={1} title="Qualificação" />
+            <LevelConcepts levelId={2} title="Diagnóstico" />
             <section aria-labelledby="foundations-crm-title" className="flex flex-col gap-2">
               <h3 id="foundations-crm-title" className="font-heading font-semibold">CRM</h3>
               <p className="text-sm leading-6">{LEVEL_ZERO_FOUNDATIONS_SUMMARY.crm}</p>
@@ -49,4 +45,14 @@ export function FoundationsDrawer({ open, onOpenChange }: { open: boolean; onOpe
       </DrawerFooter>
     </DrawerContent>
   </Drawer>;
+}
+
+function LevelConcepts({ levelId, title }: { levelId: GameLevelId; title: string }) {
+  const titleId = `foundations-level-${levelId}-title`;
+  return <section aria-labelledby={titleId} className="flex flex-col gap-2">
+    <h3 id={titleId} className="font-heading font-semibold">{title}</h3>
+    <ul className="flex flex-col gap-1">
+      {LEVELS[levelId].briefing?.concepts.map(({ term, definition }) => <li key={term} className="text-sm leading-6"><strong>{term}:</strong> {definition}</li>)}
+    </ul>
+  </section>;
 }

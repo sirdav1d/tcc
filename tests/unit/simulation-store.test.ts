@@ -2,16 +2,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildSdrActor } from "./support/actors";
 import { buildAttempt, buildTurnResult } from "./support/attempt";
 import { buildJourney } from "./support/simulation";
+import { minutesAgo, openAttemptQuery } from "./support/abandoned-attempt";
 import { AiUsageError } from "@/lib/ai/usage-error";
-import { commitSimulationOpening, getActiveAttempt, prepareSimulationOpening, reserveSimulationTurn, startSimulationAttempt, SimulationStateConflict } from "@/lib/supabase/simulation-store";
+import { commitSimulationOpening, getActiveAttempt, prepareSimulationOpening, reserveSimulationTurn, restartSimulationAttempt, startSimulationAttempt, syncSimulationClock, SimulationStateConflict } from "@/lib/supabase/simulation-store";
 
-const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
-vi.mock("@/lib/supabase/admin-client", () => ({ createAdminSupabaseClient: () => ({ rpc }) }));
+const { rpc, from } = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }));
+vi.mock("@/lib/supabase/admin-client", () => ({ createAdminSupabaseClient: () => ({ rpc, from }) }));
 const actor = buildSdrActor();
 const attempt = buildAttempt();
 const request = { sessionId: attempt.id, requestId: "22222222-2222-4222-8222-222222222222", expectedStateVersion: 0, message: "Qual a prioridade?" };
 const reserve = () => reserveSimulationTurn(actor, request, "groq/synthetic");
-beforeEach(() => rpc.mockReset());
+beforeEach(() => { rpc.mockReset(); from.mockReset(); from.mockReturnValue(openAttemptQuery(null)); });
 
 describe("simulation store contracts", () => {
   it("prepares a pending opening with the frozen snapshot and maps an existing one to opened", async () => {
@@ -56,6 +57,11 @@ describe("simulation store contracts", () => {
     rpc.mockResolvedValue({ data: { kind: "replay", result }, error: null });
     expect(await reserve()).toEqual({ kind: "replay", result });
   });
+  it.each([["message", "message"], ["qualify", "message"], ["disqualify", "message"], ["diagnosis", "diagnosis"]] as const)("reserves a %s turn in the database as %s", async (kind, stored) => {
+    rpc.mockResolvedValue({ data: { kind: "replay", result: buildTurnResult(request.requestId) }, error: null });
+    await reserveSimulationTurn(actor, { ...request, kind }, "groq/synthetic");
+    expect(rpc).toHaveBeenCalledWith("reserve_simulation_turn", expect.objectContaining({ p_kind: stored }));
+  });
   it("keeps reservation ownership, model and lease in the database request", async () => {
     const reservation = { kind: "reserved", turnId: "turn", attemptId: "usage", attempt,
       journey: buildJourney(), context: { scenarioSnapshot: { seed: "frozen" } } };
@@ -90,5 +96,58 @@ describe("simulation store contracts", () => {
     const promise = startSimulationAttempt(actor, { requestId: request.requestId, expectedJourneyVersion: 7, phase: "simulation" });
     await expect(promise).rejects.toBeInstanceOf(SimulationStateConflict);
     await expect(promise).rejects.toMatchObject({ attempt: current ?? null, journeyVersion: 8 });
+  });
+});
+
+describe("a call left open by a server that died", () => {
+  const abandoned = { id: "dead-attempt", related_session_id: attempt.id, expires_at: minutesAgo(5) };
+  const names = () => rpc.mock.calls.map(([name]) => name);
+  // The first answer to each function is the refusal; what comes after the release works.
+  const refuseOnce = (fn: string, refusal: object, success: object) => {
+    let refused = false;
+    rpc.mockImplementation(async (name: string) => {
+      if (name === "sync_simulation_clock") return { data: { attempt, journey: buildJourney() }, error: null };
+      if (name !== fn) return { data: null, error: null };
+      if (refused) return { data: success, error: null };
+      refused = true;
+      return { data: refusal, error: null };
+    });
+  };
+  const replay = { kind: "replay", result: buildTurnResult(request.requestId) };
+
+  it.each(["state-conflict", "ai-usage-pending"])("is released, and the message goes through, when the reservation answers %s", async (code) => {
+    from.mockReturnValue(openAttemptQuery(abandoned));
+    refuseOnce("reserve_simulation_turn", { kind: "rejected", code, limit: null, used: 0, attempt }, replay);
+    expect(await reserve()).toEqual(replay);
+    expect(names()).toEqual(["reserve_simulation_turn", "cancel_uninvoked_ai_attempt", "sync_simulation_clock", "reserve_simulation_turn"]);
+    expect(rpc.mock.calls[1][1]).toEqual({ p_tenant_id: actor.tenant.id, p_user_id: actor.user.id, p_attempt_id: abandoned.id });
+    expect(rpc.mock.calls[2][1]).toEqual({ p_tenant_id: actor.tenant.id, p_user_id: actor.user.id, p_session_id: attempt.id });
+  });
+  it("lets the player restart the conversation", async () => {
+    from.mockReturnValue(openAttemptQuery(abandoned));
+    refuseOnce("start_simulation_attempt", { code: "state-conflict", attempt }, { attempt });
+    expect(await restartSimulationAttempt(actor, { requestId: request.requestId, sessionId: attempt.id, expectedJourneyVersion: 0, expectedStateVersion: 0, phase: "simulation" })).toEqual(attempt);
+  });
+  it("is released when the player updates the conversation", async () => {
+    from.mockReturnValue(openAttemptQuery(abandoned));
+    refuseOnce("none", {}, {});
+    await syncSimulationClock(actor, { sessionId: attempt.id });
+    expect(names()[0]).toBe("cancel_uninvoked_ai_attempt");
+  });
+  it.each([["the call may still be running", openAttemptQuery({ ...abandoned, expires_at: minutesAgo(0) })], ["there is no open call", openAttemptQuery(null)]])("keeps the refusal, without a second try, when %s", async (_name, query) => {
+    from.mockReturnValue(query);
+    refuseOnce("reserve_simulation_turn", { kind: "rejected", code: "state-conflict", attempt }, replay);
+    await expect(reserve()).rejects.toBeInstanceOf(SimulationStateConflict);
+    expect(names()).toEqual(["reserve_simulation_turn"]);
+  });
+  it("keeps the refusal when the release itself fails", async () => {
+    from.mockImplementation(() => { throw new Error("offline"); });
+    refuseOnce("reserve_simulation_turn", { kind: "rejected", code: "state-conflict", attempt }, replay);
+    await expect(reserve()).rejects.toBeInstanceOf(SimulationStateConflict);
+  });
+  it("does not look for one when the player ran out of tokens", async () => {
+    refuseOnce("reserve_simulation_turn", { kind: "rejected", code: "ai-limit-reached", limit: 1, used: 1 }, replay);
+    await expect(reserve()).rejects.toMatchObject({ code: "ai-limit-reached" });
+    expect(from).not.toHaveBeenCalled();
   });
 });

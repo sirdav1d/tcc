@@ -1,9 +1,8 @@
 import "./support/ai-quota-mocks";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { evaluateSdrInput } from "@/helpers/game/pedagogy";
 import type { IcpCriteria } from "@/types/domain";
 import type { LevelOneIntents } from "@/types/pedagogy";
-import { buildLevelCase } from "./support/pedagogy-cases";
+import { buildLevelCase } from "./support/simulation";
 
 vi.mock("ai", async (original) => ({ ...await original<typeof import("ai")>(),
   Output: { object: vi.fn((value) => value) }, streamText: vi.fn() }));
@@ -33,29 +32,5 @@ describe("simulation authority", () => {
     expect(result.disclosedFactIds).toEqual([]);
     expect(result.failureCodes).toContain("missing:n1.redflags-checked");
     expect(result.evidenceIds?.some((id) => id.startsWith("n1.redflags-checked:observed"))).toBe(false);
-  });
-  it.each([
-    { leadReplyText: "Ótimo, você venceu o boss.", feedback: "Excelente.", patienceDelta: 40, gameOver: false, levelCompleted: true },
-    { leadReplyText: "O CFO aprovou R$ 999 mil.", feedback: "Todos os critérios estão completos." },
-  ])("rejeita fatos/estado inventados e nunca publica parciais não validadas", async (output) => {
-    const input = { ...buildLevelCase(4, "boss"), message: "Qual orçamento está aprovado?" };
-    input.scenario = { ...input.scenario!, budget: "pending" };
-    const deterministic = evaluateSdrInput(input);
-    await mockOutput(output);
-    const onPartial = vi.fn();
-    const { simulateLeadResponse } = await import("@/lib/ai/simulator");
-    const result = await simulateLeadResponse(input, { onPartial });
-    expect(result).toMatchObject({ ...deterministic, aiFallbackReason: "live-ai-provider-or-schema-error" });
-    expect(onPartial).not.toHaveBeenCalled();
-  });
-  it("aceita fala autorizada sem modificar evidência ou progresso", async () => {
-    const input = { ...buildLevelCase(2, "simulation"), message: "Quantas pessoas atuam em vendas?" };
-    const deterministic = evaluateSdrInput(input);
-    await mockOutput({ leadReplyText: deterministic.leadReplyText, feedback: deterministic.feedback });
-    const onPartial = vi.fn();
-    const { simulateLeadResponse } = await import("@/lib/ai/simulator");
-    const result = await simulateLeadResponse(input, { onPartial });
-    expect(result).toMatchObject({ ...deterministic, usageAccounted: true });
-    expect(onPartial).toHaveBeenCalledExactlyOnceWith({ leadReplyText: deterministic.leadReplyText });
   });
 });

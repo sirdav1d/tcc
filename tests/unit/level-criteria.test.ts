@@ -30,25 +30,24 @@ describe("level criteria", () => {
 });
 
 describe("level company context", () => {
-  const context = { productPainPoints: ["Onboarding lento"], commonObjections: ["Preço", "Prazo de entrega"], averageTicket: 1500, decisionCriteria: ["Garantia", "Marca"] };
+  const context = { productPainPoints: ["Onboarding lento"], commonObjections: ["Preço", "Prazo de entrega"] };
 
   it.each([
     [1, []],
     [2, ["pain-points"]],
     [3, ["objections"]],
-    [4, ["average-ticket", "decision-criteria"]],
-    [5, ["decision-criteria", "average-ticket"]],
+    [4, ["pain-points", "objections"]],
+    [5, ["pain-points", "objections"]],
   ] as const)("shows the company data that matches level %i", (levelId, ids) => {
     expect(buildLevelCompanyContext(levelId, context).map((row) => row.id)).toEqual(ids);
   });
 
-  it("passes the manager's lists through and formats the ticket as currency", () => {
+  it("passes the manager's lists through", () => {
     expect(buildLevelCompanyContext(3, context)[0].value).toEqual(context.commonObjections);
-    expect(buildLevelCompanyContext(4, context)[0].value).toMatch(/1\.500/);
   });
 
   it("leaves out data the manager did not fill in", () => {
-    const empty = { productPainPoints: [], commonObjections: [], averageTicket: 0, decisionCriteria: [] };
+    const empty = { productPainPoints: [], commonObjections: [] };
     expect([2, 3, 4, 5].flatMap((levelId) => buildLevelCompanyContext(levelId as 2 | 3 | 4 | 5, empty))).toEqual([]);
   });
 });

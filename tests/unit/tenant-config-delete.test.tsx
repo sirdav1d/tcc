@@ -58,7 +58,6 @@ describe("company context deletion", () => {
       finish = () => resolve({ ok: true, mode: "persisted", auditId: "clear-audit" });
     }));
     const { input, remove, save } = renderForm();
-    const originalBriefing = screen.getByRole("region", { name: "Briefing da empresa" });
     fireEvent.change(input, { target: { value: "Uma informação para a conversa anterior." } });
     fireEvent.click(screen.getByRole("button", { name: "Enviar resposta" }));
     await waitFor(() => expect(input.disabled).toBe(false));
@@ -74,7 +73,7 @@ describe("company context deletion", () => {
     expect(within(dialog).getByRole("button", { name: "Cancelar" })).toHaveProperty("disabled", true);
     expect(input.disabled).toBe(true);
     expect(save.disabled).toBe(true);
-    expect(originalBriefing.isConnected).toBe(true);
+    expect(screen.getByText("Uma informação para a conversa anterior.")).toBeTruthy();
     fireEvent.keyDown(dialog, { key: "Escape" });
     expect(screen.getByRole("alertdialog")).toBeTruthy();
     await act(async () => finish());
@@ -83,7 +82,7 @@ describe("company context deletion", () => {
     expect(screen.queryByText("Uma informação para a conversa anterior.")).toBeNull();
     expect(input.value).toBe("");
     expect(remove.disabled).toBe(true);
-    expect(within(screen.getByRole("region", { name: "Resumo" })).getAllByRole("img", { name: /^Pendente:/ })).toHaveLength(7);
+    expect(within(screen.getByRole("region", { name: "Resumo" })).getAllByRole("img", { name: /^Pendente:/ })).toHaveLength(8);
     await waitFor(() => expect(document.activeElement).toBe(input));
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
     fireEvent.change(input, { target: { value: "Uma nova empresa para configurar." } });

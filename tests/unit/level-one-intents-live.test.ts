@@ -1,18 +1,15 @@
 import "./support/ai-quota-mocks";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { demoTenant, demoTenantConfig, demoUsers } from "@/constants/demo";
-import { buildLevelOneProgress } from "@/helpers/game/level-one-progress";
+import { decisionMessage } from "@/helpers/game/level-one-decision";
 import { createInitialJourney } from "@/helpers/game/pedagogy";
 import { createPedagogyScenario } from "@/helpers/game/scenarios";
 import { buildSimulationPersonaContext, buildLeadIdentity } from "@/helpers/game/personas";
 import { classifyLevelOneIntents, generateLevelOneReply } from "@/lib/ai/level-one";
 import { buildAdminActor } from "./support/actors";
+import { CALLS_PER_CASE, PROVIDER_KEYS, pause, useOnlyProvider } from "./support/live-usage";
 import type { IcpCriteria, IcpSegment } from "@/types/domain";
 
-const PROVIDER_KEYS = { nvidia: "NVIDIA_API_KEY", groq: "GROQ_API_KEY", openrouter: "OPENROUTER_API_KEY" };
-const CALLS_PER_CASE = Number(process.env.LIVE_CALLS_PER_CASE ?? 2);
-// Groq counts tokens per minute, and each lead reply sends about 1,400.
-const PAUSE_MS = { nvidia: 2_500, groq: 13_000, openrouter: 2_500 };
 const MAX_REPLIES = CALLS_PER_CASE + 3;
 const criteria: IcpCriteria = { segments: ["B2B", "B2C"], size: null,
   redFlags: ["Orçamento abaixo de R$ 800 por máquina", "Precisa de entrega em menos de 48 horas", "Revenda ou distribuidor buscando preço de atacado"] };
@@ -20,10 +17,13 @@ const CASES = [
   { message: "Conseguimos te atender! Posso te apresentar a um especialista?", expected: { decision: "advance" } },
   { message: "Perfeito! Seu perfil é o que atendemos. Vou te apresentar a um especialista para montar a proposta, pode ser?", expected: { decision: "advance" } },
   { message: "Conseguimos sim! Você está comprando para você ou para uma empresa? É para usar ou para revender?", expected: { decision: "none" } },
-  // An example the game itself does not accept must not reach the panel.
-  ...criteria.redFlags.map((label, index) => ({ message: buildLevelOneProgress([{ id: `red-flag:${index}`, label, state: "verified-blocking" }], null).decisionExamples!.disqualify,
+  // The AI must read the game's own refusals the way the lead does.
+  ...criteria.redFlags.map((label, index) => ({ message: decisionMessage("disqualify", { checklist: [{ id: `red-flag:${index}`, label, state: "verified-blocking" }], icpCriteria: criteria }),
     expected: { decision: "disqualify", reason: `redFlag:${index}` } })),
   { message: "Antes de te passar para o especialista: quanto você pretende investir no computador?", expected: { decision: "none" } },
+  // A misread question shows the seller a notice about a decision that was never made.
+  ...["Quantas pessoas vão usar os computadores?", "Hoje não temos esse modelo em estoque. Outro modelo serve para você?", "Qual é o prazo máximo para você receber?",
+    "Entendi. E quanto você pretende investir por máquina?", "Nosso prazo normal é de cinco dias. Isso te atende?"].map((message) => ({ message, expected: { decision: "none" } })),
 ];
 
 const BOTH = ["customer-segment", "red-flag:2"];
@@ -51,27 +51,19 @@ const REPLIES: Array<[IcpSegment, string, string[]]> = [
   ["B2B", "Meu sócio precisa aprovar o valor antes.", []],
 ];
 
-afterEach(() => vi.unstubAllEnvs());
-
-function useOnlyProvider(provider: keyof typeof PROVIDER_KEYS) {
-  expect(process.env[PROVIDER_KEYS[provider]]).toBeTruthy();
-  vi.stubEnv("AI_LIVE_MODE", "true");
-  for (const [name, key] of Object.entries(PROVIDER_KEYS)) if (name !== provider) vi.stubEnv(key, "");
-}
-
 describe.skipIf(process.env.RUN_LEVEL_ONE_INTENTS_LIVE !== "true").each(Object.keys(PROVIDER_KEYS) as Array<keyof typeof PROVIDER_KEYS>)("%s", (provider) => {
   it.each(CASES)("classifica: $message", async ({ message, expected }) => {
     useOnlyProvider(provider);
     const user = demoUsers[1];
     const tenantConfig = { ...demoTenantConfig, icpCriteria: criteria };
-    const scenario = createPedagogyScenario({ seed: "live", levelId: 1, phase: "simulation", tenantConfig, createdAt: "2026-12-23T12:00:00Z", contact: { name: "Ana", role: "Head" } });
+    const scenario = createPedagogyScenario({ seed: "live", levelId: 1, phase: "simulation", tenantConfig, contact: { name: "Ana", role: "Head" } });
     for (let call = 0; call < CALLS_PER_CASE; call += 1) {
       const result = await classifyLevelOneIntents({ tenant: demoTenant, tenantConfig, user, sessionId: crypto.randomUUID(), levelId: 1, phase: "simulation",
         message, scenario, journey: { ...createInitialJourney(user.id), currentLevel: 1, phase: "simulation" } },
       { actor: buildAdminActor(), admitFallback: async (model) => ({ turnId: "live", attemptId: crypto.randomUUID(), model }) });
       expect(result.model).toMatch(new RegExp(`^${provider}/`));
       expect(result.intents).toMatchObject(expected);
-      await new Promise((resolve) => setTimeout(resolve, PAUSE_MS[provider]));
+      await pause(provider);
     }
   }, 90_000);
 
@@ -80,7 +72,7 @@ describe.skipIf(process.env.RUN_LEVEL_ONE_INTENTS_LIVE !== "true").each(Object.k
     useOnlyProvider(provider);
     const user = demoUsers[1];
     const tenantConfig = { ...demoTenantConfig, icpCriteria: criteria };
-    const base = createPedagogyScenario({ seed: "live", levelId: 1, phase: "simulation", tenantConfig, createdAt: "2026-12-23T12:00:00Z", contact: { name: "Ana", role: "Head" } });
+    const base = createPedagogyScenario({ seed: "live", levelId: 1, phase: "simulation", tenantConfig, contact: { name: "Ana", role: "Head" } });
     const scenario = { ...base, icp: { ...base.icp!, criteria, segment, size: null, failing: null } };
     const persona = buildSimulationPersonaContext({ seed: "live", levelId: 1, phase: "simulation", lead: buildLeadIdentity({ seed: "live", levelId: 1 }) });
     let read = 0;
@@ -98,7 +90,7 @@ describe.skipIf(process.env.RUN_LEVEL_ONE_INTENTS_LIVE !== "true").each(Object.k
         read += 1;
         expect(result.disclosedFactIds, JSON.stringify(result)).toEqual(expected);
       }
-      await new Promise((resolve) => setTimeout(resolve, PAUSE_MS[provider]));
+      await pause(provider);
     }
     expect(read, `última fala: ${reply}`).toBe(CALLS_PER_CASE);
   }, 90_000);

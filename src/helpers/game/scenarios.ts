@@ -11,10 +11,10 @@ import type {
   IcpScenarioFacts,
   PedagogyScenario,
 } from "@/types/pedagogy";
-import { PEDAGOGY_FACT_REVEAL_RULES } from "@/constants/pedagogy";
 import { PEDAGOGY_RULE_VERSION } from "@/constants/pedagogy";
 import { LEAD_COMPANY_NAMES } from "@/constants/personas";
 import {
+  LEAD_OPENED_LEVELS,
   RECOVERY_WINS_REQUIRED,
   SIMULATION_WINS_TO_UNLOCK,
 } from "@/constants/game";
@@ -37,7 +37,7 @@ function isResaleFlag(flag: string) {
   return redFlagKind(flag) === "resale";
 }
 
-function buildIcpFacts(
+export function buildIcpFacts(
   criteria: IcpCriteria,
   seed: string,
   mismatch: boolean,
@@ -93,14 +93,17 @@ export function drawLeadMismatch(input: {
     UserJourney,
     "id" | "consecutiveSimulationWins" | "recoveryWinsNeeded"
   >;
+  levelId?: GameLevelId;
 }): boolean {
   if (input.phase === "boss") return stableHash(`${input.seed}:fit`) % 2 === 1;
-  const { id, consecutiveSimulationWins, recoveryWinsNeeded } = input.journey;
+  const { consecutiveSimulationWins, recoveryWinsNeeded } = input.journey;
+  const levelId = input.levelId ?? 1;
+  const id = levelId === 1 ? input.journey.id : `${input.journey.id}:${levelId}`;
   const mode = recoveryWinsNeeded > 0 ? "recovery" : "simulation";
   const deckSize =
     recoveryWinsNeeded > 0
       ? RECOVERY_WINS_REQUIRED
-      : SIMULATION_WINS_TO_UNLOCK[1];
+      : SIMULATION_WINS_TO_UNLOCK[levelId];
   const deck = Math.floor(consecutiveSimulationWins / deckSize);
   const position = consecutiveSimulationWins % deckSize;
   const mismatchedPositions = Array.from(
@@ -114,6 +117,27 @@ export function drawLeadMismatch(input: {
     )
     .slice(0, deckSize / 2);
   return mismatchedPositions.includes(position);
+}
+
+// Level two: in each group of four wins, two leads ask for what they need and two ask for the wrong thing, in a drawn order.
+export function drawRequestFits(input: {
+  seed: string;
+  phase: ArenaPhase;
+  journey: Pick<UserJourney, "id" | "consecutiveSimulationWins" | "recoveryWinsNeeded">;
+}): boolean {
+  return !drawLeadMismatch({ ...input, levelId: 2 });
+}
+
+// Consecutive wins move the level two pain across the tenant pains, so each win asks about a different problem.
+export function drawPainPoint(input: {
+  journey: Pick<UserJourney, "id" | "consecutiveSimulationWins">;
+  painPoints: string[];
+}): string {
+  const { journey, painPoints } = input;
+  return painPoints[
+    (stableHash(journey.id) + journey.consecutiveSimulationWins) %
+      painPoints.length
+  ];
 }
 
 export function drawIcpSegment(input: {
@@ -131,7 +155,7 @@ export function needsLeadOpening(
   attempt: Pick<AttemptView, "levelId" | "status" | "messages">,
 ): boolean {
   return (
-    attempt.levelId === 1 &&
+    LEAD_OPENED_LEVELS.has(attempt.levelId) &&
     attempt.status === "active" &&
     attempt.messages.length === 0
   );
@@ -140,35 +164,14 @@ export function needsLeadOpening(
 export function needsLevelOneIntroduction(
   attempt: Pick<AttemptView, "levelId" | "status" | "messages">,
 ): boolean {
+  // Level three opens on the objection itself, with no introduction before it.
   return (
-    attempt.levelId === 1 &&
+    LEAD_OPENED_LEVELS.has(attempt.levelId) &&
+    attempt.levelId !== 3 &&
     attempt.status === "active" &&
     attempt.messages.length > 0 &&
     !attempt.messages.some((message) => message.role === "user")
   );
-}
-
-function scenarioVariant(
-  input: { seed: string; levelId: GameLevelId },
-  boss: boolean,
-) {
-  const variant =
-    Array.from(input.seed).reduce((sum, char) => sum + char.charCodeAt(0), 0) %
-    2;
-  return {
-    segment: boss && variant === 0 ? ("B2C" as const) : ("B2B" as const),
-    teamSize: boss && variant === 1 ? 4 : 18,
-    cause: variant === 0 ? ("training" as const) : ("material" as const),
-    ...bossStakes(boss, input.levelId === 5 || variant === 0),
-  };
-}
-
-function bossStakes(boss: boolean, approved: boolean) {
-  return {
-    objection: boss ? ("implementation" as const) : ("adoption" as const),
-    risk: boss ? ("legal" as const) : ("none" as const),
-    budget: approved ? ("approved" as const) : ("pending" as const),
-  };
 }
 
 export function createPedagogyScenario(input: {
@@ -180,14 +183,12 @@ export function createPedagogyScenario(input: {
     TenantConfig,
     "market" | "productPainPoints" | "icpCriteria"
   >;
-  createdAt: string;
   contact: { name: string; role: string };
+  // Level two lead: the segment is drawn by the caller; the case itself is written by the AI and stored on the scenario.
+  qualifiedLead?: { segment: IcpSegment };
 }): PedagogyScenario {
-  const boss = input.phase === "boss";
-  const meeting = new Date(input.createdAt);
-  meeting.setUTCDate(meeting.getUTCDate() + 2);
-  meeting.setUTCHours(14, 0, 0, 0);
   const levelOne = buildLevelOneScenarioParts(input, input.mismatch ?? false);
+  const qualified = input.qualifiedLead;
   return {
     id: `exercise-v2-${input.seed}`,
     ruleVersion: PEDAGOGY_RULE_VERSION,
@@ -195,46 +196,30 @@ export function createPedagogyScenario(input: {
     levelId: input.levelId,
     phase: input.phase,
     identity: {
-      company: { id: `company-${input.seed}`, name: levelOne.companyName },
+      company: {
+        id: `company-${input.seed}`,
+        name: qualified
+          ? pick(LEAD_COMPANY_NAMES, stableHash(`${input.seed}:company`))
+          : levelOne.companyName,
+      },
       contact: { name: input.contact.name, role: input.contact.role },
     },
     publicFactIds: ["company", "contact", "market", "opening-context"],
-    revealRules: PEDAGOGY_FACT_REVEAL_RULES,
     context: {
       market: input.tenantConfig.market,
       offering: input.tenantConfig.productPainPoints.join("; "),
-      ...(levelOne.icp && input.tenantConfig.productPainPoints.length
-        ? {
-            need: pick(
-              input.tenantConfig.productPainPoints,
-              stableHash(`${input.seed}:need`),
-            ),
-          }
-        : {}),
+      ...(qualified
+        ? {}
+        : levelOne.icp && input.tenantConfig.productPainPoints.length
+          ? {
+              need: pick(
+                input.tenantConfig.productPainPoints,
+                stableHash(`${input.seed}:need`),
+              ),
+            }
+          : {}),
     },
-    ...scenarioVariant(input, boss),
-    meetingAt: meeting.toISOString(),
-    meetingWindowEnd: new Date(meeting.getTime() + 3_600_000).toISOString(),
+    segment: qualified?.segment ?? levelOne.icp?.segment ?? "B2B",
     ...(levelOne.icp ? { icp: levelOne.icp } : {}),
   };
-}
-
-export function scenarioOpening(scenario: PedagogyScenario): string {
-  const openings: Record<GameLevelId, string> = {
-    0: "Vamos revisar os fundamentos.",
-    1: "Tenho interesse em conhecer a solução.",
-    2: "Nosso onboarding leva 90 dias e isso está me preocupando.",
-    3:
-      scenario.objection === "adoption"
-        ? "Tenho receio de ninguém usar a solução."
-        : "O concorrente cobra menos; temo o custo de retrabalho na implantação.",
-    4: "Cuido da escolha da solução. Estamos avaliando reduzir a rampagem da equipe.",
-    5: "Já discutimos reduzir a rampagem de 90 para 60 dias. Vamos confirmar as condições para preparar o próximo passo.",
-  };
-  return `Sou ${scenario.identity.contact.name}, ${scenario.identity.contact.role}, da ${scenario.identity.company.name}. ${openings[scenario.levelId]} Contexto fictício de treino: ${scenario.context.market}.`;
-}
-export function riskReply(scenario: PedagogyScenario) {
-  return scenario.risk === "legal"
-    ? "Há revisão jurídica pendente; precisamos documentar o critério de sucesso."
-    : "Não há impedimentos conhecidos neste exercício.";
 }

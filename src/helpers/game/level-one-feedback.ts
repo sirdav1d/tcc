@@ -6,8 +6,6 @@ import type { AssessmentEvidence, IcpCriterionRef, PedagogyScenario, LevelOneInt
 type FeedbackInput = {
   scenario?: PedagogyScenario;
   evidence: AssessmentEvidence[];
-  failureCodes: string[];
-  completed: boolean;
   intents?: LevelOneIntents;
   vagueFactId?: string | null;
   levelOne?: { vagueFactId: string | null };
@@ -22,11 +20,8 @@ export function levelOneFeedback(input: FeedbackInput) {
   const facts = new Set(input.evidence.filter((item) => item.kind === "observed").flatMap((item) => item.factIds));
   const confirmed = confirmedCriteria(input.scenario!, facts);
   const pending = pendingCriteria(input.scenario!, facts);
-  const decisionIssue = decisionFeedback(input, facts);
-  if (input.completed) return completionFeedback(input.scenario!, input.intents);
 
-  const parts = [decisionIssue, confirmed.length ? `Confirmado: ${confirmed.join("; ")}.` : "Ainda não há critérios confirmados."]
-    .filter((part): part is string => Boolean(part));
+  const parts = [confirmed.length ? `Confirmado: ${confirmed.join("; ")}.` : "Ainda não há critérios confirmados."];
   if (pending.length) {
     // A vague answer this turn keeps its specific follow-up, even when the classifier missed `asked`.
     const vagueFactId = input.vagueFactId ?? input.levelOne?.vagueFactId ?? null;
@@ -35,7 +30,7 @@ export function levelOneFeedback(input: FeedbackInput) {
     const next = vague ?? pending.find((criterion) => asked.has(criterion.factId)) ?? pending[0];
     parts.push(vague || asked.has(next.factId) ? pendingFollowUp(next) : `Faltou confirmar ${next.label}. Na próxima, pergunte: “${next.question}”`);
   } else {
-    parts.push("Os critérios já estavam claros. Faltou decidir: avançar ou desqualificar.");
+    parts.push("Os critérios já estavam claros. Faltou decidir: qualificar ou desqualificar.");
   }
   return parts.join(" ");
 }
@@ -92,33 +87,4 @@ function factForCriterion(ref: IcpCriterionRef) {
   if (ref === "segment") return "customer-segment";
   if (ref === "size") return "sales-team-size";
   return `red-flag:${ref.slice("redFlag:".length)}`;
-}
-
-function decisionFeedback(input: FeedbackInput, facts: Set<string>) {
-  if (!input.failureCodes.includes("violated:fit-decision")) return "";
-  const icp = input.scenario!.icp!;
-  if (input.intents?.decision === "advance" && icp.failing !== null) {
-    const index = /^redFlag:(\d+)$/.exec(icp.failing)?.[1];
-    const flag = index === undefined ? "" : icp.criteria.redFlags[Number(index)];
-    return flag ? `A red flag “${flag}” foi confirmada. Não avance; explique o limite de atendimento com respeito.`
-      : "O perfil deste lead não atende ao ICP. Explique o motivo antes de encerrar a conversa.";
-  }
-  if (input.intents?.decision === "disqualify") {
-    const failingIndex = /^redFlag:(\d+)$/.exec(icp.failing ?? "")?.[1];
-    const flag = failingIndex === undefined ? "" : icp.criteria.redFlags[Number(failingIndex)];
-    if (flag && facts.has(`red-flag:${failingIndex}`)) return `A condição confirmada neste caso é “${flag}”. Use esse motivo ao explicar a desqualificação.`;
-    return "Confirme uma condição de desqualificação antes de encerrar a conversa.";
-  }
-  return "A decisão ainda não corresponde aos critérios confirmados.";
-}
-
-const DISQUALIFIED_CRITERION_LABELS: Partial<Record<IcpCriterionRef, string>> = { segment: "segmento", size: "tamanho da equipe" };
-
-function completionFeedback(scenario: PedagogyScenario, intents: LevelOneIntents | undefined) {
-  const failingIndex = /^redFlag:(\d+)$/.exec(scenario.icp?.failing ?? "")?.[1];
-  const flag = failingIndex === undefined ? "" : scenario.icp?.criteria.redFlags[Number(failingIndex)];
-  if (intents?.decision === "disqualify" && flag) return `A condição “${flag}” foi confirmada. Você explicou por que ela impede o atendimento e desqualificou o lead com respeito.`;
-  const criterionLabel = scenario.icp?.failing ? DISQUALIFIED_CRITERION_LABELS[scenario.icp.failing] : undefined;
-  if (intents?.decision === "disqualify" && criterionLabel) return `O lead não atende ao critério de ${criterionLabel}. Você explicou o motivo e desqualificou com respeito.`;
-  return "Nenhuma resposta do lead impediu o atendimento. Por isso, avançar foi a decisão certa.";
 }

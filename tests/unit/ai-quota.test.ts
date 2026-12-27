@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildAdminActor } from "./support/actors";
 import { runGuardedAiAttempt } from "@/lib/ai/guarded-attempt";
+import { minutesAgo, openAttemptQuery } from "./support/abandoned-attempt";
 import { NoObjectGeneratedError, type LanguageModelUsage } from "ai";
 
-const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
-vi.mock("@/lib/supabase/admin-client", () => ({ createAdminSupabaseClient: () => ({ rpc }) }));
+const { rpc, from } = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }));
+vi.mock("@/lib/supabase/admin-client", () => ({ createAdminSupabaseClient: () => ({ rpc, from }) }));
 const actor = buildAdminActor();
 const options = { actor, model: "groq/unknown", activity: "tenant-configuration" as const };
 beforeEach(() => {
@@ -24,6 +25,21 @@ describe("monthly AI admission", () => {
     const invoke = vi.fn();
     await expect(runGuardedAiAttempt(options, invoke)).rejects.toMatchObject({ code: "ai-limit-reached" });
     expect(invoke).not.toHaveBeenCalled();
+  });
+  it.each([[5, true], [0, false]] as const)("with a call open since its deadline %i minutes ago, releases it and goes on: %s", async (minutes, released) => {
+    const pending = { data: { admitted: false, code: "ai-usage-pending", limit: null, used: 0, renewsAt: "2026-10-01T03:00:00Z" }, error: null };
+    from.mockReturnValue(openAttemptQuery({ id: "dead-attempt", related_session_id: null, expires_at: minutesAgo(minutes) }));
+    rpc.mockResolvedValueOnce(pending);
+    const invoke = vi.fn(async () => ({ value: "answer", usage: { inputTokens: 1, outputTokens: 2 } }));
+    const run = runGuardedAiAttempt(options, invoke);
+    if (!released) {
+      await expect(run).rejects.toMatchObject({ code: "ai-usage-pending" });
+      expect(invoke).not.toHaveBeenCalled();
+      return;
+    }
+    expect((await run).value).toBe("answer");
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual(["admit_ai_attempt", "cancel_uninvoked_ai_attempt", "admit_ai_attempt", "settle_ai_attempt"]);
+    expect(rpc.mock.calls[1][1].p_attempt_id).toBe("dead-attempt");
   });
   it("fails closed when admission cannot be read", async () => {
     rpc.mockResolvedValueOnce({ error: { message: "offline" }, data: null });

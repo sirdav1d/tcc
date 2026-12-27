@@ -6,6 +6,7 @@ import "@/components/ai-elements/message";
 import { EMPTY_TENANT_CONFIG_DRAFT } from "@/constants/tenant-config";
 import { tenantConfigPayload } from "./support/tenant-config";
 import { demoTenantConfig } from "@/constants/demo";
+import type { TenantConfigDraft } from "@/types/tenant-config";
 
 const mocks = vi.hoisted(() => ({ turn: vi.fn(), save: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: mocks.refresh }) }));
@@ -15,8 +16,10 @@ vi.mock("@/actions/onboarding", () => ({
 }));
 vi.mock("canvas-confetti", async () => (await import("./support/level-zero-ui")).createConfettiMock());
 
-const { salesFramework: _framework, ...draft } = tenantConfigPayload;
+const { salesFramework: _framework, ...payload } = tenantConfigPayload;
 void _framework;
+const conditions = ["Garantia de 1 ano", "Parcelamento em 12x sem juros", "Entrega em até 5 dias úteis"];
+const draft: TenantConfigDraft = { ...payload, offerConditions: conditions };
 const turn = { ok: true as const, draft, deferredFields: [], reply: "Confira o resumo antes de salvar." };
 
 beforeEach(() => {
@@ -47,10 +50,9 @@ async function waitForComposerReady(input: HTMLTextAreaElement) {
 }
 
 describe("conversational configuration", () => {
-  it("shows saved context as a persistent briefing and applies edits only after saving", async () => {
+  it("shows the saved context as a briefing until a message is sent, and applies edits only after saving", async () => {
     const { input, send, save } = renderForm(draft);
     const briefing = screen.getByRole("region", { name: "Briefing da empresa" });
-    const originalNarrative = briefing.textContent;
     const summary = screen.getByRole("region", { name: "Resumo" });
     expect(briefing.closest('[role="log"]')).toBeNull();
     expect(briefing.textContent).toContain(draft.market);
@@ -61,17 +63,29 @@ describe("conversational configuration", () => {
     const updatedDraft = { ...draft, averageTicket: 12000 };
     mocks.turn.mockResolvedValue({ ...turn, draft: updatedDraft });
     await sendComposerMessage(input, send, "O valor médio agora é 12000 reais.");
-    expect(screen.getByRole("region", { name: "Briefing da empresa" })).toBe(briefing);
-    expect(briefing.textContent).toBe(originalNarrative);
+    expect(screen.queryByRole("region", { name: "Briefing da empresa" })).toBeNull();
     expect(summary.textContent).toContain("12.000,00");
     expect(screen.getByText("O valor médio agora é 12000 reais.")).toBeTruthy();
     expect(mocks.turn).toHaveBeenCalledWith(expect.objectContaining({ confirmedDraft: draft }));
     expect(mocks.save).not.toHaveBeenCalled();
 
     fireEvent.click(save);
-    await waitFor(() => expect(briefing.textContent).toContain("12.000,00"));
-    expect(mocks.save).toHaveBeenCalledWith(updatedDraft);
+    await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(updatedDraft));
     expect(mocks.turn).toHaveBeenCalledTimes(1);
+  });
+
+  it("swaps the briefing for the message as soon as it is sent, without repeating it in the field", async () => {
+    let answer!: () => void;
+    mocks.turn.mockImplementation(() => new Promise((resolve) => { answer = () => resolve({ ...turn, draft }); }));
+    const { input, send } = renderForm(draft);
+    fireEvent.change(input, { target: { value: "Garantia de 90 dias." } });
+    fireEvent.click(send);
+    await waitFor(() => expect(screen.queryByRole("region", { name: "Briefing da empresa" })).toBeNull());
+    expect(within(screen.getByRole("log")).getAllByText("Garantia de 90 dias.")).toHaveLength(1);
+    expect(input.value).toBe("");
+    await act(async () => answer());
+    await waitForComposerReady(input);
+    expect(within(screen.getByRole("log")).getAllByText("Garantia de 90 dias.")).toHaveLength(1);
   });
 
   it("marks the ICP criteria summary item pending when null and complete when filled", () => {
@@ -86,6 +100,20 @@ describe("conversational configuration", () => {
     expect(within(summary).getByRole("img", { name: "Preenchido: Critérios do ICP" })).toBeTruthy();
   });
 
+  it.each([
+    { offerConditions: null, missing: "3" },
+    { offerConditions: ["Garantia de 1 ano"], missing: "2" },
+    { offerConditions: conditions, missing: null },
+  ])("shows the conditions still missing for the negotiation: $missing", ({ offerConditions, missing }) => {
+    const { unmount } = render(<TenantConfigForm initialDraft={{ ...draft, offerConditions }} />);
+    fireEvent.click(screen.getByRole("button", { name: "Resumo" }));
+    const summary = screen.getByRole("region", { name: "Resumo" });
+    const note = within(summary).queryByText(/Cadastre/);
+    if (missing === null) expect(note).toBeNull();
+    else expect(note?.textContent).toContain(missing);
+    unmount();
+  });
+
   it("keeps the saved briefing and the correction available when sending fails", async () => {
     mocks.turn.mockResolvedValue({ ok: false, error: "Falha temporária." });
     const { input, send } = renderForm(draft);
@@ -93,6 +121,7 @@ describe("conversational configuration", () => {
     fireEvent.change(input, { target: { value: "O valor médio agora é 12000 reais." } });
     fireEvent.click(send);
     await screen.findByRole("alert");
+    await waitForComposerReady(input);
     expect(screen.getByRole("region", { name: "Briefing da empresa" }).textContent).toBe(originalNarrative);
     expect(input.value).toBe("O valor médio agora é 12000 reais.");
     expect(mocks.save).not.toHaveBeenCalled();
@@ -103,11 +132,11 @@ describe("conversational configuration", () => {
     expect(screen.getByRole("heading", { level: 3 })).toBeTruthy();
     const summary = screen.getByRole("region", { name: "Resumo" });
     expect(within(summary).queryByRole("textbox")).toBeNull();
-    expect(within(summary).getAllByRole("img", { name: /^Pendente:/ })).toHaveLength(7);
+    expect(within(summary).getAllByRole("img", { name: /^Pendente:/ })).toHaveLength(8);
     await sendComposerMessage(input, send, "Software de logística.");
     expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
     expect(within(summary).queryAllByRole("img", { name: /^Pendente:/ })).toHaveLength(0);
-    expect(within(summary).getAllByRole("img", { name: /^Preenchido:/ })).toHaveLength(7);
+    expect(within(summary).getAllByRole("img", { name: /^Preenchido:/ })).toHaveLength(8);
     expect(screen.getByText("Software de logística.")).toBeTruthy();
     expect(mocks.save).not.toHaveBeenCalled();
   });
@@ -199,6 +228,7 @@ describe("conversational configuration", () => {
     fireEvent.change(input, { target: { value: "Corrigir o valor médio." } });
     fireEvent.click(send);
     expect((await screen.findByRole("alert")).textContent).toContain("Cota bloqueada");
+    await waitForComposerReady(input);
     expect(input.value).toBe("Corrigir o valor médio.");
     expect(mocks.save).not.toHaveBeenCalled();
   });
@@ -254,6 +284,7 @@ describe("conversational configuration", () => {
     fireEvent.change(input, { target: { value: "Uma correção importante." } });
     fireEvent.click(send);
     await screen.findByRole("alert");
+    await waitForComposerReady(input);
     expect(input.value).toBe("Uma correção importante.");
     expect(screen.getByRole("region", { name: "Resumo" }).textContent).toContain("18.000");
     await waitForComposerReady(input);

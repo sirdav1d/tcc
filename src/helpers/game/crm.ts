@@ -1,4 +1,5 @@
 import type { CrmState, GameLevelId } from "@/types/domain";
+import type { CrmFieldId } from "@/types/pedagogy";
 
 const CRM_FIELD_LABELS = {
   company: "Empresa",
@@ -12,40 +13,11 @@ const CRM_FIELD_LABELS = {
   notes: "Notas",
 } as const satisfies Record<keyof CrmState, string>;
 
-const CRM_BASE_REQUIRED_FIELDS = [
-  "pain",
-  "authority",
-  "timing",
-  "nextStep",
-] as const satisfies Array<keyof CrmState>;
+// Level five asks for these six and checks them: each label says what the server looks for.
+const HANDOFF_FIELD_LABELS: Readonly<Record<CrmFieldId, string>> = {
+  contactName: "Contato", budget: "Orçamento", authority: "Quem decide", pain: "Problema", timing: "Prazo", notes: "Objeção e condição combinada",
+};
 
-const CRM_LEVEL_5_REQUIRED_FIELDS = [
-  ...CRM_BASE_REQUIRED_FIELDS,
-  "scheduledAt",
-] as const satisfies Array<keyof CrmState>;
-
-export function getCrmFieldLabel(field: string) {
-  return CRM_FIELD_LABELS[field as keyof CrmState] ?? field;
-}
-
-function getRequiredCrmFields(levelId?: GameLevelId) {
-  return levelId === 5 ? CRM_LEVEL_5_REQUIRED_FIELDS : CRM_BASE_REQUIRED_FIELDS;
-}
-
-function getMissingRequiredCrmFields(
-  crmState?: Partial<CrmState>,
-  levelId?: GameLevelId
-) {
-  return getRequiredCrmFields(levelId).filter((field) => !crmState?.[field]?.trim());
-}
-
-export function getCrmCompletenessPenalty(
-  crmState?: Partial<CrmState>,
-  levelId?: GameLevelId
-) {
-  if (!crmState) {
-    return getRequiredCrmFields(levelId).length * 5;
-  }
-
-  return getMissingRequiredCrmFields(crmState, levelId).length * 5;
+export function getCrmFieldLabel(field: string, levelId?: GameLevelId) {
+  return (levelId === 5 ? HANDOFF_FIELD_LABELS[field as CrmFieldId] : undefined) ?? CRM_FIELD_LABELS[field as keyof CrmState] ?? field;
 }

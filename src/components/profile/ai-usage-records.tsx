@@ -58,6 +58,8 @@ function UsageTable({ records }: { records: PersonalAiUsageRecord[] }) {
 const activityLabels: Record<AiActivity | "historical", string> = {
   simulation: "Simulação",
   "level-zero-examples": "Exemplos do Nível 0",
+  "level-two-material": "Material do Nível 2",
+  "level-three-material": "Material do Nível 3",
   "tenant-configuration": COMPANY_CONTEXT_LABEL,
   historical: "Histórico",
 };

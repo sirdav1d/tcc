@@ -5,8 +5,7 @@ import { loadAcademicExport } from "@/lib/supabase/academic-export-store";
 import { runGuardedAiAttempt } from "@/lib/ai/guarded-attempt";
 import { buildAdminActor } from "./support/actors";
 import { buildAttempt } from "./support/attempt";
-import { buildJourney } from "./support/simulation";
-import { buildLevelCase } from "./support/pedagogy-cases";
+import { buildJourney, buildLevelCase } from "./support/simulation";
 import { evaluateLevelEvidence } from "@/helpers/game/evidence";
 import type { AssessmentEvidence } from "@/types/pedagogy";
 
@@ -16,19 +15,18 @@ beforeEach(() => rpc.mockReset());
 const actor = buildAdminActor();
 
 it("archives edits made after the departure flush before a confirmed phase change", () => {
-  const journey = buildJourney({ currentLevel: 4, phase: "simulation", version: 1 });
+  const journey = buildJourney({ currentLevel: 5, phase: "simulation", version: 1 });
   const attempt = buildAttempt();
   const draft = { sessionId: attempt.id, fields: { notes: "Editado enquanto a transição aguardava o servidor" } };
   const { result } = renderHook(() => useWorkspaceAuthority(journey, attempt));
   result.current.activeRef.current = {
-    read: () => ({ journey, attempt, draft, message: "Mensagem ainda não enviada" }),
+    read: () => ({ journey, attempt, draft }),
     hydrate: () => true,
     prepareDeparture: async () => {},
     isBusy: () => false,
   };
   act(() => result.current.changeJourney({ ...journey, version: 2, phase: "boss" }));
   expect(result.current.attempt).toBeNull();
-  expect(result.current.messageDraft).toBe("Mensagem ainda não enviada");
   expect(result.current.drafts).toEqual([draft]);
 });
 
@@ -67,13 +65,13 @@ it("cancels the uninvoked reservation when the selected model differs from admis
   }));
 });
 
-it("ignores superseded evidence consistently when preparing the opening narrative", () => {
+it("ignores evidence recorded under a superseded rule version", () => {
   const input = buildLevelCase(1, "simulation");
-  const current = { levelId: input.levelId, scenario: input.scenario!, sourceTurnId: "current-turn",
-    message: "Olá", previousEvidence: [], crm: input.crmState };
+  const current = { levelId: input.levelId, scenario: input.scenario!, sourceTurnId: "current-turn", previousEvidence: [],
+    intents: { asked: [], decision: "none" as const, reason: "none" as const, respectful: true } };
   const baseline = evaluateLevelEvidence(current);
   const withSupersededEvidence = evaluateLevelEvidence({ ...current, previousEvidence: [{
-    id: "old", sourceTurnId: "old-turn", criterionId: "n1.segment", kind: "observed",
+    id: "old", sourceTurnId: "old-turn", criterionId: "n1.segment-confirmed", kind: "observed",
     factIds: [], ruleVersion: "superseded-version" as AssessmentEvidence["ruleVersion"],
   }] });
   expect(withSupersededEvidence).toEqual(baseline);

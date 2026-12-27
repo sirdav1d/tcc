@@ -11,12 +11,14 @@ import { FieldGroup } from "@/components/ui/field";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import { analyticsPeriodLabel } from "@/helpers/analytics/period-label";
+import { useWholeLoader } from "@/hooks/use-loader-cycle";
 import type { AnalyticsDateRange } from "@/types/analytics";
 
 export function AnalyticsPeriodFilter({ range, basePath }: { range: AnalyticsDateRange; basePath: string }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
+  const loading = useWholeLoader(pending);
   const navigate = (href: string) => { setOpen(false); startTransition(() => router.push(href)); };
   const choosePreset = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -45,6 +47,6 @@ export function AnalyticsPeriodFilter({ range, basePath }: { range: AnalyticsDat
           </form>
         </PopoverContent>
       </Popover>
-      {pending && <BrandLoadingOverlay label="Atualizando indicadores" />}
+      {loading && <BrandLoadingOverlay label="Atualizando indicadores" />}
   </>);
 }

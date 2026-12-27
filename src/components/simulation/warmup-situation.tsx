@@ -89,7 +89,7 @@ function SituationQuestion({ id, prompt, focusOnMount }: { id: string; prompt: s
 }
 
 function LeadMoment({ id, question }: { id: string; question: WarmupQuestion }) {
-  const avatar = getProfileAvatar(pick(PROFILE_AVATARS, stableHash(question.id)).id);
+  const avatar = getProfileAvatar(pick(PROFILE_AVATARS, stableHash(question.sameLeadAs ?? question.id)).id);
   return (
     <div id={id} className="flex min-w-0 flex-col justify-center gap-5 rounded-lg bg-muted/50 p-6">
       {question.leadQuote && (

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { describeIcpSegments, formatIcpCriteria } from "@/helpers/tenant-config/icp";
 import { mapTenantConfig } from "@/helpers/simulation/mapping";
 import { toSavableTenantConfig } from "@/helpers/tenant-config/brief";
-import { icpCriteriaSchema } from "@/lib/validation/tenant-config";
+import { icpCriteriaSchema, offerConditionsSchema } from "@/lib/validation/tenant-config";
 import { EMPTY_TENANT_CONFIG_DRAFT } from "@/constants/tenant-config";
 import type { IcpCriteria } from "@/types/domain";
 import type { TenantConfigRow } from "@/types/persistence";
@@ -57,6 +57,33 @@ describe("icpCriteria persistence mapping", () => {
     const draft = { ...EMPTY_TENANT_CONFIG_DRAFT, ...tenantConfigPayload, salesFramework: undefined };
     expect(toSavableTenantConfig({ ...draft, icpCriteria: null })).toBeNull();
     expect(toSavableTenantConfig({ ...draft, icpCriteria: full })?.icpCriteria).toEqual(full);
+  });
+});
+
+describe("offerConditionsSchema", () => {
+  it("accepts up to eight conditions at the length limits", () => {
+    const eight = Array.from({ length: 8 }, (_, index) => `Condição ${index}`);
+    expect(offerConditionsSchema.safeParse(eight).success).toBe(true);
+    expect(offerConditionsSchema.safeParse(["a".repeat(3), "b".repeat(120)]).success).toBe(true);
+  });
+
+  it.each([
+    ["nine conditions", Array.from({ length: 9 }, (_, index) => `Condição ${index}`)],
+    ["a two-character condition", ["ab"]],
+    ["a 121-character condition", ["a".repeat(121)]],
+  ])("rejects %s", (_name, value) => {
+    expect(offerConditionsSchema.safeParse(value).success).toBe(false);
+  });
+});
+
+describe("offerConditions persistence mapping", () => {
+  it("maps missing or invalid conditions to an empty list", () => {
+    expect(mapTenantConfig(row(full)).offerConditions).toEqual([]);
+    expect(mapTenantConfig({ ...row(full), offer_conditions: "Garantia de 1 ano" }).offerConditions).toEqual([]);
+  });
+
+  it("maps valid conditions", () => {
+    expect(mapTenantConfig({ ...row(full), offer_conditions: ["Garantia de 1 ano"] }).offerConditions).toEqual(["Garantia de 1 ano"]);
   });
 });
 

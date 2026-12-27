@@ -4,13 +4,14 @@ type Mood = LeadPersona["mood"];
 
 type PersonaBlueprint = {
   defaultMood: Mood;
-  regularConstraints: string[];
-  bossConstraints: string[];
+  // Levels 4 and 5 have none: their whole case is written before the conversation.
+  regularConstraints?: string[];
+  bossConstraints?: string[];
 };
 
 export const MOODS: Mood[] = ["curioso", "evasivo", "hostil", "analitico", "apressado"];
 
-export const PERSONAS = {
+export const PERSONAS: Readonly<Record<GameLevelId, PersonaBlueprint>> = {
   0: {
     defaultMood: "curioso",
     regularConstraints: [
@@ -33,20 +34,12 @@ export const PERSONAS = {
     ],
   },
   2: {
-    defaultMood: "analitico",
-    regularConstraints: [
-      "Responde melhor a perguntas de impacto, causa e consequência.",
-      "Evita declarar dor explicitamente se a pergunta for superficial.",
-    ],
-    bossConstraints: [
-      "Só compartilha métricas após o SDR formular pergunta de segunda camada.",
-      "Responde de forma evasiva a perguntas genéricas de descoberta.",
-      "Exige evidência de entendimento antes de detalhar impacto financeiro.",
-      "Tenta desviar para especificações técnicas quando a dor não é investigada.",
-    ],
+    defaultMood: "curioso",
+    regularConstraints: ["Faz só o pedido e espera o SDR perguntar o resto."],
+    bossConstraints: ["Faz só o pedido e espera o SDR perguntar o resto."],
   },
   3: {
-    defaultMood: "hostil",
+    defaultMood: "evasivo",
     regularConstraints: [
       "Pressiona preço para testar maturidade do SDR.",
       "Reage mal a confronto direto ou desconto concedido cedo.",
@@ -58,33 +51,9 @@ export const PERSONAS = {
       "Tenta transformar toda objeção em discussão de preço.",
     ],
   },
-  4: {
-    defaultMood: "evasivo",
-    regularConstraints: [
-      "Mistura fatos com suposições sobre autoridade.",
-      "Espera que o SDR preencha CRM enquanto conduz a conversa.",
-    ],
-    bossConstraints: [
-      "Diz que decide, mas o CFO é aprovador final.",
-      "O decisor real só entra se risco, budget e timing forem claros.",
-      "Esconde que já existe fornecedor atual com contrato vigente.",
-      "Aceita próximo passo vago para evitar revelar falta de autoridade.",
-    ],
-  },
-  5: {
-    defaultMood: "apressado",
-    regularConstraints: [
-      "Tem pouco tempo e quer um próximo passo concreto.",
-      "Penaliza fechamento sem resumo de valor, decisor e agenda.",
-    ],
-    bossConstraints: [
-      "Tem apenas uma janela de agenda nas próximas 48 horas.",
-      "Está comparando três fornecedores e exige passagem de bastão precisa.",
-      "A área jurídica bloqueia avanço sem critério de sucesso documentado.",
-      "O decisor aceita reunião somente se houver urgência bem fundamentada.",
-    ],
-  },
-} as const satisfies Record<GameLevelId, PersonaBlueprint>;
+  4: { defaultMood: "evasivo" },
+  5: { defaultMood: "evasivo" },
+};
 
 type LeadGender = "female" | "male";
 
@@ -122,8 +91,6 @@ export const LEVEL_ONE_BUYER_ROLES: ReadonlyArray<LeadRole> = [
   { title: "Gerente administrativa", gender: "female", canApprove: false },
   { title: "Coordenadora de compras", gender: "female", canApprove: false },
 ];
-
-export const LEAD_INBOUND_CHANNEL_LABEL = "WhatsApp";
 
 export const LEAD_FIRST_NAMES: Record<LeadGender, readonly string[]> = {
   female: [
@@ -180,31 +147,18 @@ export const LEAD_COMPANY_NAMES: readonly string[] = [
 
 export const LEAD_DISC_PROFILES: readonly DiSCProfile[] = ["D", "I", "S", "C"];
 
+// How each profile writes to the company, on every level. They match the DiSC cards of level 0, so the player can recognize
+// them. Only the writing style: a trait that says something about the lead's life would invent facts or give one away.
 export const DISC_DIRECTIVES: Record<DiSCProfile, string> = {
-  D: "Vá direto ao ponto, mostre competitividade e cobre objetividade diante de respostas vagas.",
-  I: "Valorize relação e fluidez, mas esconda riscos quando o SDR não qualifica.",
-  S: "Priorize colaboração, explique com calma e resista à pressão artificial.",
-  C: "Priorize análise e precisão, com pouca tolerância a perguntas genéricas.",
+  D: "Escreve o mínimo: poucas palavras, frases secas, sem cumprimento, sem agradecer e sem emoji. Vai direto ao ponto e não gosta de rodeio.",
+  I: "Escreve solto e animado, como quem conversa com um amigo: reage ao que acabou de ler, usa exclamação e, às vezes, um emoji.",
+  S: "Escreve sem pressa, com gentileza e em frases completas, como quem explica com paciência a um vizinho. Nunca pressiona, reclama nem exagera, e não usa emoji.",
+  C: "Escreve como quem preenche um relatório: frases completas, termos exatos, sem gíria, sem abreviação, sem exclamação e sem emoji. Informa o dado antes da opinião.",
 };
-
-// Level 1 leads are customers writing on WhatsApp, so each profile is a writing style rather than a sales-training cue.
-export const LEVEL_ONE_DISC_DIRECTIVES: Record<DiSCProfile, string> = {
-  D: "Escreve pouco e vai direto ao ponto, sem cumprimentos longos; quase não faz perguntas e quer saber logo se a empresa resolve o que precisa.",
-  I: "Conversa com simpatia: escreve um pouco mais, comenta o próprio contexto e às vezes usa um emoji.",
-  S: "Responde com calma e educação, em frases completas e sem pressa; evita discordar e raramente faz perguntas.",
-  C: "Escreve de forma precisa; quando pergunta algo, é um detalhe técnico do produto, e não pergunta em toda mensagem.",
-};
-export const LEVEL_ONE_MOOD_DIRECTIVES: Record<Mood, string> = {
+export const MOOD_DIRECTIVES: Record<Mood, string> = {
   curioso: "Está interessado na compra e responde de boa vontade ao que perguntam.",
   evasivo: "Dá pouco detalhe por conta própria e só aprofunda quando a pergunta é direta.",
   hostil: "Está desconfiado do preço e do atendimento: responde seco, sem simpatia, mas sem ofender.",
   analitico: "Quer entender bem antes de decidir e às vezes pede um dado concreto sobre o produto.",
   apressado: "Está com pressa: escreve mensagens bem curtas, sem cumprimentos, e quer saber o próximo passo.",
-};
-export const MOOD_DIRECTIVES: Record<Mood, string> = {
-  curioso: "Abra espaço para boas perguntas e recompense critério.",
-  evasivo: "Responda parcialmente e force o SDR a aprofundar.",
-  hostil: "Questione valor, preço e prioridade com pressão controlada.",
-  analitico: "Exija dados, contexto e encadeamento lógico.",
-  apressado: "Reduza tolerância a rodeios e cobre próximo passo claro.",
 };

@@ -9,17 +9,21 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter } from "@/components/ui/card";
 import { ChecklistItem } from "@/components/simulation/level-one-checklist";
+import { NegotiationReview } from "@/components/simulation/negotiation-review";
+import { saleAdvice, saleExpiredText, SaleReview } from "@/components/simulation/sale-review";
 import { Progress } from "@/components/ui/progress";
 import { ANALYTICS_GAP_LABELS } from "@/constants/analytics";
 import { LEVELS, NEXT_LEVEL_GOALS } from "@/constants/levels";
 import { LEVEL_ZERO_CARD_LABELS, LEVEL_ZERO_FLASHCARDS } from "@/constants/level-zero";
 import { SIMULATOR_MODULES } from "@/constants/simulator-modules";
 import { lowerInitial } from "@/helpers/game/level-one-progress";
+import { leadRef } from "@/helpers/game/level-three-progress";
+import { startsUpper } from "@/helpers/game/level-two-progress";
 import { leadAvatarIdForPersona } from "@/helpers/game/personas";
 import { getSimulationOutcome, listMissingCriteria } from "@/helpers/simulation/outcome";
 import { cn } from "@/lib/utils";
 import type { UserJourney } from "@/types/domain";
-import type { AttemptView } from "@/types/simulation";
+import type { AttemptNegotiation, AttemptView } from "@/types/simulation";
 
 type ResultOutcome = NonNullable<ReturnType<typeof getSimulationOutcome>>;
 type SimulationResultProps = {
@@ -126,7 +130,7 @@ function nextStep(outcome: ResultOutcome, attempt: AttemptView) {
   if (outcome.nextLevel !== null) return NEXT_LEVEL_GOALS[outcome.nextLevel] ?? LEVELS[outcome.nextLevel].objective;
   if (outcome.kind !== "loss" && outcome.kind !== "boss_loss") return null;
   const level = LEVELS[attempt.levelId];
-  return `Na próxima conversa: ${lowerInitial(level.briefing?.expectedBehavior ?? level.objective)}`;
+  return `Na próxima conversa: ${saleAdvice(attempt) ?? lowerInitial(level.briefing?.expectedBehavior ?? level.objective)}`;
 }
 
 function ResultHeader({ titleId, content, outcome, attempt }: { titleId: string; content: ResultContent; outcome: ResultOutcome; attempt: AttemptView }) {
@@ -151,27 +155,95 @@ function WinProgress({ progress, label, ariaLabel }: { progress: { wins: number;
 }
 
 function ConversationReview({ attempt, feedback }: { attempt: AttemptView; feedback: string }) {
-  const reviewed = attempt.levelId === 1 && attempt.checklist.length > 0;
+  if (attempt.levelId === 2) return <DiagnosisReview attempt={attempt} />;
+  if (attempt.levelId === 3 && attempt.negotiation) return <NegotiationOutcome attempt={attempt} negotiation={attempt.negotiation} />;
+  if (attempt.sale) return <SaleOutcome attempt={attempt} feedback={feedback} />;
+  const reviewed = attempt.checklist.length > 0;
   // The time-expired alert already points to the criteria below.
   const explainedByAlert = reviewed && attempt.terminationReason === "time_expired" && !feedback.trim();
   return <div role="region" aria-label="Avaliação da tentativa" className="flex min-w-0 flex-col divide-y rounded-lg border *:px-5 *:py-4">
-    <LeadSummary lead={attempt.lead} decision={reviewed && attempt.status === "completed" ? decisionFor(attempt) : null} />
+    <LeadSummary lead={attempt.lead} decision={decisionFor(attempt)} />
     <div className="flex min-w-0 flex-col gap-4">
       <TerminationCause attempt={attempt} reviewed={reviewed} />
       {!explainedByAlert && <AttemptFeedback feedback={feedback} reviewed={reviewed} />}
       {reviewed && <CriteriaAnswers attempt={attempt} />}
-      {reviewed && attempt.decisionNotices && <AttentionPoints notices={attempt.decisionNotices} />}
+      {reviewed && <AttentionPoints points={attentionPoints(attempt)} />}
     </div>
     <DiscTip disc={attempt.lead?.disc ?? null} />
   </div>;
 }
 
-function isBlocked(attempt: AttemptView) {
-  return attempt.checklist.some((item) => item.state === "verified-blocking");
+// Level 2 has no criteria to tick: the review is the written diagnosis, set against what the lead said.
+function DiagnosisReview({ attempt }: { attempt: AttemptView }) {
+  const result = attempt.diagnosis?.result ?? null;
+  return <ReviewShell attempt={attempt}>
+    {attempt.status === "game_over" && attempt.diagnosis?.notice && <Alert variant="destructive"><CircleX aria-hidden="true" /><AlertDescription>{attempt.diagnosis.notice}</AlertDescription></Alert>}
+    {result && <WrittenDiagnosis result={result} />}
+  </ReviewShell>;
 }
 
+// The frame shared by the review of the conversation's levels: the lead, the cause of the end and the DiSC tip.
+function ReviewShell({ attempt, decision = null, children }: { attempt: AttemptView; decision?: ReturnType<typeof decisionFor>; children: ReactNode }) {
+  return <div role="region" aria-label="Avaliação da tentativa" className="flex min-w-0 flex-col divide-y rounded-lg border *:px-5 *:py-4">
+    <LeadSummary lead={attempt.lead} decision={decision} />
+    <div className="flex min-w-0 flex-col gap-5">
+      <TerminationCause attempt={attempt} reviewed={attempt.checklist.length > 0} />
+      {children}
+    </div>
+    <DiscTip disc={attempt.lead?.disc ?? null} />
+  </div>;
+}
+
+// Level 3 has no criteria to tick: the review is the case itself, set against what the seller wrote.
+function NegotiationOutcome({ attempt, negotiation }: { attempt: AttemptView; negotiation: AttemptNegotiation }) {
+  return <ReviewShell attempt={attempt}>
+    <NegotiationReview attempt={attempt} negotiation={negotiation} />
+  </ReviewShell>;
+}
+
+function SaleOutcome({ attempt, feedback }: { attempt: AttemptView; feedback: string }) {
+  return <ReviewShell attempt={attempt} decision={decisionFor(attempt)}>
+    <SaleReview attempt={attempt} feedback={feedback} profile={<>
+      <CriteriaAnswers attempt={attempt} />
+      <AttentionPoints points={attentionPoints(attempt)} heading="h4" />
+    </>} />
+  </ReviewShell>;
+}
+
+type WrittenDiagnosisResult = NonNullable<NonNullable<AttemptView["diagnosis"]>["result"]>;
+
+function WrittenDiagnosis({ result }: { result: WrittenDiagnosisResult }) {
+  return <section aria-label="Diagnóstico escrito" className="flex min-w-0 flex-col gap-5">
+    <div className="flex min-w-0 flex-col gap-1.5">
+      <h3 className="text-sm font-semibold">Do que o lead precisava</h3>
+      <p className="text-sm leading-relaxed">{startsUpper(result.need)}</p>
+      <p className="text-sm leading-relaxed text-muted-foreground">{startsUpper(result.reason)}</p>
+    </div>
+    <div className="flex min-w-0 flex-col gap-3">
+      <h3 className="text-sm font-semibold">Seu diagnóstico</h3>
+      <p className="text-sm leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">{result.diagnosis}</p>
+      <ul aria-label="Apoios do diagnóstico" className="flex flex-col gap-3">
+        {result.supports.map((support, index) => <li key={`${index}-${support.diagnosisQuote}`} className="flex min-w-0 flex-col gap-1 border-l-2 pl-3 text-sm leading-relaxed">
+          <p className="[overflow-wrap:anywhere]">“{support.diagnosisQuote}”</p>
+          <p className="text-muted-foreground [overflow-wrap:anywhere]">O lead disse: “{support.leadQuote}”</p>
+        </li>)}
+      </ul>
+    </div>
+    {result.missed.length > 0 && <div className="flex min-w-0 flex-col gap-2">
+      <h3 className="text-sm font-semibold">Pistas que faltaram</h3>
+      <ul aria-label="Pistas que faltaram" className="flex list-disc flex-col gap-1 pl-4 text-sm leading-relaxed text-muted-foreground">
+        {result.missed.map((fact) => <li key={fact}>{fact}</li>)}
+      </ul>
+    </div>}
+    {result.comment && <p className="text-sm leading-relaxed text-muted-foreground">{result.comment}</p>}
+  </section>;
+}
+
+// Every button press is recorded as evidence, so the badge survives a reload and shows the wrong decisions too.
 function decisionFor(attempt: AttemptView) {
-  return isBlocked(attempt) ? { label: "Você desqualificou o lead", Icon: CircleX } : { label: "Você avançou o lead", Icon: CircleCheck };
+  const observed = new Set(attempt.observedCriteria);
+  if (observed.has("n1.decision-disqualify")) return { label: "Você desqualificou o lead", Icon: CircleX };
+  return observed.has("n1.decision-qualify") ? { label: "Você qualificou o lead", Icon: CircleCheck } : null;
 }
 
 function LeadSummary({ lead, decision }: { lead: AttemptView["lead"]; decision: ReturnType<typeof decisionFor> | null }) {
@@ -187,23 +259,28 @@ function LeadSummary({ lead, decision }: { lead: AttemptView["lead"]; decision: 
 }
 
 function CriteriaAnswers({ attempt }: { attempt: AttemptView }) {
-  // One blocking criterion decides the conversation, so the ones left open were not a mistake.
-  const skippedLabel = attempt.status === "completed" && isBlocked(attempt) ? "Não precisou perguntar" : undefined;
-  return <ul aria-label="O que o lead respondeu" className="grid gap-x-10 gap-y-4 sm:grid-cols-2">{attempt.checklist.map((item) => <ChecklistItem key={item.id} item={item} pendingLabel={skippedLabel} />)}</ul>;
+  return <ul aria-label="O que o lead respondeu" className="grid gap-x-10 gap-y-4 sm:grid-cols-2">{attempt.checklist.map((item) => <ChecklistItem key={item.id} item={item} />)}</ul>;
 }
 
 function times(count: number) {
   return count === 1 ? "1 vez" : `${count} vezes`;
 }
 
-function AttentionPoints({ notices }: { notices: NonNullable<AttemptView["decisionNotices"]> }) {
+function attentionPoints({ levelId, sale, decisionNotices }: AttemptView) {
+  return (levelId === 1 || sale) && decisionNotices ? decisionPoints(decisionNotices) : [];
+}
+
+function decisionPoints(notices: NonNullable<AttemptView["decisionNotices"]>) {
+  return notices.incomplete > 0
+    ? [`Você decidiu cedo demais ${times(notices.incomplete)}. Antes de decidir, descubra todos os critérios.`]
+    : [];
+}
+
+function AttentionPoints({ points, heading: Heading = "h3" }: { points: string[]; heading?: "h3" | "h4" }) {
   const headingId = useId();
-  const points: string[] = [];
-  if (notices.incomplete > 0) points.push(`Você decidiu cedo demais ${times(notices.incomplete)}. Antes de decidir, confirme todos os critérios ou encontre um que impeça o atendimento.`);
-  if (notices.mismatch > 0) points.push(`Sua decisão não combinou com as respostas do lead ${times(notices.mismatch)}. Antes de decidir, compare cada resposta com o critério.`);
   if (points.length === 0) return null;
   return <div className="flex min-w-0 flex-col gap-2">
-    <h3 id={headingId} className="text-sm font-semibold">Pontos de atenção</h3>
+    <Heading id={headingId} className="text-sm font-semibold">Pontos de atenção</Heading>
     <ul aria-labelledby={headingId} className="flex list-disc flex-col gap-1 pl-4 text-sm leading-relaxed text-muted-foreground">{points.map((point) => <li key={point}>{point}</li>)}</ul>
   </div>;
 }
@@ -219,19 +296,27 @@ function TerminationCause({ attempt, reviewed }: { attempt: AttemptView; reviewe
     return <Alert variant="destructive"><ShieldAlert aria-hidden="true" /><AlertTitle>Encerrada por tentativa de manipulação</AlertTitle><AlertDescription>A mensagem tentou alterar as regras da simulação. Na próxima tentativa, conduza a conversa só com a abordagem comercial.</AlertDescription></Alert>;
   }
   if (attempt.terminationReason !== "time_expired") return null;
+  const text = expiredText(attempt, reviewed);
   return <Alert variant="destructive"><TimerOff aria-hidden="true" /><AlertTitle>O tempo do desafio acabou</AlertTitle><AlertDescription>
-    {reviewed ? <p>{expiredReviewText(attempt)}</p> : <>
+    {text ? <p>{text}</p> : <>
       <p>Estes pontos ficaram em aberto:</p>
       <ul className="flex list-disc flex-col gap-1 pl-4">{listMissingCriteria(attempt).map((id) => <li key={id}>{ANALYTICS_GAP_LABELS[id]}</li>)}</ul>
     </>}
   </AlertDescription></Alert>;
 }
 
+// null when only the list of missing criteria can tell it.
+function expiredText(attempt: AttemptView, reviewed: boolean) {
+  if (attempt.levelId === 2) return "O diagnóstico não foi enviado a tempo.";
+  if (attempt.levelId === 3 && attempt.negotiation) return `Não deu tempo de convencer ${leadRef(attempt.lead?.name)}.`;
+  return saleExpiredText(attempt) ?? (reviewed ? expiredReviewText(attempt) : null);
+}
+
 function expiredReviewText(attempt: AttemptView) {
-  const hasOpenCriteria = !isBlocked(attempt) && attempt.checklist.some((item) => item.state === "pending");
+  const hasOpenCriteria = attempt.checklist.some((item) => item.state === "pending");
   return hasOpenCriteria
     ? "Faltou confirmar com o lead os critérios marcados abaixo com um círculo vazio."
-    : "As respostas do lead já bastavam para decidir. Faltou avançar ou desqualificar o lead.";
+    : "As respostas do lead já bastavam para decidir. Faltou qualificar ou desqualificar o lead.";
 }
 
 function DiscTip({ disc }: { disc: NonNullable<AttemptView["lead"]>["disc"] }) {
